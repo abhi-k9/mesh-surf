@@ -1,10 +1,79 @@
 # mesh-surf
 
-A Python and NumPy surface kernel for editing an approximating control cage made of triangles and quads. It evaluates the Catmull–Clark limit surface directly. Regular quad regions are uniform bicubic B-splines. A triangle can meet a quad along a smooth join or a sharp crease.
+Python and NumPy tools for editing approximating surface cages. Install from the repository root with `python -m pip install .` (Python 3.10+).
+
+| Surface | Control cage | Editing and evaluation |
+| --- | --- | --- |
+| `SplinePanel` | One logically rectangular quad chart, with arbitrary 3D vertex positions | Flat LR B-spline basis, positive rational weights, exact local insertion, segment continuity, first and second derivatives, influence weights and hull queries |
+| `MeshSurface` | Oriented manifold triangles and quads, including closed meshes | Catmull–Clark subdivision, creases, first-level detail handles, points and normals |
+
+## Add detail to a spline panel
+
+The whole panel has one parameter domain and one surface equation,
+$S(u,v)=\sum_i R_i(u,v)P_i$. Each editable control $P_i$ has a compactly supported rational B-spline basis function $R_i$. Inserting a local knot segment introduces new controls and preserves the surface. The resulting knot lines can end inside the panel in T-junctions. The evaluator extracts Bézier cells from the same controls for fast queries.
+
+```python
+import numpy as np
+from mesh_surf import SplinePanel
+
+u, v = np.meshgrid(np.linspace(0, 1, 11), np.linspace(0, 1, 11), indexing="ij")
+cage = np.stack((u, v, 0.2*np.sin(3*u) + 0.1*u*v), axis=-1)
+panel = SplinePanel(cage)
+before = panel.point(0.56, 0.49)
+
+# Insert a local knot line at u=0.5625, spanning the middle half in v.
+edit = panel.plan_segment("u", 0.5625, 0.25, 0.75)
+print(len(edit.created) - len(edit.retired))  # one additional independent control
+edit.apply()
+np.testing.assert_allclose(panel.point(0.56, 0.49), before, atol=1e-14)
+
+# Pick the new handle with most influence at the cursor, then lift it.
+influence = panel.basis(0.56, 0.49)
+handle = max(edit.created, key=lambda i: influence.get(i, 0.0))
+panel.set_control_point(handle, panel.control_points[handle] + [0, 0, 0.025])
+jet = panel.derivatives(0.56, 0.49)
+print(jet.point, jet.du, jet.dv)
+```
+
+`cage[i,j]` is the control at u-index `i` and v-index `j`. The default degree is cubic in both directions with uniform, open-clamped knots. Supply `degree=(pu,pv)`, `knots=(ku,kv)` or a positive `weights` array for nonuniform or rational surfaces. Parameter coordinates follow the supplied knots. `SplinePanel.from_mesh(vertices, faces, corner=...)` also accepts unordered, consistently wound faces forming a rectangular quad grid. Original vertex IDs remain usable as control IDs. At the chosen corner the outgoing face edge points along increasing u. The default origin is the lowest-numbered corner.
+
+### Select continuity and inspect a proposed edit
+
+On a regular bicubic panel, `continuity=2` selects a simple knot, `1` matches first derivatives and permits a curvature change, and `0` allows a crease. Lowering the continuity requirement preserves the current shape and grants additional control. For example:
+
+```python
+surface = SplinePanel(cage)
+surface.edit_segment("u", 0.5, 0.25, 0.75, continuity=0)
+left = surface.normal(0.5, 0.5, side="-+")
+right = surface.normal(0.5, 0.5, side="++")
+np.testing.assert_allclose(left, right, atol=1e-13)  # an edit can now separate them
+
+smoother = surface.plan_segment("u", 0.5, 0.25, 0.75, continuity=1)
+print(smoother.deviation_bound)  # conservative displacement in model units
+smoother.apply()                 # exact restoration to floating-point precision
+```
+
+After a crease has been moved, call `plan_segment` for the stronger continuity and inspect the bound. `apply(tolerance=...)` accepts the proposed local fit within that tolerance plus floating-point roundoff. The fit keeps unaffected controls fixed. A failed fit or tolerance check leaves the surface intact. The bound also accounts for changes in the rational denominator. A stale plan must be recomputed after any control, weight or topology edit.
+
+The flat basis has exactly `(pu+1)*(pv+1)` supported controls per open cell (16 for bicubics). The kernel checks this LR mesh condition before commit. A segment needs to traverse a basis support and end on transverse mesh lines. Two short crossing splits can exceed the bound. For a simple line, `plan_segment(..., extend=True)` tries enclosing spans in increasing length until the bound is satisfied. Inspect `requested`, `actual`, `created`, `retired`, and `affected_cells` before applying. Repeating an existing setting is a no-op. For a continuity edit the specified segment is used exactly. Some local feature layouts cannot be accepted under the support bound. [LR mesh condition, theorem 2.7](https://arxiv.org/abs/2001.11236)
+
+### Evaluate, select handles and bound intersections
+
+| API | Result |
+| --- | --- |
+| `point(u,v)`, `normal(u,v)`, `derivatives(u,v)` | Accept scalars or broadcastable arrays. Derivatives carry `point, du, dv, duu, duv, dvv` in knot coordinates. A collapsed tangent plane raises on a normal query. |
+| `side="++"` | The two signs select the u and v sides of an interior knot. Domain boundaries use their interior side. This also selects one-sided second derivatives at C¹ joins. |
+| `basis(u,v)` | Sparse rational influence by active control ID. For fixed weights, moving a control by a vector moves this point by its influence times that vector. |
+| `control_points`, `control_parameters`, `weights` | Snapshots indexed by control ID. Greville parameter coordinates can be used to display handles. Unaffected IDs survive topology edits. |
+| `control_support(id)`, `control_knots(id)` | Parameter support rectangle and local u/v knot vectors. `set_control_point` and `set_weight` invalidate geometry caches only on the support of that handle. |
+| `cells`, `segments` | Current knot mesh. A cell is `(u0,u1,v0,v1)`. A segment records the constant axis (0 for u, 1 for v), value, transverse start/end and multiplicity. |
+| `cell_hull(cell)`, `plane_candidates(normal, offset, tolerance=0)` | The Euclidean Bézier control net bounds the entire rational cell for positive weights. The plane query returns possible intersections with `normal · position + offset = 0`. It performs broad-phase rejection. |
+
+Local knot insertion and homogeneous control transfer use NumPy. Evaluation uses cached Bézier coefficients and analytic derivatives. The supporting handle IDs remain flat regardless of how often a detail is refined. The parameter lookup uses a spatial index. A topology preview builds a candidate layout and can test several layouts when looking for a suitable extension.
+
+The extraordinary-vertex experiment evaluates a separate finite basis on valence-three and valence-five quad fans. For mixed or nonrectangular cages in the public API, use `MeshSurface` as below. [Fan experiment](research/unstructured-fans/README.md) · [Design research and refinement measurements](https://github.com/abhi-k9/mesh-surf/blob/aaa0fe837728b04afb15d237caf6f2272ba5ebe4/research/flat-cage-splines/README.md)
 
 ## Try a folded sheet
-
-Install from the repository root with `python -m pip install .` (Python 3.10+).
 
 ```python
 import numpy as np

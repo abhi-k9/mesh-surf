@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mesh-surf"
-version = "0.1.0"
-description = "Editable Catmull-Clark limit surfaces on triangle and quad control meshes"
+version = "0.2.0"
+description = "Locally refined rational spline panels and mixed-mesh subdivision surfaces"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = ["numpy>=1.23"]
