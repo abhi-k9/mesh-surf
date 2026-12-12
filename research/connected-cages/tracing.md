@@ -10,7 +10,7 @@ The open circles on the left mark eight search results. Tracing from one of them
 
 ## Numerical method
 
-The starting points for the method were Patrikalakis, Maekawa and Cho, *Shape Interrogation for Computer Aided Design and Manufacturing*, [§5.8.2.3 on marching and discovering components](https://web.mit.edu/hyperbook/Patrikalakis-Maekawa-Cho/node109.html) and [§6.4.1 on tangential contact](https://web.mit.edu/hyperbook/Patrikalakis-Maekawa-Cho/node123.html). The first distinction matters in practice. A good local continuation method needs a separate strategy to find a starting site on every component. The current search supplies representative contacts only.
+The starting points for the method were Patrikalakis, Maekawa and Cho, *Shape Interrogation for Computer Aided Design and Manufacturing*, [§5.8.2.3 on marching and discovering components](https://web.mit.edu/hyperbook/Patrikalakis-Maekawa-Cho/node109.html) and [§6.4.1 on tangential contact](https://web.mit.edu/hyperbook/Patrikalakis-Maekawa-Cho/node123.html). The first distinction matters in practice. A good local continuation method needs a separate strategy to find a starting site on every component. The default search supplies representative contacts. The [optional isolation step](isolation.md) tests for other components before leaving a region.
 
 ### A step in model units
 
@@ -69,9 +69,9 @@ In 75 sections spanning radii $10^{-5}$ to 0.29, the largest ratio of measured e
 
 The [single-cell self-crossing](intersections.md) yielded one open arc from 28 seeds, with distinct parameter lines at $u=1/4$ and $u=3/4$. The largest separation of paired sites was $6.36\times10^{-17}$ there and $8.33\times10^{-14}$ on the G² section pictured above. On Python 3.12 and NumPy 2.3.5 with one OpenBLAS thread, representative warm medians over five queries including discovery were about 0.25 s and 0.52 s respectively. These are small CPU examples. Correcting both a trial endpoint and a midpoint requires multiple scalar evaluations on both sheets.
 
-## Next investigation
+## Discovering additional components
 
-Try to isolate components within a single pair of spatial boxes. A pair can contain several curves, including a small interior loop. Use boundary intersections and bounds on the normal directions to decide where it is safe to stop subdividing. Retain ambiguous regions explicitly and test on multiple loops and nearly parallel sheets before constructing trim topology.
+The [component study](isolation.md) extends discovery to multiple interior loops and arcs that leave and reenter a domain. Use `isolate=True` during automatic tracing to request that search. Unresolved regions can remain even when the known curves close.
 
 ## Reproduce
 

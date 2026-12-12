@@ -296,15 +296,43 @@ if trace.search.truncated or trace.search.unresolved:
 | `chord_tolerance=1e-4` | Target distance from a chord midpoint to a corrected point on the intersection. This is a sampled error estimate. |
 | `max_step=None` | Optional upper limit on chord length in model units. Use a small value near very fine features. |
 | `max_steps=2048` | Maximum accepted chords per direction per seed. A stop can leave a partial curve. |
+| `isolate=False` | Enable [component isolation](#find-disconnected-intersections-and-hidden-loops) during automatic discovery for a more thorough search. |
 | `seeds=None` | Run `intersections` with `max_depth` and `max_pairs` and retain its report as `trace.search`. Supply an iterable of `Contact` objects to start from known sites instead. Then `trace.search` is `None`. |
 
 For a local search, pass `seeds=report.contacts` from a chart-restricted `intersections` call. Tracing can continue beyond that selection across smooth seams. Seed parameters are reevaluated on the current geometry. Repeat the search after edits.
 
 Check both ends of each curve and any untraced seed in `issues`. A trace can close (`closed`), reach an open edge (`boundary`), or stop at a `crease`, ambiguous `vertex`, `singular` parameter, `step_limit` or `unresolved` correction. Near parallel normals, the second derivatives can suggest an `isolated` touch or a `branch` point. `tangent` covers remaining cases including coincident sheets. The tracer leaves branch choices to the caller.
 
-The search may find only one of several components in the same region. Neither an empty list of curves nor a successful trace proves complete coverage. The output is a numerical polyline for inspection and further processing. Boolean trimming and a certified error bound remain open.
+The default search may find only one of several components in the same region. Neither an empty list of curves nor a successful trace proves complete coverage. The output is a numerical polyline for inspection and further processing. Boolean trimming and a certified error bound remain open.
 
 [See the four-chart section, numerical method and accuracy study](research/connected-cages/tracing.md)
+
+## Find disconnected intersections and hidden loops
+
+Use `isolate=True` on `intersections` or `trace_intersections` when several curves could share a cell. The default search stops after one contact in each candidate pair. Isolation keeps subdividing when the derivatives and boundary checks leave room for another component. It costs more and leaves the editable surface unchanged.
+
+```python
+from mesh_surf import SplinePanel, trace_intersections
+
+# The height (u-1/4)(u-1/2)(u-3/4) vanishes along three lines.
+heights = [-3/32, 13/96, -13/96, 3/32]
+sheet = SplinePanel(
+    [[[i/3, v, z] for v in (0, 1)] for i, z in enumerate(heights)],
+    degree=(3, 1),
+)
+floor = SplinePanel([[[u, v, 0] for v in (0, 1)] for u in (0, 1)], degree=1)
+result = trace_intersections(sheet, floor, isolate=True, max_depth=8)
+print(sorted(round(c.spans[0][0].first.uv[0], 3) for c in result.curves))
+# [0.25, 0.5, 0.75]
+if result.search.truncated or result.search.unresolved or result.issues:
+    print("Some intersections may still be missing")
+```
+
+A box can contain a known contact and still appear in `unresolved`. Increase `max_depth` to resolve finer features and `max_pairs` if `truncated` is true. Inspect the endpoint reasons too. Near tangencies or coincidence, subdivision alone may never decide the topology. For closely spaced crossings, set `tolerance` below the separation of the sheets between the crossings. Reducing `chord_tolerance` only changes how a discovered curve is sampled.
+
+When passing explicit `seeds`, request isolation on the earlier `intersections` call and keep its search report. The tracer skips discovery with supplied seeds.
+
+[Compare nested loops, a hidden loop and two open arcs](research/connected-cages/isolation.md)
 
 ## Try a folded sheet with Catmull–Clark subdivision
 

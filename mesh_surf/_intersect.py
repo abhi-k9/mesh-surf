@@ -6,6 +6,7 @@ from itertools import combinations_with_replacement
 import numpy as np
 
 from ._adjacency import shared_boundary
+from ._isolate import Isolation
 from ._spatial import _EPS, SurfaceBox, cage_bounds, count, roots, selection
 
 
@@ -112,9 +113,11 @@ def _eval(p, x):
     return s.surface._evaluate(*args, u, v, side, 1)
 
 
-def _step(jacobian, residual, x):
+def _step(jacobian, residual, x, fixed=None):
     """Minimum-norm linearized correction on the free coordinates."""
     free = np.ones(4, dtype=bool)
+    if fixed is not None:
+        free[fixed[0]] = False
     step = np.zeros(4)
     for _ in range(4):
         step[free] = np.linalg.lstsq(jacobian[:, free], residual, rcond=None)[0]
@@ -126,7 +129,7 @@ def _step(jacobian, residual, x):
     return step
 
 
-def _solve(a, b, tol):
+def _solve(a, b, tol, fixed=None):
     """Find a witness by damped Gauss-Newton in two unit squares.
 
     No conclusion about separation follows from stalling or rank loss.
@@ -135,6 +138,8 @@ def _solve(a, b, tol):
     lo, hi = bounds.T
     span = hi - lo
     x = np.full(4, 0.5)
+    if fixed is not None:
+        x[fixed[0]] = fixed[1]
 
     def evaluate(x):
         uv = np.clip(np.where(x == 1, hi, lo + span * x), lo, hi)
@@ -155,7 +160,7 @@ def _solve(a, b, tol):
         if iteration == 28 or not np.isfinite(matrix).all():
             return None
         try:
-            step = _step(matrix, q - p, x)
+            step = _step(matrix, q - p, x, fixed)
         except np.linalg.LinAlgError:
             return None
         if not np.isfinite(step).all():
@@ -174,18 +179,65 @@ def _solve(a, b, tol):
     return None
 
 
-def _split(a, b, depth):
-    """Split the larger piece first and keep unordered self pairs unique."""
+def _split(a, b, depth, *, isolate=False, shared=False):
+    """Prioritize wide tangent cones for isolation, spatial size otherwise."""
+
+    def children(p):
+        if p.depth >= depth:
+            return ()
+        # Distinct charts can fold back across an edge even if both
+        # tangents normal to the edge are constant on their own charts.
+        if not isolate or (shared and a.source.chart != b.source.chart):
+            return p.children
+        if shared and not p.isolation_children:
+            return p.children
+        return p.isolation_children
+
     if a is b:
-        if a.depth < depth:
-            return list(combinations_with_replacement(a.children, 2))
-        return []
-    for p in sorted((a, b), key=lambda x: -x.size):
-        if p.depth < depth and p.children:
-            if p is a:
-                return [(c, b) for c in p.children]
-            return [(a, c) for c in p.children]
+        return list(combinations_with_replacement(children(a), 2))
+
+    def priority(p):
+        return max(p.variation) if isolate and not shared else p.size
+
+    for p in sorted((a, b), key=priority, reverse=True):
+        parts = children(p)
+        if parts:
+            return [(c, b) for c in parts] if p is a else [(a, c) for c in parts]
     return []
+
+
+def _inspect(a, b, tol, depth, isolate):
+    """Return witnesses and remaining work for topologically distinct sites.
+
+    None means the pair is resolved. An empty list means subdivision could
+    not proceed and the pair must be retained even when there are hits.
+    """
+    test = Isolation(a, b, tol) if isolate else None
+    ambiguous = test is not None and not test.single
+    hits = []
+    # Preserve an initial witness even if the budget runs out before any
+    # children are visited. Skip redundant solves at ambiguous interior nodes.
+    children = _split(a, b, depth, isolate=True) if ambiguous else None
+    if children and (a.depth or b.depth):
+        return hits, children
+
+    hit = _solve(a, b, tol)
+    if hit is not None:
+        hits.append(hit)
+        if not ambiguous:
+            return hits, None
+    if children is None:
+        children = _split(a, b, depth)
+    if test is not None and not children:
+        # A branch can leave and reenter the box. Seed transverse boundary
+        # hits separately, while preserving uncertainty about other arcs.
+        for face in test.transverse_faces():
+            hit = _solve(a, b, tol, fixed=face)
+            if hit is not None:
+                hits.append(hit)
+                if not ambiguous:
+                    return hits, None
+    return hits, children
 
 
 def _initial_pairs(first, second, left, right, tol):
@@ -222,6 +274,7 @@ def intersections(
     max_pairs=20000,
     first_charts=None,
     second_charts=None,
+    isolate=False,
 ):
     """Search two splines for contact, or one spline for self-intersections.
 
@@ -230,7 +283,14 @@ def intersections(
     Chart selections are sequences of mesh chart IDs, each defaulting to
     the complete surface, including on self queries. max_depth is per
     initial piece and max_pairs limits the number of narrow-phase pairs.
+
+    With isolate=True, subdivide past the first witness until a sufficient
+    test limits each pair to one connected intersection or the search
+    stalls. Unresolved pairs may then contain contacts. This test concerns
+    the exact position equation, not connectedness of a clearance band.
     """
+    if not isinstance(isolate, (bool, np.bool_)):
+        raise TypeError("isolate must be a boolean")
     if np.ndim(tolerance):
         raise ValueError("tolerance must be a finite nonnegative distance")
     tol = float(tolerance)
@@ -259,12 +319,14 @@ def intersections(
             shared = shared_boundary(a, b) if first is second else None
             if shared is True or (shared is None and _apart(a, b, tol)):
                 continue
-            if shared is None:
-                hit = _solve(a, b, tol)
-                if hit is not None:
+            if shared is False:
+                children = _split(a, b, depth, isolate=isolate, shared=True)
+            else:
+                hits, children = _inspect(a, b, tol, depth, isolate)
+                for hit in hits:
                     contacts[hit.first, hit.second] = hit
+                if children is None:
                     continue
-            children = _split(a, b, depth)
             if children:
                 pending.extend(reversed(children))
             else:
