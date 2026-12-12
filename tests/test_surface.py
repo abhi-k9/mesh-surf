@@ -167,6 +167,23 @@ class SurfaceTests(unittest.TestCase):
         for face in (0,1):
             assert_allclose(s.normal(face,0,0), expected, atol=2e-12)
 
+    def test_translation_of_mixed_cage_and_inserted_handles(self):
+        vertices = np.array([(i, j, i * j / 4) for i in range(6) for j in range(6)])
+        faces = [(k, k + 6, k + 7, k + 1) for k in range(30) if k % 6 < 5]
+        faces[6:7] = [(7, 13, 14), (7, 14, 8)]
+        shift = np.array([1e14, -1e14, 1e14])
+        ref, moved = MeshSurface(vertices, faces), MeshSurface(vertices + shift, faces)
+        uv = [(0.2, 0.11), (0, 1)]
+        assert_allclose(moved.sample(6, uv)[1], ref.sample(6, uv)[1], atol=1e-13, rtol=0)
+        for surface, offset in ((ref, 0), (moved, shift)):
+            handle = surface.insert_face_point(6)
+            surface.set_control_point(handle, [1.5, 1.5, 0.75] + np.asarray(offset))
+            surface.set_control_point(7, [1, 1, 0.5] + np.asarray(offset))
+        assert_allclose(moved.normal(6, *uv[0]), ref.normal(6, *uv[0]), atol=1e-13, rtol=0)
+        assert_array_equal(moved.control_points, ref.control_points + shift)
+        assert_array_equal(moved.point(6, *uv[0]), ref.point(6, *uv[0]) + shift)
+        assert_array_equal(moved.refined().control_points, ref.refined().control_points + shift)
+
     def test_open_boundary_and_degenerate_geometry(self):
         s = MeshSurface([(0,0,0),(1,0,0),(1,1,0),(0,1,0)], [(0,1,2,3)])
         assert_allclose(s.point(0,0,0), [1/6,1/6,0])

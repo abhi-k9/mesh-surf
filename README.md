@@ -1,10 +1,153 @@
 # mesh-surf
 
-A Python and NumPy surface kernel for editing an approximating control cage made of triangles and quads. It evaluates the Catmull–Clark limit surface directly. Regular quad regions are uniform bicubic B-splines. A triangle can meet a quad along a smooth join or a sharp crease.
+Python and NumPy tools for editing approximating surface cages. Install from the repository root with `python -m pip install .` (Python 3.10+).
 
-## Try a folded sheet
+| Surface | Control cage | Editing and evaluation |
+| --- | --- | --- |
+| `SplineMesh` | Connected manifold quads and triangles, including closed cages | Experimental shared rational basis, shape-preserving insertion, tapered creases, chart-local knots and analytic derivatives |
+| `SplinePanel` | One logically rectangular quad chart, with arbitrary 3D vertex positions | Flat LR B-spline basis, positive rational weights, exact local insertion, segment continuity, first and second derivatives, influence weights and hull queries |
+| `MeshSurface` | Oriented manifold triangles and quads, including closed meshes | Catmull–Clark subdivision, creases, first-level detail handles, points and normals |
 
-Install from the repository root with `python -m pip install .` (Python 3.10+).
+## Edit a connected spline cage
+
+`SplineMesh` is the experimental bicubic formulation for connected triangle and quad cages. Each control ID has **one influence function across the mesh**. A chart supplies two local coordinates for evaluating the same surface. The Bézier coefficients inside a chart are computed from the shared controls.
+
+```python
+import numpy as np
+from mesh_surf import SplineMesh
+
+mesh = SplineMesh(
+    vertices=[(0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0), (2, 0, 0.7)],
+    faces=[(0, 1, 2, 3), (1, 4, 2)],
+    weights=[1, 0.8, 1.3, 0.75, 1],
+)
+quad = mesh.charts(0)[1]      # starts at vertex 1
+tri = mesh.charts(1)[0]       # also starts at vertex 1
+t = np.linspace(0, 1, 51)
+before = mesh.point(quad, t, 0)
+handle = mesh.insert_edge_point(1, 2)
+np.testing.assert_allclose(mesh.point(quad, t, 0), before, atol=1e-14)
+mesh.set_control_point(handle, mesh.control_points[handle] + [0, 0, 0.05])
+np.testing.assert_allclose(mesh.normal(quad, t, 0), mesh.normal(tri, 0, t), atol=1e-12)
+
+fold = mesh.set_crease(1, 2)  # grants freedom to separate the normals
+mesh.set_control_point(fold, mesh.control_points[fold] + [0, 0, 0.2])
+np.testing.assert_allclose(mesh.point(quad, t, 0), mesh.point(tri, 0, t), atol=1e-14)
+print(mesh.normal(quad, 1, 0), mesh.normal(tri, 0, 1))
+print(mesh.crease_removal_bound(1, 2))
+```
+
+On a quad-only cage, `charts(face)` returns one unit square. Its corners follow the input winding from (0,0) through (1,0), (1,1), (0,1). If **any** triangle is present, every input face uses a square per corner in input order. These run from the original vertex to the outgoing edge midpoint, face center and incoming edge midpoint. The conversion happens once. Inserting a handle leaves all chart IDs and coordinates stable.
+
+| Task | Method and limits |
+| --- | --- |
+| Evaluate | `point(chart,u,v)`, `normal(...)` and `derivatives(...)` accept broadcastable arrays. The five analytic partials use chart coordinates. At interior knots `side="-+"` takes the lower u and upper v side. Select a chart on the desired side of a cage crease. |
+| Edit the cage | `control_points` and `weights` give snapshots by ID. Use `set_control_point` and `set_weight` with positive weights. `basis(chart,u,v)` returns rational influence at one site. `control_charts(id)` gives conservative support and `chart_hull(chart)` returns points bounding the chart by their convex hull. |
+| Add one handle | `insert_vertex_point(i)`, `insert_edge_point(i,j)` and `insert_face_point(f)` preserve the current surface. Repeat at the same site to shrink the radius by four per insertion. Only two of these added handles can contribute at once at that site. |
+| Change a cage join | `set_crease(i,j)` adds one shared, tapered C⁰ mode. Moving it can separate the normals. `set_crease(i,j,False,tolerance=...)` retires it if the conservative position bound fits the model-space tolerance. The default is zero. Boundary edges are one-sided. |
+
+### Insert a short knot line inside a chart
+
+```python
+edit = mesh.insert_segment(tri, "u", 0.53125, 0.375, 0.625, continuity=2)
+influence = mesh.basis(tri, 0.54, 0.5)
+control = max(edit.created, key=lambda k: influence.get(k, 0))
+mesh.set_control_point(control, mesh.control_points[control] + [0, 0, 0.02])
+jet = mesh.derivatives(tri, 0.54, 0.5)
+print(jet.du, jet.dv, jet.duv)
+```
+
+The first segment activates a flat locally refined (LR) cubic basis in $[0.25,0.75]^2$. It expands a central handle into 25 controls and this particular split adds one more. On a quad-only cage an existing single face handle transfers exactly and appears in `edit.retired`. Choose segment editing before inserting a second nested handle at the same center. In a mixed cage, chart centers are distinct from original face centers. Segment endpoints must lie on transverse lines, initially spaced by 1/16. Set `continuity` to 2, 1 or 0 to select the detail's knot multiplicity. A segment can increase multiplicity. Use `SplinePanel` for reversible knot editing over a rectangular domain.
+
+**Current scope.** Use consistently wound manifold cages with one or two incident faces per boundary vertex and at least three per interior vertex. Smooth joins share first derivatives after orienting the charts. At an irregular interior vertex the first derivatives vanish and the normal uses the leading second derivatives. A collapsed tangent frame raises `ValueError`. Curvature can grow without bound near these vertices. Verify curvature before relying on offsets, fillets or machining tolerances.
+
+[Connected-cage construction, experiments and limitations](research/connected-cages/README.md)
+
+## Add detail to a spline panel
+
+The whole panel has one parameter domain and one surface equation,
+$S(u,v)=\sum_i R_i(u,v)P_i$. Each editable control $P_i$ has a compactly supported rational B-spline basis function $R_i$. Inserting a local knot segment introduces new controls and preserves the surface. The resulting knot lines can end inside the panel in T-junctions. The evaluator extracts Bézier cells from the same controls for fast queries.
+
+```python
+import numpy as np
+from mesh_surf import SplinePanel
+
+u, v = np.meshgrid(np.linspace(0, 1, 11), np.linspace(0, 1, 11), indexing="ij")
+cage = np.stack((u, v, 0.2*np.sin(3*u) + 0.1*u*v), axis=-1)
+panel = SplinePanel(cage)
+before = panel.point(0.56, 0.49)
+
+# Find a short local knot line through the cursor. Inspect it before applying.
+edit = panel.plan_insertion(0.5625, 0.49, axis="u")
+print(edit.actual)  # constant u=0.5625, spanning v=0.25 to 0.75
+print(len(edit.created) - len(edit.retired))  # one additional independent control
+edit.apply()
+np.testing.assert_allclose(panel.point(0.56, 0.49), before, atol=1e-14)
+
+# Pick the new handle with most influence at the cursor, then lift it.
+influence = panel.basis(0.56, 0.49)
+handle = max(edit.created, key=lambda i: influence.get(i, 0.0))
+panel.set_control_point(handle, panel.control_points[handle] + [0, 0, 0.025])
+jet = panel.derivatives(0.56, 0.49)
+print(jet.point, jet.du, jet.dv)
+```
+
+`cage[i,j]` is the control at u-index `i` and v-index `j`. The default degree is cubic in both directions with uniform, open-clamped knots. Supply `degree=(pu,pv)`, `knots=(ku,kv)` or a positive `weights` array for nonuniform or rational surfaces. Parameter coordinates follow the supplied knots. `SplinePanel.from_mesh(vertices, faces, corner=...)` also accepts unordered, consistently wound faces forming a rectangular quad grid. Original vertex IDs remain usable as control IDs. At the chosen corner the outgoing face edge points along increasing u. The default origin is the lowest-numbered corner.
+
+The cursor selects the region of influence. The new position comes from knot insertion, so the initial shape is preserved. The number of new independent controls is the number created minus the number retired. A click on an existing knot in the selected direction calls for a continuity edit or a split along the other direction.
+
+### Select continuity and inspect a proposed edit
+
+On a regular bicubic panel, `continuity=2` selects a simple knot, `1` matches first derivatives and permits a curvature change, and `0` allows a crease. Lowering the continuity requirement preserves the current shape and grants additional control. For example:
+
+```python
+surface = SplinePanel(cage)
+surface.edit_segment("u", 0.5, 0.25, 0.75, continuity=0)
+left = surface.normal(0.5, 0.5, side="-+")
+right = surface.normal(0.5, 0.5, side="++")
+np.testing.assert_allclose(left, right, atol=1e-13)  # an edit can now separate them
+
+smoother = surface.plan_segment("u", 0.5, 0.25, 0.75, continuity=1)
+print(smoother.deviation_bound)  # conservative displacement in model units
+smoother.apply()                 # exact restoration to floating-point precision
+```
+
+After a crease has been moved, call `plan_segment` for the stronger continuity and inspect the bound. `apply(tolerance=...)` accepts the proposed local fit within that tolerance plus floating-point roundoff. The fit keeps unaffected controls fixed. A failed fit or tolerance check leaves the surface intact. The bound also accounts for changes in the rational denominator. A stale plan must be recomputed after any control, weight or topology edit.
+
+To undo a split after other edits, set `continuity` to the axis degree. This requests zero multiplicity and merges the cells. The example uses an untouched insertion so the inverse fits within roundoff.
+
+```python
+sheet = SplinePanel(cage)
+sheet.edit_segment("u", 0.5625, 0.25, 0.75)
+removal = sheet.plan_segment("u", 0.5625, 0.25, 0.75, continuity=3)
+print(removal.deviation_bound)
+removal.apply()
+assert len(sheet.control_points) == 121
+```
+
+The kernel accepts exactly `(pu+1)*(pv+1)` supported controls per open cell (16 for bicubics). Every declared crease needs a basis function carrying its knot multiplicity. The editor rejects changes that would leave an ineffective crease fragment, an unsupported T-junction, or too many controls over a cell. A segment must traverse a basis support and end on transverse mesh lines.
+
+- Use `plan_insertion(u,v,axis="u")` to search for a short simple segment through the cursor. Equal lengths favor a centered span.
+- Use `plan_segment("u",x,v0,v1)` to specify exact endpoints. With `extend=True` on a simple line the editor tries enclosing spans in order of increasing length. An extension can reach a boundary.
+- Inspect `requested`, `actual`, `created`, `retired`, and `affected_cells` before applying. Repeating an existing multiplicity is a no-op. Removal requires an existing segment. Reinserted controls receive fresh IDs.
+
+### Evaluate, select handles and bound intersections
+
+| API | Result |
+| --- | --- |
+| `point(u,v)`, `normal(u,v)`, `derivatives(u,v)` | Accept scalars or broadcastable arrays. Derivatives carry `point, du, dv, duu, duv, dvv` in knot coordinates. A collapsed tangent plane raises on a normal query. |
+| `side="++"` | The two signs select the u and v sides of an interior knot. Domain boundaries use their interior side. This also selects one-sided second derivatives at C¹ joins. |
+| `basis(u,v)` | Sparse rational influence by active control ID. For fixed weights, moving a control by a vector moves this point by its influence times that vector. |
+| `control_points`, `control_parameters`, `weights` | Snapshots indexed by control ID. Greville parameter coordinates can be used to display handles. Unaffected IDs survive topology edits. |
+| `control_support(id)`, `control_knots(id)` | Parameter support rectangle and local u/v knot vectors. `set_control_point` and `set_weight` invalidate geometry caches only on the support of that handle. |
+| `cells`, `segments` | Current knot mesh. A cell is `(u0,u1,v0,v1)`. A segment records the constant axis (0 for u, 1 for v), value, transverse start/end and multiplicity. |
+| `cell_hull(cell)`, `plane_candidates(normal, offset, tolerance=0)` | The Euclidean Bézier control net bounds the entire rational cell for positive weights. The plane query returns possible intersections with `normal · position + offset = 0`. It performs broad-phase rejection. |
+
+Local knot insertion and homogeneous control transfer use NumPy. Evaluation uses cached Bézier coefficients and analytic derivatives. The supporting handle IDs remain flat regardless of how often a detail is refined. The parameter lookup uses a spatial index. A topology preview builds a candidate layout and can test several layouts when looking for a suitable extension.
+
+[Kernel audit, theory and benchmarks](research/kernel-audit/README.md) · [Fan experiment](research/unstructured-fans/README.md) · [Initial design research](https://github.com/abhi-k9/mesh-surf/blob/aaa0fe837728b04afb15d237caf6f2272ba5ebe4/research/flat-cage-splines/README.md)
+
+## Try a folded sheet with Catmull–Clark subdivision
 
 ```python
 import numpy as np
@@ -38,7 +181,7 @@ edited, _ = surface.sample(0, uv)
 print(edited[:, 2] - before[:, 2])  # local displacement after moving the handle
 ```
 
-## Coordinates and editing
+### Coordinates and editing
 
 | Operation | Behavior |
 | --- | --- |
@@ -54,14 +197,14 @@ Insertion activates one coefficient of the next subdivision level. Its initial d
 
 Insertion sites are cage edges and face centers. For finer placement, call `refined()` and insert on the resulting cage. To address the same location across a refinement, use a corner chart. In `surface.point(f, s, t, corner=i)` the unit square runs from vertex *i* through its outgoing edge midpoint, the face center and its incoming edge midpoint. This equals `surface.refined().point(surface.child_face(f, i), s, t)` to floating-point precision. The same chart convention applies to normals and batch sampling.
 
-## Continuity and input
+### Continuity and input
 
 - Use consistently wound manifold faces, with one connected fan per vertex and at most two faces per edge. Open boundaries and disconnected components are supported.
 - Smooth regular regions are C². An ordinary smooth extraordinary vertex has a common tangent plane under the usual nondegeneracy conditions. The face coordinates can be singular there. The evaluator uses the subdivision limit for its position and a characteristic tangent plane for its normal.
 - A crease preserves a common position and admits a separate normal on each side. Select the face on the desired side. Boundary edges use the cubic crease rule. A vertex with two sharp incident edges follows that curve. Three or more sharp edges pin the vertex. An isolated sharp edge tapers at its interior endpoint.
 - The first version has fixed cubic subdivision rules. Surface quality depends on the placement of cage vertices, especially at high-valence crease junctions. A collapsed tangent plane raises `ValueError` when a normal is requested. Positions can still be evaluated on degenerate geometry.
 
-## Evaluation costs
+### Evaluation costs
 
 The first query builds one quad level in linear time in the cage size. Regular regions then use a cached 4×4 control net with analytic basis derivatives. Near extraordinary vertices, evaluation follows the requested child and subdivides its local one-ring. Exact vertex queries use the local subdivision matrix. Evaluation depth depends on parameter distance from an extraordinary vertex. Batch queries group samples by patch for NumPy evaluation.
 
