@@ -21,8 +21,9 @@ cage = np.stack((u, v, 0.2*np.sin(3*u) + 0.1*u*v), axis=-1)
 panel = SplinePanel(cage)
 before = panel.point(0.56, 0.49)
 
-# Insert a local knot line at u=0.5625, spanning the middle half in v.
-edit = panel.plan_segment("u", 0.5625, 0.25, 0.75)
+# Find a short local knot line through the cursor. Inspect it before applying.
+edit = panel.plan_insertion(0.5625, 0.49, axis="u")
+print(edit.actual)  # constant u=0.5625, spanning v=0.25 to 0.75
 print(len(edit.created) - len(edit.retired))  # one additional independent control
 edit.apply()
 np.testing.assert_allclose(panel.point(0.56, 0.49), before, atol=1e-14)
@@ -36,6 +37,8 @@ print(jet.point, jet.du, jet.dv)
 ```
 
 `cage[i,j]` is the control at u-index `i` and v-index `j`. The default degree is cubic in both directions with uniform, open-clamped knots. Supply `degree=(pu,pv)`, `knots=(ku,kv)` or a positive `weights` array for nonuniform or rational surfaces. Parameter coordinates follow the supplied knots. `SplinePanel.from_mesh(vertices, faces, corner=...)` also accepts unordered, consistently wound faces forming a rectangular quad grid. Original vertex IDs remain usable as control IDs. At the chosen corner the outgoing face edge points along increasing u. The default origin is the lowest-numbered corner.
+
+The cursor selects the region of influence. The new position comes from knot insertion, so the initial shape is preserved. The number of new independent controls is the number created minus the number retired. A click on an existing knot in the selected direction calls for a continuity edit or a split along the other direction.
 
 ### Select continuity and inspect a proposed edit
 
@@ -55,7 +58,22 @@ smoother.apply()                 # exact restoration to floating-point precision
 
 After a crease has been moved, call `plan_segment` for the stronger continuity and inspect the bound. `apply(tolerance=...)` accepts the proposed local fit within that tolerance plus floating-point roundoff. The fit keeps unaffected controls fixed. A failed fit or tolerance check leaves the surface intact. The bound also accounts for changes in the rational denominator. A stale plan must be recomputed after any control, weight or topology edit.
 
-The flat basis has exactly `(pu+1)*(pv+1)` supported controls per open cell (16 for bicubics). The kernel checks this LR mesh condition before commit. A segment needs to traverse a basis support and end on transverse mesh lines. Two short crossing splits can exceed the bound. For a simple line, `plan_segment(..., extend=True)` tries enclosing spans in increasing length until the bound is satisfied. Inspect `requested`, `actual`, `created`, `retired`, and `affected_cells` before applying. Repeating an existing setting is a no-op. For a continuity edit the specified segment is used exactly. Some local feature layouts cannot be accepted under the support bound. [LR mesh condition, theorem 2.7](https://arxiv.org/abs/2001.11236)
+To undo a split after other edits, set `continuity` to the axis degree. This requests zero multiplicity and merges the cells. The example uses an untouched insertion so the inverse fits within roundoff.
+
+```python
+sheet = SplinePanel(cage)
+sheet.edit_segment("u", 0.5625, 0.25, 0.75)
+removal = sheet.plan_segment("u", 0.5625, 0.25, 0.75, continuity=3)
+print(removal.deviation_bound)
+removal.apply()
+assert len(sheet.control_points) == 121
+```
+
+The kernel accepts exactly `(pu+1)*(pv+1)` supported controls per open cell (16 for bicubics). Every declared crease needs a basis function carrying its knot multiplicity. The editor rejects changes that would leave an ineffective crease fragment, an unsupported T-junction, or too many controls over a cell. A segment must traverse a basis support and end on transverse mesh lines.
+
+- Use `plan_insertion(u,v,axis="u")` to search for a short simple segment through the cursor. Equal lengths favor a centered span.
+- Use `plan_segment("u",x,v0,v1)` to specify exact endpoints. With `extend=True` on a simple line the editor tries enclosing spans in order of increasing length. An extension can reach a boundary.
+- Inspect `requested`, `actual`, `created`, `retired`, and `affected_cells` before applying. Repeating an existing multiplicity is a no-op. Removal requires an existing segment. Reinserted controls receive fresh IDs.
 
 ### Evaluate, select handles and bound intersections
 
@@ -71,7 +89,7 @@ The flat basis has exactly `(pu+1)*(pv+1)` supported controls per open cell (16 
 
 Local knot insertion and homogeneous control transfer use NumPy. Evaluation uses cached Bézier coefficients and analytic derivatives. The supporting handle IDs remain flat regardless of how often a detail is refined. The parameter lookup uses a spatial index. A topology preview builds a candidate layout and can test several layouts when looking for a suitable extension.
 
-The extraordinary-vertex experiment evaluates a separate finite basis on valence-three and valence-five quad fans. For mixed or nonrectangular cages in the public API, use `MeshSurface` as below. [Fan experiment](research/unstructured-fans/README.md) · [Design research and refinement measurements](https://github.com/abhi-k9/mesh-surf/blob/aaa0fe837728b04afb15d237caf6f2272ba5ebe4/research/flat-cage-splines/README.md)
+For mixed or nonrectangular cages, use `MeshSurface` below. An experimental extension tests repeated shape-preserving insertion at isolated extraordinary vertices, with at most two added basis functions active on a cell. The experiment includes a figure and executable coefficient checks. [Kernel audit, theory and benchmarks](research/kernel-audit/README.md) · [Fan experiment](research/unstructured-fans/README.md) · [Initial design research](https://github.com/abhi-k9/mesh-surf/blob/aaa0fe837728b04afb15d237caf6f2272ba5ebe4/research/flat-cage-splines/README.md)
 
 ## Try a folded sheet
 
