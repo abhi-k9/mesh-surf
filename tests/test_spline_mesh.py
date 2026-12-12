@@ -6,7 +6,7 @@ from numpy.testing import assert_allclose, assert_array_equal
 from mesh_surf import RefinementError, SplineMesh, SplinePanel
 
 
-def cube():
+def cube(**kwargs):
     vertices = [
         (0, 0, 0),
         (1, 0, 0),
@@ -18,15 +18,176 @@ def cube():
         (0, 1, 1),
     ]
     faces = [(0, 1, 2, 3), (4, 7, 6, 5), (0, 4, 5, 1), (3, 2, 6, 7), (1, 5, 6, 2), (0, 3, 7, 4)]
-    return SplineMesh(vertices, faces, weights=np.linspace(0.8, 1.2, 8))
+    return SplineMesh(vertices, faces, weights=np.linspace(0.8, 1.2, 8), **kwargs)
 
 
-def mixed():
+def mixed(**kwargs):
     return SplineMesh(
         [(0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0), (2, 0, 0.7)],
         [(0, 1, 2, 3), (1, 4, 2)],
         weights=[1, 0.8, 1.3, 0.75, 1],
+        **kwargs,
     )
+
+
+class CurvatureTests(unittest.TestCase):
+    def test_rational_cylinder_and_nonorthogonal_saddle(self):
+        # A rational quadratic quarter-circle extruded along z.
+        p = np.array([[[x, y, z] for z in (0, 7)] for x, y in ((2, 0), (2, 2), (0, 2))])
+        w = np.repeat([[1], [np.sqrt(0.5)], [1]], 2, axis=1)
+        panel = SplinePanel(p, weights=w, degree=(2, 1))
+        k = panel.principal_curvatures(np.linspace(0, 1, 23)[:, None], [0.0, 0.6, 1.0])
+        self.assertEqual(k.shape, (23, 3, 2))
+        assert_allclose(k[..., 0], -0.5, atol=2e-15)
+        assert_allclose(k[..., 1], 0, atol=2e-15)
+        # x=u+v, y=v, z=uv. In Cartesian coordinates z=xy-y^2.
+        p = [[[i + j, j, i * j] for j in (0, 1)] for i in (0, 1)]
+        panel = SplinePanel(p, degree=(1, 1))
+        assert_allclose(panel.principal_curvatures(0, 0), -1 + np.sqrt(2) * np.array([-1, 1]))
+
+    def test_pole_curvature_across_incident_regular_sectors(self):
+        with self.assertRaises(ValueError):
+            cube(corner_rule="unknown")
+        with self.assertRaises(ValueError):
+            cube().principal_curvatures(0, 0, 0)
+        s = cube(corner_rule="regular")
+        self.assertEqual(s.corner_rule, "regular")
+        self.assertEqual(s.principal_curvatures(0, [], []).shape, (0, 2))
+        for k in range(2):
+            ref = s.principal_curvatures(0, 0, 0)
+            self.assertLess(np.max(np.abs(ref)), 10)
+            for f in (0, 2, 5):
+                assert_allclose(s.principal_curvatures(f, 0, 0), ref, rtol=0, atol=6e-12)
+                t = np.array([1e-30, 1e-20, 1e-14])
+                assert_allclose(
+                    s.principal_curvatures(f, t, t / 3), np.tile(ref, (3, 1)), rtol=0, atol=2e-10
+                )
+            if k == 0:
+                s.set_control_point(0, [-0.03, 0.04, 0.02])
+                h = s.insert_vertex_point(0)
+                s.set_weight(h, 0.97)
+                s.set_control_point(h, s.control_points[h] + [0.01, 0, 0.02])
+        flat = SplineMesh(np.zeros((4, 3)), [(0, 1, 2, 3)], corner_rule="regular")
+        with self.assertRaises(ValueError):
+            flat.principal_curvatures(0, 0, 0)
+
+    def test_spoke_gluing_after_nested_insertion(self):
+        s = cube(corner_rule="regular")
+        t = np.r_[np.linspace(0, 1, 41), 0.15 * 4.0 ** (-np.arange(9))]
+        handles = []
+        for i in range(9):
+            before = s.derivatives(0, t, 0)
+            h = s.insert_vertex_point(0)
+            handles.append(h)
+            for left, right in zip(before, s.derivatives(0, t, 0)):
+                assert_allclose(left, right, rtol=2e-12, atol=2e-12)
+            s.set_control_point(h, s.control_points[h] + [0, 0, 0.002 * 4 ** (-i)])
+        for h in (s.insert_edge_point(0, 1), s.insert_vertex_point(1)):
+            s.set_control_point(h, s.control_points[h] + [0.015, 0, 0.01])
+            s.set_weight(h, 1.09)
+        a = s.derivatives(0, t, 0)
+        b = s.derivatives(2, 0, t)
+        assert_allclose(a.point, b.point, atol=2e-15, rtol=0)
+        assert_allclose(a.du, b.dv, atol=2e-14, rtol=0)
+        tilt = np.sign(t - 0.5) * (1 - 2 * t) ** 2
+        assert_allclose(a.dv + b.du, tilt[:, None] * a.du, atol=2e-13, rtol=0)
+        assert_allclose(s.normal(0, t, 0), s.normal(2, 0, t), atol=1e-12, rtol=0)
+        for x in t:
+            self.assertLessEqual(len(set(s.basis(0, x, 0)).intersection(handles)), 2)
+
+    def test_weighted_saddle_at_higher_valences(self):
+        for n in (5, 8, 16):
+            theta = 2 * np.pi * np.arange(n) / n
+            rays = np.column_stack((np.cos(theta), np.sin(theta)))
+            x, y = np.vstack((np.zeros(2), rays, rays + np.roll(rays, -1, axis=0))).T
+            faces = [(0, i + 1, i + 1 + n, (i + 1) % n + 1) for i in range(n)]
+            s = SplineMesh(
+                np.column_stack((x, y, x * x - y * y)),
+                faces,
+                weights=np.linspace(0.9, 1.1, len(x)),
+                corner_rule="regular",
+            )
+            ref = s.principal_curvatures(0, 0, 0)
+            self.assertLess(ref[0], 0)
+            self.assertGreater(ref[1], 0)
+            for f in range(n):
+                assert_allclose(s.principal_curvatures(f, 0, 0), ref, rtol=0, atol=2e-11)
+            h = s.insert_vertex_point(0)
+            s.set_control_point(h, s.control_points[h] + [0, 0, 0.025])
+            t = np.linspace(0, 0.5, 43)
+            assert_allclose(s.normal(0, t, 0), s.normal(n - 1, 0, t), rtol=0, atol=2e-12)
+            for u in t:
+                self.assertGreaterEqual(min(s.basis(0, u, 0.07).values()), 0)
+
+    def test_cubic_and_regular_agree_outside_corner_cells(self):
+        v = [(0, 0, 0), (1, 0, 1), (1, 1, 0), (0, 1, 1)]
+        f = [(0, 1, 2, 3)]
+        a, b = SplineMesh(v, f), SplineMesh(v, f, corner_rule="regular")
+        t = np.linspace(0, 1, 21)
+        for s in (a, b):
+            s.set_control_point(s.insert_face_point(0), [0.2, 0.4, 0.1])
+        assert_array_equal(a.derivatives(0, t, t), b.derivatives(0, t, t))
+        a, b = cube(), cube(corner_rule="regular")
+        # The two rows retained from the cubic guarantee the first jet.
+        for x, y in zip(a.derivatives(0, t, 0.5)[:3], b.derivatives(0, t, 0.5)[:3]):
+            assert_allclose(x, y, atol=1e-14, rtol=0)
+
+    def test_detail_chain_rule_in_all_orientations(self):
+        s = cube(corner_rule="regular")
+        for i in range(4):
+            for h in [s.insert_vertex_point(i), s.insert_edge_point(i, (i + 1) % 4)]:
+                s.set_control_point(h, s.control_points[h] + [0.02, -0.01, 0.015])
+                s.set_weight(h, 0.91)
+        u, v = np.array([[0.12, 0.05], [0.94, 0.17], [0.84, 0.93], [0.04, 0.66], [0.32, 0.09]]).T
+        jet = s.derivatives(0, u, v)
+        for axis, expected in ((0, (jet.du, jet.duu, jet.duv)), (1, (jet.dv, jet.duv, jet.dvv))):
+            h = 1e-6
+            du, dv = (h, 0) if axis == 0 else (0, h)
+            plus, minus = s.derivatives(0, u + du, v + dv), s.derivatives(0, u - du, v - dv)
+            for a, b, target in zip(plus, minus, expected):
+                assert_allclose((a - b) / (2 * h), target, atol=2e-7, rtol=0)
+
+    def test_mixed_regular_crease_and_lr_transfer(self):
+        s = mixed(corner_rule="regular")
+        t = np.linspace(0, 1, 29)
+        for f in s.charts(1):
+            assert_allclose(
+                s.principal_curvatures(f, 1, 1), s.principal_curvatures(4, 1, 1), atol=1e-9, rtol=0
+            )
+        s.set_crease(1, 2)
+        h = s.insert_face_point(1)
+        s.set_control_point(h, s.control_points[h] + [0.02, 0, 0.02])
+        assert_allclose(s.normal(4, 1, t), s.normal(5, t, 1), atol=5e-12, rtol=0)
+        before = s.derivatives(4, t, t)
+        edit = s.insert_segment(4, "v", 0.53125, 0.375, 0.625)
+        for a, b in zip(s.derivatives(4, t, t), before):
+            assert_allclose(a, b, rtol=0, atol=3e-12)
+        self.assertEqual(len(edit.created), 26)
+        self.assertIn(h, s.control_points)
+
+    def test_crease_removal_and_positive_influence_on_regular_corner(self):
+        s = cube(corner_rule="regular")
+        t = np.linspace(0, 1, 67)
+        for h in (s.insert_vertex_point(0), s.insert_edge_point(0, 1), s.set_crease(0, 3)):
+            s.set_control_point(h, s.control_points[h] + [0.02, 0, 0.01])
+        ref = s.point(0, t, 0)
+        h = s.set_crease(0, 1)
+        s.set_control_point(h, s.control_points[h] + [0, 0, 0.25])
+        s.set_weight(h, 1.15)
+        assert_allclose(s.point(0, t, 0), s.point(2, 0, t), atol=1e-14, rtol=0)
+        self.assertGreater(np.linalg.norm(s.normal(0, 0.5, 0) - s.normal(2, 0, 0.5)), 0.01)
+        points = s.control_points
+        for x in t:
+            w = s.basis(0, x, x / 3)
+            self.assertGreaterEqual(min(w.values()), 0)
+            self.assertAlmostEqual(sum(w.values()), 1)
+            assert_allclose(
+                sum(points[i] * a for i, a in w.items()), s.point(0, x, x / 3), rtol=0, atol=2e-15
+            )
+        bound = s.crease_removal_bound(0, 1)
+        self.assertLessEqual(np.linalg.norm(ref - s.point(0, t, 0), axis=1).max(), bound)
+        s.set_crease(0, 1, False, tolerance=bound)
+        assert_array_equal(s.point(0, t, 0), ref)
 
 
 class ConnectedCageTests(unittest.TestCase):
