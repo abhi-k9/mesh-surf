@@ -10,7 +10,7 @@ from ._detail import _ORDERS, _left
 from ._diagnostics import _TOL, parameters
 from ._fan import CORNERS
 from ._lr import Cell
-from ._mesh_bounds import add_details, mesh_pieces
+from ._mesh_bounds import _subnet, add_details, mesh_pieces
 from ._patch import normal_field
 
 
@@ -52,6 +52,15 @@ def _children(boxes, nets):
             half = np.tensordot(pair, net, axes=(1, axis))
             net = np.concatenate([np.moveaxis(x, 0, axis) for x in np.split(half, 2)])
         result[key] = net
+    # On a narrow translated knot span the nearest floating-point midpoint
+    # can be far from a half split. Match the actual child coordinates.
+    rounded = ((u - a) != (b - a) * 0.5) | ((v - c) != (d - c) * 0.5)
+    for i in np.flatnonzero(rounded):
+        root = Cell(*boxes[i])
+        for j in range(i, len(children), len(boxes)):
+            cell = Cell(*children[j])
+            for key, net in nets.items():
+                result[key][j] = _subnet(net[i], root, cell)
     return children, result
 
 

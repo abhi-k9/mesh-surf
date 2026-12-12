@@ -47,7 +47,7 @@ The missing first derivative terms point along the tangent plane and vanish agai
 
 The checker probes inconclusive boxes at their centers and corners, taking the one-sided derivatives from inside the box. A witness identifies a concrete site to inspect via `diagnostics`. Once an issue is witnessed the checker can stop splitting that box. A reported box can contain both good and bad points. The list is intended for finding problems, and does not trace every failure contour. Inconclusive boxes left at the depth or parameter precision limit are labeled `unresolved`. They block `clear` even if every sample happened to pass.
 
-A local check can miss a collision between distant sheets, overlap between separate charts, or a gap where two offsets meet at a crease. The bounds use floating-point arithmetic without directed rounding. Numerical uncertainty, particularly near singularities or at extreme scales, warrants independent checking. For an edited mesh use `control_charts(id)` to find charts to recheck. Include all affected charts when checking a join.
+Use the [spatial search](intersections.md) to check actual spline geometry for self-contact and contact with another surface. A local check can miss a collision between distant sheets, overlap between separate charts, or a gap where two offsets meet at a crease. The bounds use floating-point arithmetic without directed rounding. Numerical uncertainty, particularly near singularities or at extreme scales, warrants independent checking. For an edited mesh use `control_charts(id)` to find charts to recheck. Include all affected charts when checking a join.
 
 ## Evidence and cost
 

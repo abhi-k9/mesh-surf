@@ -226,6 +226,39 @@ Local knot insertion and homogeneous control transfer use NumPy. Evaluation uses
 
 [Kernel audit, theory and benchmarks](research/kernel-audit/README.md) · [Fan experiment](research/unstructured-fans/README.md) · [Initial design research](https://github.com/abhi-k9/mesh-surf/blob/aaa0fe837728b04afb15d237caf6f2272ba5ebe4/research/flat-cage-splines/README.md)
 
+## Find contacts and self-intersections
+
+`spatial_bounds` and `intersections` accept `SplinePanel` and `SplineMesh` in any combination. Use the current edited geometry directly. Returned boxes and contacts are snapshots. Recompute them after editing.
+
+```python
+from mesh_surf import SplinePanel, intersections, spatial_bounds
+
+floor = SplinePanel([[[u, v, 0] for v in (0, 1)] for u in (0, 1)], degree=1)
+wall = SplinePanel([[[0.3, v, z] for z in (-1, 1)] for v in (0, 1)], degree=1)
+boxes = spatial_bounds(wall, depth=1)
+print(boxes[0].bounds, boxes[0].lower, boxes[0].upper)
+
+report = intersections(floor, wall, tolerance=1e-8)
+for hit in report.contacts:
+    print(hit.first.uv, hit.second.uv, hit.distance)
+    print(floor.point(*hit.first.uv), wall.point(*hit.second.uv))
+if report.truncated or report.unresolved:
+    print("Some regions need more work")
+```
+
+Call `intersections(surface)` for a self-check, including crossings inside a single cell. On a connected mesh, `intersections(mesh, first_charts=mesh.control_charts(handle))` compares the affected charts with the entire mesh. Supply `second_charts` to restrict the other side too. `spatial_bounds(mesh, charts=...)` accepts the same chart IDs. Each mesh site has a `chart` for use with `mesh.point(site.chart, *site.uv)`. Panel sites have `chart=None`.
+
+| Query result | Meaning |
+| --- | --- |
+| `clear` | All pairs were excluded by the numerical bounds or local injectivity tests. |
+| `contacts` | Pairs of evaluated sites within `tolerance` model units. Several can represent one crossing. A small gap inside the tolerance counts as contact. |
+| `unresolved` | Pairs of parameter rectangles and spatial boxes that could still meet. Try increasing `max_depth` from its default of 5 per initial piece. |
+| `truncated`, `pairs_checked` | The search stopped early if `truncated` is true. `max_pairs` defaults to 20,000 overlapping pairs after spatial pruning. |
+
+A self-check excludes ordinary shared parameter sites. It searches for repeated positions. Minimum sheet thickness requires a separate analysis. For clearance between separate surfaces, pass the distance of interest as `tolerance`. A search can return contacts and still have unresolved regions. Only `clear` indicates that the search excluded everything in scope. The algorithm uses floating-point bounds and returns representative sites. It does not trace complete intersection curves, compute Boolean trims or check the geometry of a hypothetical offset.
+
+[See a locally regular sheet crossing itself, the algorithm and the audit](research/connected-cages/intersections.md)
+
 ## Try a folded sheet with Catmull–Clark subdivision
 
 ```python
