@@ -2,6 +2,13 @@
 
 from ._coincidence import CoincidentRegion
 from ._diagnostics import SurfaceDiagnostics
+from ._graph import (
+    EdgeEnd,
+    IntersectionEdge,
+    IntersectionGraph,
+    IntersectionNode,
+    intersection_graph,
+)
 from ._intersect import Contact, IntersectionReport, SurfaceSite, intersections
 from ._regions import RegionCheck, RegionIssue
 from ._singular import SingularReport, singular_intersections
@@ -15,7 +22,11 @@ from .surface import MeshSurface
 __all__ = [
     "CoincidentRegion",
     "Contact",
+    "EdgeEnd",
     "IntersectionCurve",
+    "IntersectionEdge",
+    "IntersectionGraph",
+    "IntersectionNode",
     "IntersectionReport",
     "MeshSurface",
     "RefinementError",
@@ -30,6 +41,7 @@ __all__ = [
     "SurfaceSite",
     "TraceIssue",
     "TraceReport",
+    "intersection_graph",
     "intersections",
     "singular_intersections",
     "spatial_bounds",

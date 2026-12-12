@@ -62,15 +62,34 @@ def _sharp(surface, chart, edge):
     return False
 
 
-def _sites(surface, chart, u, v):
+def _sites(surface, chart, u, v, across_creases):
     yield chart, (u, v)
-    if chart is None or (u, v) in CORNERS:
+    if chart is None:
         return
     topology = surface._topology
+    if (u, v) in CORNERS:
+        # A section along a seam can have its boundary seeds in either
+        # chart. Traverse just the incident fan without crossing sharp edges.
+        seen = {chart}
+        pending = [(chart, (u, v))]
+        while pending:
+            face, xy = pending.pop()
+            k = CORNERS.index(xy)
+            for edge in (k, (k - 1) % 4):
+                eid = topology.face_edges[face][edge]
+                if len(topology.edge_faces[eid]) == 2 and (
+                    across_creases or not _sharp(surface, face, edge)
+                ):
+                    other, uv = _across(topology, face, edge, *xy)
+                    if other not in seen:
+                        seen.add(other)
+                        pending.append((other, uv))
+                        yield other, uv
+        return
     for edge, d in enumerate((v, 1 - u, 1 - v, u)):
         if (
             d == 0
-            and not _sharp(surface, chart, edge)
+            and (across_creases or not _sharp(surface, chart, edge))
             and len(topology.edge_faces[topology.face_edges[chart][edge]]) == 2
         ):
             yield _across(topology, chart, edge, u, v)
@@ -101,10 +120,10 @@ class Domain:
                             self.sharp.setdefault((k, x), []).append((a, b))
         self.cuts = tuple(sorted(c) for c in cuts)
 
-    def representations(self, x):
+    def representations(self, x, *, across_creases=False):
         """Include equivalent smooth seam coordinates and swapped self sites."""
-        left = _sites(self.surfaces[0], self.charts[0], *x[:2])
-        right = _sites(self.surfaces[1], self.charts[1], *x[2:])
+        left = _sites(self.surfaces[0], self.charts[0], *x[:2], across_creases)
+        right = _sites(self.surfaces[1], self.charts[1], *x[2:], across_creases)
         for (i, uv), (j, st) in product(left, right):
             yield (i, j), np.array(uv + st)
             if self.surfaces[0] is self.surfaces[1]:
