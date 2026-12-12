@@ -334,6 +334,40 @@ When passing explicit `seeds`, request isolation on the earlier `intersections` 
 
 [Compare nested loops, a hidden loop and two open arcs](research/connected-cages/isolation.md)
 
+## Locate singular intersections
+
+Call `singular_intersections` when the two surfaces may touch with a common tangent plane. It searches independently of the curve tracer. Ordinary transverse intersections are omitted, so an empty point list alone tells you little about whether the surfaces intersect.
+
+```python
+from mesh_surf import SplinePanel, singular_intersections
+
+# The saddle meets z = 0 along two lines. Their crossing is the singular point.
+saddle = SplinePanel(
+    [[[u, v, (u - 0.3) * (v - 0.6)] for v in (0, 1)] for u in (0, 1)],
+    degree=1,
+)
+floor = SplinePanel([[[u, v, 0] for v in (0, 1)] for u in (0, 1)], degree=1)
+report = singular_intersections(saddle, floor)
+for p in report.points:
+    print(p.kind, tuple(round(t, 3) for t in p.contact.first.uv), len(p.directions))
+    # branch (0.3, 0.6) 2
+if report.unresolved or report.truncated:
+    print("Some contacts still need inspection")
+```
+
+| Result | Interpretation |
+| --- | --- |
+| `isolated` | The sheets separate in every direction to second order. |
+| `branch` | Two candidate tangent lines cross. Each unit vector in `directions` represents both signs in model coordinates. |
+| `tangent` | Second derivatives leave the local geometry undecided. There may be one candidate line or none. |
+| `report.regions` | Recognized shared areas. Each `boundary` lists paired polygon vertices in UV. `deviation_bound` estimates the maximum separation under this correspondence in model units. |
+
+Each point gives both evaluated sites in `contact`, the sine of the angle between the normals in `normal_sine` and the two one-sided derivative choices in `sides`. A mesh vertex can have several chart addresses. To search one surface against itself, omit the second argument. To compare two copies including their common area, pass separate objects. Use `first_charts` and `second_charts` to limit mesh queries.
+
+The defaults are `tolerance=1e-8`, `max_depth=4` per side and `max_pairs=20000`. The tolerance limits position error. Near misses must also pass a much tighter numerical residual test. Check `unresolved` and `truncated` even after finding a contact. The search handles selected overlap maps and leaves higher-order tangencies open. It does not connect branches or build trim loops.
+
+[See the geometry, numerical checks and limitations](research/connected-cages/singular.md)
+
 ## Try a folded sheet with Catmull–Clark subdivision
 
 ```python

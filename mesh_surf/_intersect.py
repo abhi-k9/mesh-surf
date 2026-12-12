@@ -104,10 +104,15 @@ def _apart(a, b, tol):
     return False
 
 
+def _side(p, uv):
+    """Take one-sided derivatives from inside this piece at repeated knots."""
+    u, v = uv
+    return ("-" if u == p.cell.u1 else "+") + ("-" if v == p.cell.v1 else "+")
+
+
 def _eval(p, x):
-    # Use derivatives from inside this rectangle at a repeated knot.
     u, v = x
-    side = ("-" if u == p.cell.u1 else "+") + ("-" if v == p.cell.v1 else "+")
+    side = _side(p, x)
     s = p.source
     args = () if s.chart is None else (s.chart,)
     return s.surface._evaluate(*args, u, v, side, 1)
@@ -240,14 +245,16 @@ def _inspect(a, b, tol, depth, isolate):
     return hits, children
 
 
-def _initial_pairs(first, second, left, right, tol):
+def _initial_pairs(first, second, left, right, tol, second_order=False):
     """A single tree for self queries keeps overlapping selections unique."""
     if second is not first:
         a, b = cage_bounds(first), cage_bounds(second)
         if np.any(a.lo - b.hi > tol) or np.any(b.lo - a.hi > tol):
             return
         yield from _candidates(
-            _Tree(list(roots(first, left))), _Tree(list(roots(second, right))), tol
+            _Tree(list(roots(first, left, second_order=second_order))),
+            _Tree(list(roots(second, right, second_order=second_order))),
+            tol,
         )
         return
 
@@ -257,7 +264,7 @@ def _initial_pairs(first, second, left, right, tol):
         )
 
     charts = None if left is None or right is None else left | right
-    tree = _Tree(list(roots(first, charts)))
+    tree = _Tree(list(roots(first, charts, second_order=second_order)))
     for a, b in _candidates(tree, tree, tol):
         if selected(a, b):
             yield a, b
@@ -291,6 +298,47 @@ def intersections(
     """
     if not isinstance(isolate, (bool, np.bool_)):
         raise TypeError("isolate must be a boolean")
+    contacts = {}
+
+    def inspect(a, b, tol, depth):
+        hits, children = _inspect(a, b, tol, depth, isolate)
+        for hit in hits:
+            contacts[hit.first, hit.second] = hit
+        return children
+
+    result = _search(
+        first,
+        second,
+        tolerance,
+        max_depth,
+        max_pairs,
+        first_charts,
+        second_charts,
+        inspect,
+        isolate=isolate,
+    )
+    return IntersectionReport(tuple(contacts.values()), *result)
+
+
+def _search(
+    first,
+    second,
+    tolerance,
+    max_depth,
+    max_pairs,
+    first_charts,
+    second_charts,
+    inspect,
+    *,
+    isolate,
+    second_order=False,
+    diagonal=None,
+):
+    """Visit distinct candidate pairs with a common budget and self-site policy.
+
+    The inspector returns None for a resolved pair, new pairs to visit, or
+    an empty sequence when resolution or subdivision could not proceed.
+    """
     if np.ndim(tolerance):
         raise ValueError("tolerance must be a finite nonnegative distance")
     tol = float(tolerance)
@@ -302,33 +350,30 @@ def intersections(
         second = first
     left = selection(first, first_charts)
     right = selection(second, second_charts)
-    contacts = {}
     unresolved = []
     checked = 0
-    for pair in _initial_pairs(first, second, left, right, tol):
+    for pair in _initial_pairs(first, second, left, right, tol, second_order):
         pending = [pair]
         while pending:
             a, b = pending.pop()
             if not _overlap(a, b, tol):
                 continue
             if checked >= budget:
-                return IntersectionReport(
-                    tuple(contacts.values()), tuple(unresolved), checked, True
-                )
+                return tuple(unresolved), checked, True
             checked += 1
+            if diagonal is not None and a is b and a.depth == 0:
+                diagonal(a, tol)
             shared = shared_boundary(a, b) if first is second else None
             if shared is True or (shared is None and _apart(a, b, tol)):
                 continue
             if shared is False:
                 children = _split(a, b, depth, isolate=isolate, shared=True)
             else:
-                hits, children = _inspect(a, b, tol, depth, isolate)
-                for hit in hits:
-                    contacts[hit.first, hit.second] = hit
+                children = inspect(a, b, tol, depth)
                 if children is None:
                     continue
             if children:
                 pending.extend(reversed(children))
             else:
                 unresolved.append((a.box, b.box))
-    return IntersectionReport(tuple(contacts.values()), tuple(unresolved), checked, False)
+    return tuple(unresolved), checked, False

@@ -215,12 +215,19 @@ def cage_bounds(surface):
     )
 
 
-def _groups(surface, charts):
+def _groups(surface, charts, second_order):
     """Snapshot the current cell nets, local knots and active handle changes."""
+    orders = _ORDERS if second_order else _ORDERS[:3]
     if isinstance(surface, SplinePanel):
         for i, box in enumerate(surface.cells):
             cell = surface._cell(i)
-            nets = {ij: cell.derivative_net(*ij)[None] for ij in _ORDERS[:3]}
+            p, q = surface.degree
+            nets = {
+                (i, j): cell.derivative_net(i, j)[None]
+                if i <= p and j <= q
+                else np.zeros((1, 1, 1, 4))
+                for i, j in orders
+            }
             scale = (
                 np.abs(surface._origin)
                 + np.abs(cell.origin)
@@ -236,7 +243,7 @@ def _groups(surface, charts):
         for chart in chosen:
             for k, corner in enumerate(CORNERS):
                 key = chart, k
-                cells, nets, changes = mesh_pieces(surface, key, _ORDERS[:3])
+                cells, nets, changes = mesh_pieces(surface, key, orders)
                 ids = set(surface._cells[key][0])
                 for detail in surface._in_cell.get(key, ()):
                     ids.update(detail.handles)
@@ -251,7 +258,7 @@ def _groups(surface, charts):
                 yield source, cells, nets
 
 
-def roots(surface, charts=None):
+def roots(surface, charts=None, *, second_order=False):
     """Batch polynomial cells of matching degree, keeping detail maps local."""
     batch = []
 
@@ -261,7 +268,7 @@ def roots(surface, charts=None):
         nets = {k: np.concatenate([g[k] for _, _, g in batch]) for k in batch[0][2]}
         return _pieces(sources, cells, nets, 0)
 
-    for source, cells, nets in _groups(surface, charts):
+    for source, cells, nets in _groups(surface, charts, second_order):
         if batch and (
             source.details
             or len(batch) >= 256
