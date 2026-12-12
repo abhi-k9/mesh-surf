@@ -90,11 +90,12 @@ def regularize(nets):
     return result
 
 
-def detail_coordinates(u, v, corner, cosine, order=0):
-    """Shear smooth detail coordinates to obey the same G1 spoke condition.
+def detail_coordinates(u, v, corner, cosine, order=0, *, g2=False):
+    """Shear smooth detail coordinates to obey the base spoke condition.
 
     In local half-cell coordinates add c (1-s)^2 (1-2t)_+^3 st/(s+t)
-    to s, and interchange s,t for the other component. All profiles are
+    to s, and interchange s,t for the other component. For G2 replace
+    (1-s)^2 by (1+3s)(1-s)^3 to retain the outer two-jet. All profiles are
     constant or zero in a neighborhood of the pole, so no derivatives of
     the map itself are required there.
     """
@@ -107,20 +108,22 @@ def detail_coordinates(u, v, corner, cosine, order=0):
     h = s * (t * inv)
 
     def offset(p, q, sign, other):
-        f = (1 - p) ** 2
+        f = (1 + 3 * p) * (1 - p) ** 3 if g2 else (1 - p) ** 2
         z = np.maximum(0.0, 1 - 2 * q)
         g = z**3
         delta = (cosine * sign / 2) * f * g * h
         if not order:
             return delta, ()
         hp, hq = (q * inv) ** 2, (p * inv) ** 2
-        fp, gq = -2 * (1 - p), -6 * z**2
+        fp = -12 * p * (1 - p) ** 2 if g2 else -2 * (1 - p)
+        gq = -6 * z**2
         dp = 1 + cosine * g * (fp * h + f * hp)
         dq = cosine * sign * other * f * (gq * h + g * hq)
         if order == 1:
             return delta, (dp, dq)
         hpp, hpq, hqq = -2 * hp * inv, 2 * (h * inv) * inv, -2 * hq * inv
-        pp = 2 * sign * cosine * g * (2 * h + 2 * fp * hp + f * hpp)
+        fpp = -12 * (1 - p) * (1 - 3 * p) if g2 else 2
+        pp = 2 * sign * cosine * g * (fpp * h + 2 * fp * hp + f * hpp)
         pq = 2 * other * cosine * (fp * (gq * h + g * hq) + f * (gq * hp + g * hpq))
         qq = 2 * sign * cosine * f * (24 * z * h + 2 * gq * hq + g * hqq)
         return delta, (dp, dq, pp, pq, qq)

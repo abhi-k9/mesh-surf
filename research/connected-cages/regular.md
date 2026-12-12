@@ -1,8 +1,10 @@
 # Regular sectors at irregular vertices
 
+For curvature continuity across edges, see the [follow-up G² construction](g2.md). It uses a different degree-nine rule from the early trial compared here.
+
 The default bicubic rule gives zero first derivatives at an extraordinary vertex, even with a well-spaced cage. A limiting normal can hide very high curvature nearby. The [original experiment](README.md#curvature-test-and-a-trial-correction) moved a curvature peak into the interior of the cell.
 
-The new `SplineMesh(..., corner_rule="regular")` gives each incident sector two usable tangents when the cage supplies a nondegenerate tangent plane. It uses one fixed **biquintic** net per affected corner, shared rational control IDs and the same local editing API. Smooth radial joins have geometric tangent continuity (G¹). Other base cells remain bicubic. The choice changes the initial shape. On the unit cube it moves the evaluated pole by 0.00617 model units. Existing calls retain the original cubic geometry.
+The option `SplineMesh(..., corner_rule="regular")` gives each incident sector two usable tangents when the cage supplies a nondegenerate tangent plane. It uses one fixed **biquintic** net per affected corner, shared rational control IDs and the same local editing API. Smooth radial joins have geometric tangent continuity (G¹). Other base cells remain bicubic. The choice changes the initial shape. On the unit cube it moves the evaluated pole by 0.00617 model units. Existing calls retain the original cubic geometry.
 
 [Usage](../../README.md#choose-an-irregular-corner-rule-and-measure-curvature) · [Construction](../../mesh_surf/_corner.py) · [Curvature query](../../mesh_surf/_curvature.py) · [Reproduction script](regular.py)
 

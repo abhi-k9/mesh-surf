@@ -66,11 +66,25 @@ def fan(n):
     return vertices, faces
 
 
+def _tilted(data, cosine, edge):
+    """Independent Bernstein product for c(1+3s)(1-s)^3, allowing reversed edges."""
+    p = len(data) - 1
+    q = np.array([1.0, 1.0, 0.0, 0.0, 0.0])
+    if edge == 3:
+        q = -q[::-1]
+    out = np.zeros((p + 5, data.shape[1]))
+    for i in range(p + 1):
+        for j in range(5):
+            out[i + j] += cosine * q[j] * comb(4, j) * comb(p, i) / comb(p + 4, i + j) * data[i]
+    return out
+
+
 def base_extraction(s):
-    """Test traces and oriented first derivatives before activating new handles."""
+    """Test full base traces and the selected first and second order gluing equations."""
     t = s._topology.refined
     nets = []
-    p = 5 if s._regular else 3
+    g2 = s.corner_rule == "g2"
+    p = (9 if g2 else 5) if s._regular else 3
     for i in range(len(t.faces)):
         ids, matrix = s._cells[i // 4, i % 4]
         if len(matrix) != p + 1:
@@ -93,7 +107,19 @@ def base_extraction(s):
         f = pair[0]
         k = t.face_edges[f].index(eid)
         cosine = s._regular.get(divmod(f, 4))
-        if cosine is not None and k in (0, 3):
+        if g2:
+            # D+ + D- = 2a R' and E+ - E- = 4a U', with U=(D+ - D-)/2.
+            # Normalize the residuals by p and p(p-1), respectively.
+            first = (a[:, 1] - a[:, 0]) - (b[:, 1] - b[:, 0])
+            second = a[:, 2] - b[:, 2] - 2 * first - (a[:, 0] - b[:, 0])
+            if cosine is not None and k in (0, 3):
+                lift = elevation(p, p + 3)
+                across = lift @ across - 2 * _tilted(np.diff(a[:, 0], axis=0), cosine, k)
+                second = lift @ second - (2 * p / (p - 1)) * _tilted(
+                    np.diff(first, axis=0), cosine, k
+                )
+            across = np.vstack((across, second))
+        elif cosine is not None and k in (0, 3):
             # Multiply the trace derivative by (1-s)^2, or by -s^2 if
             # the edge runs toward the pole. Divide both sides by p.
             shift, sign = (0, 1) if k == 0 else (2, -1)
@@ -130,6 +156,25 @@ def seam_error(s, smooth):
     return worst
 
 
+def shape_error(s):
+    """Compare full model-space operators, including both sides of internal chart splits."""
+    t = s._topology.refined
+    samples = np.linspace(0, 1, 33)
+    worst = 0
+    for eid, pair in enumerate(t.edge_faces):
+        if len(pair) != 2:
+            continue
+        values = []
+        for f, r in zip(pair, (samples, 1 - samples)):
+            chart, k = divmod(f, 4)
+            edge = (k + t.face_edges[f].index(eid)) % 4
+            xy = (edge_sites(edge, r) + np.array(CORNERS[k])[:, None]) / 2
+            side = "".join("+" if x else "-" for x in CORNERS[k])
+            values.append(s.shape_operator(chart, *xy, side=side))
+        worst = max(worst, np.linalg.norm(values[0] - values[1], ord=2, axis=(1, 2)).max())
+    return worst
+
+
 def exercise(name, vertices, faces, *, rule="cubic"):
     rng = np.random.default_rng(713)
     s = SplineMesh(vertices, faces, corner_rule=rule, weights=rng.uniform(0.8, 1.2, len(vertices)))
@@ -145,6 +190,10 @@ def exercise(name, vertices, faces, *, rule="cubic"):
             s.set_control_point(i, p + 0.002 * rng.normal(size=3))
             s.set_weight(i, rng.uniform(0.96, 1.04))
     normal = seam_error(s, True)
+    if rule == "g2":
+        jump = shape_error(s)
+        print(f"{name} after smooth edits: maximum operator jump {jump:.3g}")
+        assert jump < 1e-9
     for a, b in s._base.endpoints:
         if not s.is_creased(a, b):
             h = s.set_crease(a, b)
@@ -216,7 +265,7 @@ def benchmark(rule):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--rule", choices=["cubic", "regular"], default="cubic")
+    parser.add_argument("--rule", choices=["cubic", "regular", "g2"], default="cubic")
     rule = parser.parse_args().rule
     check_transfer()
     run = partial(exercise, rule=rule)

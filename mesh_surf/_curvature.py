@@ -1,12 +1,12 @@
-"""Signed principal curvatures at regular surface samples."""
+"""Curvature operators and signed principal curvatures at regular surface samples."""
 
 import numpy as np
 
 from ._patch import unit_normal
 
 
-def principal_curvatures(jet):
-    """Return ascending eigenvalues of the second form in an orthonormal frame.
+def _frame_and_form(jet):
+    """Express the second fundamental form in an orthonormal tangent frame.
 
     Scale both tangents separately, then triangularly change basis to avoid
     subtracting nearly equal terms in the first fundamental determinant.
@@ -20,7 +20,8 @@ def principal_curvatures(jet):
         return np.sum(a * b, axis=-1)
 
     cosine = dot(u, v)
-    sine = dot(np.cross(normal, u), v)
+    transverse = np.cross(normal, u)
+    sine = dot(transverse, v)
     l_uu = dot(normal, jet.duu) / su / su
     l_uv = dot(normal, jet.duv) / su / sv
     l_vv = dot(normal, jet.dvv) / sv / sv
@@ -30,4 +31,16 @@ def principal_curvatures(jet):
     hessian[..., 0, 0] = l_uu
     hessian[..., 1, 0] = hessian[..., 0, 1] = mixed
     hessian[..., 1, 1] = last
-    return np.linalg.eigvalsh(hessian)
+    return u, transverse, hessian
+
+
+def principal_curvatures(jet):
+    """Return the signed curvatures in ascending order."""
+    return np.linalg.eigvalsh(_frame_and_form(jet)[2])
+
+
+def shape_operator(jet):
+    """Extend the tangent shape operator by zero in the normal direction."""
+    u, v, form = _frame_and_form(jet)
+    frame = np.stack((u, v), axis=-1)
+    return frame @ form @ frame.swapaxes(-1, -2)

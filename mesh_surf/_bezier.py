@@ -42,6 +42,12 @@ def bernstein(x, degree):
 
 def tensor_field(bu, bv, net):
     """Evaluate one fixed tensor net at paired samples with a matrix product."""
+    if bu.shape[1] >= 7 and len(bu) >= 32:
+        # Contract in u first for high-degree corner sectors. The largest
+        # per-sample temporary then has 4*(q+1) entries instead of (p+1)*(q+1).
+        channels = net.reshape(bu.shape[1], bv.shape[1], 4).swapaxes(1, 2)
+        strip = bu @ channels.reshape(bu.shape[1], -1)
+        return np.einsum("ijk,ik->ij", strip.reshape(len(bu), 4, -1), bv)
     weights = (bu[:, :, None] * bv[:, None, :]).reshape(len(bu), -1)
     return weights @ net.reshape(-1, 4)
 

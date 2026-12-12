@@ -63,9 +63,15 @@ The first segment activates a flat locally refined (LR) cubic basis in $[0.25,0.
 
 ### Choose an irregular corner rule and measure curvature
 
-The default `corner_rule="cubic"` preserves existing geometry. It matches oriented first derivatives along smooth joins. At an irregular interior vertex the first derivatives vanish, the normal uses the leading second derivatives and curvature can diverge.
+Choose the rule when you build a `SplineMesh`. All three use the same control IDs and chart coordinates. Changing rules can change the starting shape. Inserting a handle then preserves the chosen surface.
 
-For a new cage, `corner_rule="regular"` uses degree-five sectors around irregular interior vertices, with ordinary cubics elsewhere. Adjacent sectors share a tangent plane (G¹) when the two tangents span a plane. Their cross-edge parameter derivatives can differ. This rule changes the initial shape and uses the same control IDs. Pick it when constructing the mesh. Subsequent insertions preserve the chosen surface.
+| `corner_rule` | Behavior near an irregular interior vertex |
+| --- | --- |
+| `"cubic"` (default) | Keeps the original bicubic shape. The first derivatives vanish at this vertex. A limiting normal can exist even when curvature diverges. |
+| `"regular"` | Quintic sectors share a tangent plane (G¹). Curvature can jump across an edge. |
+| `"g2"` | Degree-nine sectors also match normal curvature in every tangent direction (G²). Use this for curvature-sensitive work. The larger polynomial nets cost more to store and evaluate. |
+
+The G² rule keeps ordinary cells bicubic. It assumes a nondegenerate tangent plane and smooth joins. Creases and lower-continuity knot lines still allow intentional breaks. In this example two charts follow the same edge from vertex 0 toward vertex 2.
 
 ```python
 import numpy as np
@@ -74,18 +80,28 @@ from mesh_surf import SplineMesh
 rounded = SplineMesh(
     [(0, 0, 0), (1, 0, 0), (0, 1, 0), (0, 0, 1)],
     [(0, 2, 1), (0, 1, 3), (0, 3, 2), (1, 2, 3)],
-    corner_rule="regular",
+    weights=[1, 0.8, 1.2, 1.1],
+    corner_rule="g2",
 )
 chart = rounded.charts(0)[0]
+other = rounded.charts(2)[0]
+t = np.linspace(0, 1, 51)
+np.testing.assert_allclose(
+    rounded.shape_operator(chart, t, 0),
+    rounded.shape_operator(other, 0, t),
+    atol=1e-11, rtol=0,
+)
 k = rounded.principal_curvatures(chart, [0, 0.05, 0.1], 0)
 print(k)  # three pairs of signed principal curvatures
 control = rounded.insert_vertex_point(0)
 np.testing.assert_allclose(rounded.principal_curvatures(chart, 0, 0), k[0], atol=1e-11)
 ```
 
-`principal_curvatures` returns an ascending pair per sample in inverse model units. Positive bends toward the oriented normal. Use `side` to select a knot side, or choose an incident chart on a seam. A rank-deficient tangent frame raises `ValueError` for curvature, even where a limiting normal exists. Smooth joins can have jumps in curvature. The regular rule reduces the corner spike on the tested cages. Extreme weights or edits can still cause folds or singularities.
+`principal_curvatures` returns an ascending pair per sample in inverse model units. Positive means bending toward the oriented normal. `shape_operator` returns a symmetric 3×3 matrix in model coordinates. For a unit tangent `d` and one matrix `S`, `d @ S @ d` is the signed normal curvature in that direction. This lets you compare charts even when their parameter directions differ.
 
-[Compare reflection lines, curvature and evaluation cost](research/connected-cages/regular.md)
+Use `side` to select a knot side, or choose an incident chart on a seam. Both curvature queries raise `ValueError` for a rank-deficient tangent frame. Extreme weights or edits can introduce folds or singularities.
+
+[See the G² edge comparison, construction and tests](research/connected-cages/g2.md) · [Compare cubic and quintic corners](research/connected-cages/regular.md)
 
 ## Add detail to a spline panel
 
@@ -161,6 +177,7 @@ The kernel accepts exactly `(pu+1)*(pv+1)` supported controls per open cell (16 
 | --- | --- |
 | `point(u,v)`, `normal(u,v)`, `derivatives(u,v)` | Accept scalars or broadcastable arrays. Derivatives carry `point, du, dv, duu, duv, dvv` in knot coordinates. A collapsed tangent plane raises on a normal query. |
 | `principal_curvatures(u,v)` | Two signed curvatures per point in ascending order, using the same orientation and side convention as `normal`. |
+| `shape_operator(u,v)` | Symmetric 3×3 matrix per sample. Its tangent eigenvalues are the signed principal curvatures and it maps the normal to zero. |
 | `side="++"` | The two signs select the u and v sides of an interior knot. Domain boundaries use their interior side. This also selects one-sided second derivatives at C¹ joins. |
 | `basis(u,v)` | Sparse rational influence by active control ID. For fixed weights, moving a control by a vector moves this point by its influence times that vector. |
 | `control_points`, `control_parameters`, `weights` | Snapshots indexed by control ID. Greville parameter coordinates can be used to display handles. Unaffected IDs survive topology edits. |

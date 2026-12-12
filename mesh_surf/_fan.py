@@ -1,4 +1,4 @@
-"""Positive bicubic extraction from an oriented manifold control cage.
+"""Positive spline extraction from an oriented manifold control cage.
 
 Each macro quad is split into four polynomial cells. Interior vertex projections
 operate in disjoint corner cells, even when the original face has several
@@ -11,6 +11,7 @@ from functools import lru_cache
 import numpy as np
 
 from ._corner import regularize
+from ._g2 import curvature_continuous
 from ._lr import Cell
 from ._mesh import Topology
 
@@ -138,13 +139,7 @@ def quadrangulate(topology):
     return topology.refined, vertices, charts
 
 
-def extract(topology, vertices, *, regular=False):
-    """Yield four sparse extraction matrices per chart in corner order."""
-    for v, faces in enumerate(topology.vertex_faces):
-        if topology.sharp_neighbors[v] and len(faces) > 2:
-            raise ValueError("a boundary vertex may have at most two incident faces")
-        if not topology.sharp_neighbors[v] and len(faces) < 3:
-            raise ValueError("an interior vertex needs at least three incident faces")
+def _cubic_nets(topology, vertices):
     nets = []
     for face in topology.faces:
         net = np.empty((4, 4), dtype=object)
@@ -153,6 +148,59 @@ def extract(topology, vertices, *, regular=False):
             net[ij] = blend(rows, (4 / 9, 2 / 9, 1 / 9, 2 / 9))
         nets.append(net)
     _join(topology, nets, vertices)
+    return nets
+
+
+def _refined_stencils(t, vertices):
+    """One tensor refinement, extending the regular even mask to all interior fans."""
+    faces = [blend([vertices[v] for v in face]) for face in t.faces]
+    mid = [blend([vertices[a], vertices[b]]) for a, b in t.endpoints]
+    edges = list(mid)
+    for i, pair in enumerate(t.edge_faces):
+        if len(pair) == 2:
+            edges[i] = blend([mid[i], faces[pair[0]], faces[pair[1]]], (0.5, 0.25, 0.25))
+    updated = list(vertices)
+    for v, incident in enumerate(t.vertex_faces):
+        n = len(incident)
+        if t.sharp_neighbors[v]:
+            if n == 2:
+                a, b = t.sharp_neighbors[v]
+                updated[v] = blend([vertices[a], vertices[v], vertices[b]], (0.125, 0.75, 0.125))
+        else:
+            face = blend([faces[i] for i in incident])
+            side = blend([mid[i] for i in t.vertex_edges[v]])
+            # A valence-three Catmull-Clark step loses the alternating
+            # mode on a cube. Retain an explicit eighth at those vertices.
+            keep = 0.125 if n == 3 else 0.25
+            a = (1 - keep) / 3
+            updated[v] = blend([face, side, vertices[v]], (a, 2 * a, keep))
+    return updated + edges + faces
+
+
+def _curvature_cells(topology, vertices, extraordinary, bounds):
+    # The refined mesh separates every pair of poles. Ordinary seams
+    # already agree through second order before replacing the spoke rows.
+    children = _cubic_nets(topology.refined, _refined_stencils(topology, vertices))
+    for v in sorted(extraordinary):
+        ring = tuple(_fan_order(topology, v))
+        ids, nets = dense(np.stack([children[i] for i in ring]))
+        for i, matrix in zip(ring, curvature_continuous(nets)):
+            chart, k = divmod(i, 4)
+            yield chart, bounds[k], ids, np.rot90(matrix, k)
+            children[i] = None
+    for i, child in enumerate(children):
+        if child is not None:
+            chart, k = divmod(i, 4)
+            yield chart, bounds[k], *dense(np.rot90(child, k))
+
+
+def extract(topology, vertices, *, rule="cubic"):
+    """Yield four sparse extraction matrices per chart in corner order."""
+    for v, faces in enumerate(topology.vertex_faces):
+        if topology.sharp_neighbors[v] and len(faces) > 2:
+            raise ValueError("a boundary vertex may have at most two incident faces")
+        if not topology.sharp_neighbors[v] and len(faces) < 3:
+            raise ValueError("an interior vertex needs at least three incident faces")
     extraordinary = {
         v
         for v, faces in enumerate(topology.vertex_faces)
@@ -160,6 +208,10 @@ def extract(topology, vertices, *, regular=False):
     }
     affected = {f for v in extraordinary for f in topology.vertex_faces[v]}
     bounds = [Cell(u / 2, (u + 1) / 2, v / 2, (v + 1) / 2) for u, v in CORNERS]
+    if rule == "g2" and extraordinary:
+        yield from _curvature_cells(topology, vertices, extraordinary, bounds)
+        return
+    nets = _cubic_nets(topology, vertices)
     # Only incident charts can change. Elsewhere use the directly restricted
     # tensor net, avoiding a second mesh and per-ordinate dictionaries.
     for f, net in enumerate(nets):
@@ -194,7 +246,7 @@ def extract(topology, vertices, *, regular=False):
             # Make analytic zeros exact, including for the original cubic rule.
             child = children[i]
             child[0, 0] = child[1, 0] = child[0, 1] = child[1, 1]
-        if regular:
+        if rule == "regular":
             ids, nets = dense(np.stack([children[i] for i in ring]))
             for i, matrix in zip(ring, regularize(nets)):
                 caps[i] = ids, matrix
