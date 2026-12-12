@@ -1,5 +1,7 @@
 # A locally editable surface for CAD
 
+Follow-up work extends the construction to [connected cages, creases and local knots](../connected-cages/README.md) in `SplineMesh`.
+
 **Recommendation.** Keep a flat rational LR B-spline basis for every cage that can start on one rectangular chart. Make each accepted insertion an exact change of basis. Put the burden of proof for smoothing and removal on a geometric error bound. Use a separate, testable extraction contract for extraordinary vertices. A local insertion experiment on isolated fans now satisfies some of that contract. [Experiment, derivation and checks](../unstructured-fans/README.md)
 
 The design targets an approximating control mesh, local insertion without an unbounded stack of active levels, controllable continuity and inexpensive first and second derivatives. The review covers the original [panel implementation](https://github.com/abhi-k9/mesh-surf/tree/4a7f36770f9912e884ac42766ad424d77b849e74) and builds on the [first comparison and numerical examples](https://github.com/abhi-k9/mesh-surf/blob/aaa0fe837728b04afb15d237caf6f2272ba5ebe4/research/flat-cage-splines/README.md).

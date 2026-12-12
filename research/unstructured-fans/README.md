@@ -1,5 +1,7 @@
 # Exact insertion at an isolated extraordinary vertex
 
+Follow-up work extends the construction to [connected cages, creases and local knots](../connected-cages/README.md) in `SplineMesh`.
+
 This experiment uses the CAD design basis of Wei and colleagues on uniform, uncreased, isolated interior quad fans. One basis function corresponds to each original cage vertex. The output is a fixed collection of bicubic Bézier extraction matrices. A valence-three fan needs 12 polynomial cells for its three central faces. A valence-five fan needs 20 for its five faces. [Construction, §2.4.1, equations 4–22](https://arxiv.org/abs/2103.05726)
 
 The script builds one exterior ring to supply regular neighbors, constructs the initial face/edge/vertex ordinates, splits each central face once, applies the nonnegative circulant D-patch smoothing matrix, and recomputes the shared ordinates. It operates on unit coordinate vectors, so the seam and partition checks apply to every control geometry for these two topologies.
