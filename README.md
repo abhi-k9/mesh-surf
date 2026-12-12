@@ -103,6 +103,43 @@ Use `side` to select a knot side, or choose an incident chart on a seam. Both cu
 
 [See the G² edge comparison, construction and tests](research/connected-cages/g2.md) · [Compare cubic and quintic corners](research/connected-cages/regular.md)
 
+### Check an edit for folds and offset limits
+
+Use `diagnostics` for a point or a broadcast array. Use `check_region` to examine a whole connected chart or a whole spline panel. Both accept a signed offset in model units. Positive follows the oriented normal. The example continues with `rounded` above.
+
+```python
+u = np.linspace(0, 1, 51)
+sites = rounded.diagnostics(chart, u, 0, offset=-0.02)
+print(sites.focal_interval[0])  # open interval around zero at the first point
+print(u[sites.offset_at_risk])
+
+report = rounded.check_region(chart, offset=-0.02)
+print(report.clear, report.boxes_checked)
+for issue in report.issues:
+    print(issue.reason, issue.bounds, issue.uv, issue.side)
+
+# Recheck only charts influenced by a moved handle.
+rounded.set_control_point(control, rounded.control_points[control] + [0, 0, 0.01])
+reports = {f: rounded.check_region(f, offset=-0.02)
+           for f in rounded.control_charts(control)}
+```
+
+For `SplinePanel` omit the chart argument. Both APIs use analytic derivatives. A singular sample leaves the other samples usable.
+
+| Point result | Interpretation |
+| --- | --- |
+| `regular`, `normal`, `area` | Tangent rank test, oriented unit normal and area per unit parameter area. A singular chart can still have a limiting normal via `normal()`. |
+| `condition_ratio` | Smaller divided by larger singular value of the tangent matrix. Near zero means poor conditioning in the current parameters. |
+| `alignment` | Cosine with an optional `reference_normal`. Use a fixed direction to test a planar projection or pass a field of pre-edit normals at the sample sites. |
+| `principal_curvatures`, `focal_interval` | Signed curvatures and the nearest focal distances on the negative and positive sides. An infinite endpoint means there is no local curvature limit in that direction. |
+| `offset_factors`, `offset_singular`, `offset_at_risk` | The two factors are $1-d\kappa_i$. A zero factor signals collapse at the requested distance. Risk also includes crossing a limit on the way there or unavailable curvature. |
+
+`check_region(..., reference_normal=(0, 0, 1), max_depth=6)` additionally tests for a positive projection onto the xy plane. A reversal can mean a fold in that projection. A curved sheet can also turn away while remaining regular. Omit the reference to allow that rotation.
+
+Issues with reason `singular`, `orientation` or `offset` include a sample and the side to use when reproducing it. An `unresolved` box has no witness and needs closer inspection. Try increasing `max_depth`. A clear result requires every box to pass numerical bounds. Each side of a crease or knot is checked separately. Distant parts of a surface can still collide, and one-sided offsets can separate at a crease.
+
+[See the fold and offset maps, derivation and numerical checks](research/connected-cages/diagnostics.md)
+
 ## Add detail to a spline panel
 
 The whole panel has one parameter domain and one surface equation,
