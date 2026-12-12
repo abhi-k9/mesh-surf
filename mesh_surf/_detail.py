@@ -1,7 +1,7 @@
 """Compact smooth and one-sided basis additions, evaluated without a refinement tree."""
 
 from dataclasses import dataclass
-from functools import cache
+from functools import lru_cache
 from math import comb
 
 import numpy as np
@@ -50,7 +50,7 @@ class Window:
         return (u - self.anchor[0]) * self.scales[0], (v - self.anchor[1]) * self.scales[1]
 
 
-@cache
+@lru_cache(maxsize=256)
 def _left(degree, end):
     return np.array(
         [

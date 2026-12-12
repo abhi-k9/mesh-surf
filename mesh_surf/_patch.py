@@ -28,15 +28,21 @@ def derivative(t):
     return np.array((-s*s, 3*t*t - 4*t, 4*s - 3*s*s, t*t)) / 2
 
 
-def unit_normal(a, b):
-    # Scale before crossing to handle both large and small modeling units.
+def normal_field(a, b):
+    """Scaled oriented unit normals and a per-site tangent rank mask."""
     sa = np.max(np.abs(a), axis=-1, keepdims=True)
     sb = np.max(np.abs(b), axis=-1, keepdims=True)
-    if np.all(sa) and np.all(sb):
+    with np.errstate(invalid="ignore", divide="ignore"):
         product = np.cross(a / sa, b / sb)
         length = np.linalg.norm(product, axis=-1, keepdims=True)
-        if np.all(length > 64 * np.finfo(float).eps):
-            return product / length
+        regular = length > 64 * np.finfo(float).eps
+        return np.where(regular, product / length, np.nan), regular[..., 0]
+
+
+def unit_normal(a, b):
+    normal, regular = normal_field(a, b)
+    if np.all(regular):
+        return normal
     raise ValueError("surface normal is undefined at a singular parameter")
 
 

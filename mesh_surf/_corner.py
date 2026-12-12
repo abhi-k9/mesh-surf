@@ -5,6 +5,8 @@ from math import comb
 
 import numpy as np
 
+from ._bounds import Bounds
+
 
 @cache
 def elevation(degree, target):
@@ -103,33 +105,53 @@ def detail_coordinates(u, v, corner, cosine, order=0, *, g2=False):
     x, y = 1 - 2 * a, 1 - 2 * b
     s, t = 2 * x * (u - a), 2 * y * (v - b)
     r = s + t
-    # Scale the quotient before multiplication to avoid squaring tiny radii.
-    inv = np.divide(1.0, r, out=np.zeros_like(r), where=r > 1e-155)
-    h = s * (t * inv)
+    if isinstance(r, Bounds):
+        # Bound the removable quotient by monotonicity in both parameters.
+        # Where the pole is included, the profile derivatives vanish locally.
+        inv = Bounds(1 / r.hi, 1 / np.maximum(r.lo, 1e-155))
+        h = Bounds(s.lo * (t.lo * inv.hi), s.hi * (t.hi * inv.lo))
 
-    def offset(p, q, sign, other):
+        def share(p, q):
+            low = p.lo / np.maximum(p.lo + q.hi, 1e-155)
+            high = p.hi / np.maximum(p.hi + q.lo, 1e-155)
+            return Bounds(low, high)
+
+        rs, rt = share(s, t), share(t, s)
+        mixed = rs * rt
+    else:
+        # Scale the quotient before multiplication to avoid squaring tiny radii.
+        inv = np.divide(1.0, r, out=np.zeros_like(r), where=r > 1e-155)
+        rs, rt = s * inv, t * inv
+        h = s * rt
+        mixed = h * inv if order == 2 else None
+
+    def offset(p, q, sign, other, rp, rq):
         f = (1 + 3 * p) * (1 - p) ** 3 if g2 else (1 - p) ** 2
-        z = np.maximum(0.0, 1 - 2 * q)
+        z = 1 - 2 * q
+        if isinstance(z, Bounds):
+            z = Bounds(np.maximum(0.0, z.lo), np.maximum(0.0, z.hi))
+        else:
+            z = np.maximum(0.0, z)
         g = z**3
         delta = (cosine * sign / 2) * f * g * h
         if not order:
             return delta, ()
-        hp, hq = (q * inv) ** 2, (p * inv) ** 2
+        hp, hq = rq**2, rp**2
         fp = -12 * p * (1 - p) ** 2 if g2 else -2 * (1 - p)
         gq = -6 * z**2
         dp = 1 + cosine * g * (fp * h + f * hp)
         dq = cosine * sign * other * f * (gq * h + g * hq)
         if order == 1:
             return delta, (dp, dq)
-        hpp, hpq, hqq = -2 * hp * inv, 2 * (h * inv) * inv, -2 * hq * inv
+        hpp, hpq, hqq = -2 * hp * inv, 2 * mixed * inv, -2 * hq * inv
         fpp = -12 * (1 - p) * (1 - 3 * p) if g2 else 2
         pp = 2 * sign * cosine * g * (fpp * h + 2 * fp * hp + f * hpp)
         pq = 2 * other * cosine * (fp * (gq * h + g * hq) + f * (gq * hp + g * hpq))
         qq = 2 * sign * cosine * f * (24 * z * h + 2 * gq * hq + g * hqq)
         return delta, (dp, dq, pp, pq, qq)
 
-    du, first = offset(s, t, x, y)
-    dv, second = offset(t, s, y, x)
+    du, first = offset(s, t, x, y, rs, rt)
+    dv, second = offset(t, s, y, x, rt, rs)
     return u + du, v + dv, first, second
 
 
