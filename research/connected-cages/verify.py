@@ -1,5 +1,8 @@
 """Coefficient-level seam tests and numerical control checks for connected spline meshes."""
 
+import argparse
+from functools import partial
+from math import comb
 from statistics import median
 from time import perf_counter
 
@@ -7,8 +10,9 @@ import numpy as np
 
 from mesh_surf import SplineMesh
 from mesh_surf._chart import ChartBasis
+from mesh_surf._corner import elevation
 from mesh_surf._detail import _PROFILE
-from mesh_surf._fan import CORNERS
+from mesh_surf._fan import CORNERS, restrict
 
 
 def check_transfer():
@@ -66,9 +70,13 @@ def base_extraction(s):
     """Test traces and oriented first derivatives before activating new handles."""
     t = s._topology.refined
     nets = []
+    p = 5 if s._regular else 3
     for i in range(len(t.faces)):
         ids, matrix = s._cells[i // 4, i % 4]
-        coeff = np.zeros((4, 4, s._base.size))
+        if len(matrix) != p + 1:
+            lift = elevation(len(matrix) - 1, p)
+            matrix = restrict(matrix, lift, lift)
+        coeff = np.zeros((p + 1, p + 1, s._base.size))
         coeff[:, :, ids] = matrix
         nets.append(np.rot90(coeff, -(i % 4)))
     table = np.vstack(nets).reshape(-1, s._base.size)
@@ -81,7 +89,20 @@ def base_extraction(s):
             continue
         a, b = [np.rot90(nets[f], -t.face_edges[f].index(eid)) for f in pair]
         b = b[::-1]
-        errors.append(max(abs(a[:, 0] - b[:, 0]).max(), abs(a[:, 1] + b[:, 1] - 2 * a[:, 0]).max()))
+        across = a[:, 1] + b[:, 1] - 2 * a[:, 0]
+        f = pair[0]
+        k = t.face_edges[f].index(eid)
+        cosine = s._regular.get(divmod(f, 4))
+        if cosine is not None and k in (0, 3):
+            # Multiply the trace derivative by (1-s)^2, or by -s^2 if
+            # the edge runs toward the pole. Divide both sides by p.
+            shift, sign = (0, 1) if k == 0 else (2, -1)
+            across = elevation(p, p + 1) @ across
+            ratios = np.array([comb(p - 1, i) / comb(p + 1, i + shift) for i in range(p)])
+            across[shift : shift + p] -= (2 * sign * cosine * ratios[:, None]) * np.diff(
+                a[:, 0], axis=0
+            )
+        errors.append(max(abs(a[:, 0] - b[:, 0]).max(), abs(across).max()))
     assert max(errors) < 2e-15
     return len(errors), max(errors)
 
@@ -109,9 +130,9 @@ def seam_error(s, smooth):
     return worst
 
 
-def exercise(name, vertices, faces):
+def exercise(name, vertices, faces, *, rule="cubic"):
     rng = np.random.default_rng(713)
-    s = SplineMesh(vertices, faces, weights=rng.uniform(0.8, 1.2, len(vertices)))
+    s = SplineMesh(vertices, faces, corner_rule=rule, weights=rng.uniform(0.8, 1.2, len(vertices)))
     edges, error = base_extraction(s)
     for v in range(len(vertices)):
         s.insert_vertex_point(v)
@@ -168,8 +189,8 @@ def sampled_rank(s, rng, centers=False):
     return rank
 
 
-def benchmark():
-    s = SplineMesh(*cube())
+def benchmark(rule):
+    s = SplineMesh(*cube(), corner_rule=rule)
     rng = np.random.default_rng(14)
     u, v = rng.uniform(0, 0.25, (2, 10000))
     added = []
@@ -194,18 +215,22 @@ def benchmark():
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--rule", choices=["cubic", "regular"], default="cubic")
+    rule = parser.parse_args().rule
     check_transfer()
-    exercise("cube", *cube())
-    exercise(
+    run = partial(exercise, rule=rule)
+    run("cube", *cube())
+    run(
         "tetrahedron",
         [(0, 0, 0), (1, 0, 0), (0, 1, 0), (0, 0, 1)],
         [(0, 2, 1), (0, 1, 3), (0, 3, 2), (1, 2, 3)],
     )
-    exercise(
+    run(
         "mixed",
         [(0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0), (2, 0, 0.7)],
         [(0, 1, 2, 3), (1, 4, 2)],
     )
     for valence in (3, 5, 8):
-        exercise(f"open fan {valence}", *fan(valence))
-    benchmark()
+        run(f"open fan {valence}", *fan(valence))
+    benchmark(rule)
