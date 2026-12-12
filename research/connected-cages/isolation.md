@@ -66,7 +66,7 @@ Eight pairs of parallel lines were tested at spacings from 0.1 down to $2\times1
 
 - Use the default search for quick contact queries. Enable isolation when the goal is to distinguish components. Inspect `unresolved`, `truncated`, trace issues and both endpoint reasons separately.
 - Near tangencies, chart singularities, coincident regions and sections on knot lines can defeat strict signs. Small loops can remain below the subdivision budget. A large number of witnesses can belong to the same arc.
-- The next step is to localize rank loss inside undecided boxes. Distinguish isolated contact, crossing branches and persistent coincidence before trying to build trim loops. The current tracer stops at these events.
+- Use the [singular intersection search](singular.md) to locate isolated touches and crossing branches or look for shared areas. The tracer still stops at these events.
 
 ## Reproduce
 
