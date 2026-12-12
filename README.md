@@ -255,9 +255,56 @@ Call `intersections(surface)` for a self-check, including crossings inside a sin
 | `unresolved` | Pairs of parameter rectangles and spatial boxes that could still meet. Try increasing `max_depth` from its default of 5 per initial piece. |
 | `truncated`, `pairs_checked` | The search stopped early if `truncated` is true. `max_pairs` defaults to 20,000 overlapping pairs after spatial pruning. |
 
-A self-check excludes ordinary shared parameter sites. It searches for repeated positions. Minimum sheet thickness requires a separate analysis. For clearance between separate surfaces, pass the distance of interest as `tolerance`. A search can return contacts and still have unresolved regions. Only `clear` indicates that the search excluded everything in scope. The algorithm uses floating-point bounds and returns representative sites. It does not trace complete intersection curves, compute Boolean trims or check the geometry of a hypothetical offset.
+A self-check excludes ordinary shared parameter sites. It searches for repeated positions. Minimum sheet thickness requires a separate analysis. For clearance between separate surfaces, pass the distance of interest as `tolerance`. A search can return contacts and still have unresolved regions. Only `clear` indicates that the search excluded everything in scope. The algorithm uses floating-point bounds and returns representative sites. Use the tracer below to follow the crossings. Checks apply to the current surface geometry, excluding hypothetical offsets.
 
 [See a locally regular sheet crossing itself, the algorithm and the audit](research/connected-cages/intersections.md)
+
+## Trace intersection curves
+
+`trace_intersections` follows a regular crossing in both directions. It works with two edited splines or with one spline for a self-intersection. Each curve has ordered `spans` of `Contact` samples. A change of chart on either surface starts a new span. The two samples at the join describe the same position using the UV coordinates on their respective sides.
+
+```python
+from mesh_surf import SplinePanel, trace_intersections
+
+# A plane cuts this quadratic graph in a circle of radius 0.2.
+def square(a):
+    return a**2, a**2 - a, (1 - a)**2
+
+bowl = SplinePanel([
+    [[i/2, j/2, x + y - 0.04] for j, y in enumerate(square(0.67))]
+    for i, x in enumerate(square(0.33))
+], degree=2)
+plane = SplinePanel([[[u, v, 0] for v in (0, 1)] for u in (0, 1)], degree=1)
+trace = trace_intersections(bowl, plane, chord_tolerance=1e-4)
+
+for curve in trace.curves:
+    print(curve.closed, curve.start_reason, curve.end_reason)
+    for span in curve.spans:
+        points = [pair.first.point for pair in span]
+        uv_on_bowl = [pair.first.uv for pair in span]
+        uv_on_plane = [pair.second.uv for pair in span]
+        print(len(points) - 1, "chords")
+for issue in trace.issues:
+    print(issue.reason, issue.contact)
+if trace.search.truncated or trace.search.unresolved:
+    print("Some regions still need investigation")
+```
+
+| Option | Control |
+| --- | --- |
+| `tolerance=1e-8` | Maximum separation of the two evaluated positions at each sample, in model units. |
+| `chord_tolerance=1e-4` | Target distance from a chord midpoint to a corrected point on the intersection. This is a sampled error estimate. |
+| `max_step=None` | Optional upper limit on chord length in model units. Use a small value near very fine features. |
+| `max_steps=2048` | Maximum accepted chords per direction per seed. A stop can leave a partial curve. |
+| `seeds=None` | Run `intersections` with `max_depth` and `max_pairs` and retain its report as `trace.search`. Supply an iterable of `Contact` objects to start from known sites instead. Then `trace.search` is `None`. |
+
+For a local search, pass `seeds=report.contacts` from a chart-restricted `intersections` call. Tracing can continue beyond that selection across smooth seams. Seed parameters are reevaluated on the current geometry. Repeat the search after edits.
+
+Check both ends of each curve and any untraced seed in `issues`. A trace can close (`closed`), reach an open edge (`boundary`), or stop at a `crease`, ambiguous `vertex`, `singular` parameter, `step_limit` or `unresolved` correction. Near parallel normals, the second derivatives can suggest an `isolated` touch or a `branch` point. `tangent` covers remaining cases including coincident sheets. The tracer leaves branch choices to the caller.
+
+The search may find only one of several components in the same region. Neither an empty list of curves nor a successful trace proves complete coverage. The output is a numerical polyline for inspection and further processing. Boolean trimming and a certified error bound remain open.
+
+[See the four-chart section, numerical method and accuracy study](research/connected-cages/tracing.md)
 
 ## Try a folded sheet with Catmull–Clark subdivision
 
