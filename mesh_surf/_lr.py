@@ -1,11 +1,16 @@
 """Flat LR knot meshes, local tensor-product basis splitting and Bézier extraction."""
 
 from bisect import bisect_left, bisect_right
+from collections import Counter
 from functools import lru_cache
 from itertools import pairwise, product
 from typing import NamedTuple
 
 import numpy as np
+
+
+class RefinementError(ValueError):
+    """A proposed edit cannot produce a valid, independently editable cage."""
 
 
 class Cell(NamedTuple):
@@ -66,9 +71,9 @@ class KnotMesh:
     def tensor(cls, ku, kv):
         domain = Cell(ku[0], ku[-1], kv[0], kv[-1])
         lines = {
-            (d, x): ((*domain.span(1 - d), knots.count(x)),)
+            (d, x): ((*domain.span(1 - d), count),)
             for d, knots in enumerate((ku, kv))
-            for x in set(knots)
+            for x, count in Counter(knots).items()
         }
         cells = (Cell(*u, *v) for u, v in product(spans(ku), spans(kv)))
         return cls(domain, lines, cells)
@@ -79,6 +84,8 @@ class KnotMesh:
             if not any(a <= x <= b for a, b, _ in self.lines.get((1 - d, y), ())):
                 raise ValueError("each segment end must meet a transverse mesh line")
         old = self.lines.get((d, x), ())
+        if not target and not minimum_order(old, lo, hi):
+            raise RefinementError("removal needs an existing segment across the entire span")
         cuts = sorted({lo, hi, *(v for a, b, _ in old for v in (a, b))})
         new = []
         raising_smoothness = False
@@ -93,6 +100,13 @@ class KnotMesh:
                     new.append((a, b, m))
         if tuple(new) == old:
             return self, False
+        lines = self.lines.copy()
+        if new:
+            lines[d, x] = tuple(new)
+        else:
+            del lines[d, x]
+        if not target:
+            return KnotMesh(self.domain, lines, self._merge_cells(line, new)), True
         cells = []
         for cell in self.cells:
             left, right = cell.span(d)
@@ -104,7 +118,36 @@ class KnotMesh:
                     cells.append(Cell(*part, bottom, top) if d == 0 else Cell(bottom, top, *part))
             else:
                 cells.append(cell)
-        return KnotMesh(self.domain, self.lines | {(d, x): tuple(new)}, cells), raising_smoothness
+        return KnotMesh(self.domain, lines, cells), raising_smoothness
+
+    def _merge_cells(self, line, remaining):
+        """Join matching rectangles. An incident T must keep its supporting line."""
+        d, x, lo, hi, _ = line
+        for y in self.coordinates[1 - d]:
+            if (
+                lo <= y <= hi
+                and not any(a <= y <= b for a, b, _ in remaining)
+                and any(x in (a, b) for a, b, _ in self.lines[1 - d, y])
+            ):
+                raise RefinementError("removal would leave a transverse segment unsupported")
+        left, right = {}, {}
+        cells = []
+        for cell in self.cells:
+            a, b = cell.span(d)
+            c, e = cell.span(1 - d)
+            if lo <= c and e <= hi and x in (a, b):
+                if b == x:
+                    left[c, e] = a
+                else:
+                    right[c, e] = b
+            else:
+                cells.append(cell)
+        if not left or left.keys() != right.keys():
+            raise RefinementError("removal needs matching cells on both sides")
+        for (c, e), a in left.items():
+            b = right[c, e]
+            cells.append(Cell(a, b, c, e) if d == 0 else Cell(c, e, a, b))
+        return cells
 
     def splitter(self, key):
         for d, knots in enumerate(key):
@@ -153,11 +196,28 @@ class KnotMesh:
 
 
 class CellIndex:
-    """Balanced bounding-box index, independent of refinement history."""
+    """Bounded interval table with a bounding-box tree for sparse layouts."""
 
     def __init__(self, cells):
         self.bounds = np.asarray(cells, dtype=float)
-        self.root = self._build(np.arange(len(cells)))
+        # A bounded lookup table is much faster for batches on mildly irregular
+        # panels. Sparse T-meshes stay on the bounding-box index.
+        self.axes = tuple(np.unique(self.bounds[:, d : d + 2]) for d in (0, 2))
+        nu, nv = (len(x) - 1 for x in self.axes)
+        self.table = None
+        if nu * nv <= 4 * len(cells):
+            self.table = np.empty((nu, nv), dtype=np.intp)
+            us, vs = (
+                np.searchsorted(x, self.bounds[:, d : d + 2]) for x, d in zip(self.axes, (0, 2))
+            )
+            self.table[us[:, 0], vs[:, 0]] = np.arange(len(cells))
+            large = (us[:, 1] - us[:, 0] > 1) | (vs[:, 1] - vs[:, 0] > 1)
+            for i in np.flatnonzero(large):
+                a, b = us[i]
+                c, d = vs[i]
+                self.table[a:b, c:d] = i
+        else:
+            self.root = self._build(np.arange(len(cells)))
 
     def _build(self, ids):
         boxes = self.bounds[ids]
@@ -171,6 +231,12 @@ class CellIndex:
 
     def overlapping(self, region):
         u, U, v, V = region
+        if self.table is not None:
+            a, b = self.axes
+            us = slice(bisect_right(a, u) - 1, bisect_left(a, U))
+            vs = slice(bisect_right(b, v) - 1, bisect_left(b, V))
+            yield from np.unique(self.table[us, vs])
+            return
         stack = [self.root]
         while stack:
             (a, b, c, d), ids, children = stack.pop()
@@ -185,6 +251,13 @@ class CellIndex:
     def scalar(self, u, v, side, domain):
         plus_u = u == domain.u0 or (u != domain.u1 and side[0] == "+")
         plus_v = v == domain.v0 or (v != domain.v1 and side[1] == "+")
+
+        if self.table is not None:
+            if not (domain.u0 <= u <= domain.u1 and domain.v0 <= v <= domain.v1):
+                raise ValueError("parameter lies outside the panel domain")
+            i = (bisect_right if plus_u else bisect_left)(self.axes[0], u) - 1
+            j = (bisect_right if plus_v else bisect_left)(self.axes[1], v) - 1
+            return self.table[i, j]
 
         def contains(bounds):
             a, b, c, d = bounds
@@ -203,6 +276,15 @@ class CellIndex:
         raise ValueError("parameter lies outside the panel domain")
 
     def locate(self, u, v, side, domain):
+        if self.table is not None:
+
+            def indices(axis, values, sign):
+                if not np.all((axis[0] <= values) & (values <= axis[-1])):
+                    raise ValueError("parameter lies outside the panel domain")
+                ix = np.searchsorted(axis, values, side="right" if sign == "+" else "left")
+                return np.clip(ix - 1, 0, len(axis) - 2)
+
+            return self.table[indices(self.axes[0], u, side[0]), indices(self.axes[1], v, side[1])]
         result = np.full(len(u), -1, dtype=int)
         pos_u = np.where(u == domain.u0, True, (u != domain.u1) & (side[0] == "+"))
         pos_v = np.where(v == domain.v0, True, (v != domain.v1) & (side[1] == "+"))
@@ -234,8 +316,18 @@ class CellIndex:
 
 
 @lru_cache(maxsize=8192)
-def extract_1d(knots, a, b):
-    """Bernstein coefficients on [a,b] by the Cox-de Boor recurrence."""
+def extract_1d(knots, a, b, order=0):
+    """Bernstein coefficients of one B-spline or its knot-coordinate derivative."""
+    if order:
+        # Differentiate before restricting to a narrow interval. The relevant
+        # denominators are knot differences on the parent B-spline support.
+        p = len(knots) - 2
+        coeff = np.zeros(p + 1 - order)
+        if b <= knots[-2] and knots[-2] > knots[0]:
+            coeff += p / (knots[-2] - knots[0]) * extract_1d(knots[:-1], a, b, order - 1)
+        if a >= knots[1] and knots[-1] > knots[1]:
+            coeff -= p / (knots[-1] - knots[1]) * extract_1d(knots[1:], a, b, order - 1)
+        return coeff
     level = [np.array([float(left <= a and b <= right)]) for left, right in pairwise(knots)]
     for degree in range(1, len(knots) - 1):
         result = []
@@ -244,11 +336,11 @@ def extract_1d(knots, a, b):
             coeff = np.zeros(degree + 1)
             first = knots[i + degree] - knots[i]
             last = knots[i + degree + 1] - knots[i + 1]
-            if first:
+            if first and knots[i] <= a and b <= knots[i + degree]:
                 t = level[i] / degree
                 coeff[:-1] += (degree - j) * t * ((a - knots[i]) / first)
                 coeff[1:] += (j + 1) * t * ((b - knots[i]) / first)
-            if last:
+            if last and knots[i + 1] <= a and b <= knots[i + degree + 1]:
                 t = level[i + 1] / degree
                 coeff[:-1] += (degree - j) * t * ((knots[i + degree + 1] - a) / last)
                 coeff[1:] += (j + 1) * t * ((knots[i + degree + 1] - b) / last)
@@ -257,16 +349,11 @@ def extract_1d(knots, a, b):
     return level[0]
 
 
-def extraction(keys, factors, cell):
-    return np.array(
-        [
-            factors[key]
-            * np.outer(
-                extract_1d(key[0], cell.u0, cell.u1), extract_1d(key[1], cell.v0, cell.v1)
-            ).ravel()
-            for key in keys
-        ]
-    )
+def extraction(keys, factors, cell, du=0, dv=0):
+    u = np.array([extract_1d(k[0], cell.u0, cell.u1, du) for k in keys])
+    v = np.array([extract_1d(k[1], cell.v0, cell.v1, dv) for k in keys])
+    scales = np.array([factors[k] for k in keys])
+    return np.einsum("i,ij,ik->ijk", scales, u, v).reshape(len(keys), -1)
 
 
 class Layout:
@@ -279,38 +366,77 @@ class Layout:
             if previous and previous.mesh.cells == mesh.cells
             else CellIndex(mesh.cells)
         )
-        # Every new cell is contained in one previous cell. Its surviving
-        # basis functions cover the entire new cell as well.
-        if previous:
-            supports = []
-            for cell in mesh.cells:
-                parent = previous.cell_ids.get(cell)
-                if parent is None:
-                    # A midpoint can round to the far edge for adjacent float knots.
-                    parent = previous.index.scalar(cell.u0, cell.v0, "++", mesh.domain)
-                supports.append([k for k in previous.support[parent] if k in factors])
-            for key in factors.keys() - previous.factors.keys():
-                u, v = key
-                for i in self.index.overlapping((u[0], u[-1], v[0], v[-1])):
-                    supports[i].append(key)
-        else:
-            # The initial tensor cells are u-major, with v varying fastest.
-            supports = [[] for _ in mesh.cells]
-            coords_u, coords_v = mesh.coordinates
-            nv = len(coords_v) - 1
-            for key in factors:
-                u, v = key
-                for i in range(bisect_left(coords_u, u[0]), bisect_left(coords_u, u[-1])):
-                    for j in range(bisect_left(coords_v, v[0]), bisect_left(coords_v, v[-1])):
-                        supports[i * nv + j].append(key)
-        self.support = [tuple(s) for s in supports]
-        self.incident = {k: [] for k in factors}
-        for i, keys in enumerate(supports):
-            for key in keys:
-                self.incident[key].append(i)
         self.count = (degrees[0] + 1) * (degrees[1] + 1)
-        self.peak = max(map(len, supports))
         self.matrices = {}
+        if previous is None:
+            self.support = self._tensor_support()
+            self.changed = frozenset()
+        else:
+            self.support, self.changed = self._update_support(previous)
+        self.peak = max(map(len, self.support))
+
+    def _tensor_support(self):
+        # The initial tensor cells are u-major, with v varying fastest.
+        supports = [[] for _ in self.mesh.cells]
+        coords_u, coords_v = self.mesh.coordinates
+        nv = len(coords_v) - 1
+        for key in self.factors:
+            u, v = key
+            for i in range(bisect_left(coords_u, u[0]), bisect_left(coords_u, u[-1])):
+                for j in range(bisect_left(coords_v, v[0]), bisect_left(coords_v, v[-1])):
+                    supports[i * nv + j].append(key)
+        return [tuple(keys) for keys in supports]
+
+    def incident(self, key):
+        u, v = key
+        return self.index.overlapping((u[0], u[-1], v[0], v[-1]))
+
+    def _update_support(self, previous):
+        changed = set()
+        for k, scale in previous.factors.items():
+            if self.factors.get(k) != scale:
+                changed.update(self.incident(k))
+        additions = {}
+        for k in self.factors:
+            if k not in previous.factors:
+                for i in self.incident(k):
+                    additions.setdefault(i, []).append(k)
+                    changed.add(i)
+
+        supports = []
+        for i, cell in enumerate(self.mesh.cells):
+            parent = previous.cell_ids.get(cell)
+            if parent is None:
+                # Surviving keys at the lower left cover the whole split or
+                # merged cell. Midpoints may round to the far edge on tiny spans.
+                parent = previous.index.scalar(cell.u0, cell.v0, "++", self.mesh.domain)
+                changed.add(i)
+            if i in changed:
+                kept = tuple(k for k in previous.support[parent] if k in self.factors)
+                supports.append(kept + tuple(additions.get(i, ())))
+            else:
+                supports.append(previous.support[parent])
+                if parent in previous.matrices:
+                    self.matrices[i] = previous.matrices[parent]
+        return supports, frozenset(changed)
+
+    def check_continuity(self, line):
+        """Verify that declared interior multiplicities are attained by the basis."""
+        # Smoothing can leave two short fragments at an existing crease.
+        # Each fragment still needs a basis function carrying its full knot order.
+        touched = {i for i, c in enumerate(self.mesh.cells) if c[2 * line.axis] == line.value}
+        for i in touched | self.changed:
+            cell = self.mesh.cells[i]
+            for d in (0, 1):
+                x = cell.span(d)[0]
+                if x == self.mesh.domain.span(d)[0]:
+                    continue
+                pieces = self.mesh.lines[d, x]
+                m = minimum_order(pieces, *cell.span(1 - d))
+                if not any(key[d].count(x) == m for key in self.support[i]):
+                    raise RefinementError(
+                        "edit would leave a segment too short to support its declared continuity"
+                    )
 
     def matrix(self, i):
         if i not in self.matrices:

@@ -43,9 +43,14 @@ class MeshSurface:
             raise ValueError("face and crease indices must be integers") from exc
         if any(len(e) != 2 for e in creases):
             raise ValueError("each crease needs two vertex indices")
-        self._init(points, Topology(len(points), faces, creases, validate=True))
+        topology = Topology(len(points), faces, creases, validate=True)
+        # Keep translation out of the very first subdivision masks, including
+        # triangle centroids and extraordinary vertex stencils.
+        origin = np.clip(np.zeros(3), points.min(axis=0), points.max(axis=0))
+        self._init(points - origin, topology, origin)
 
-    def _init(self, points, topology):
+    def _init(self, points, topology, origin):
+        self._origin = origin
         self._points = points
         self._topology = topology
         self._inserted = {}  # first-level coefficient -> public control ID
@@ -69,8 +74,8 @@ class MeshSurface:
     def control_points(self):
         """Current positions by control ID, including locally inserted handles."""
         if not self._coefficients:
-            return self._points.copy()
-        return np.concatenate((self._points, self._level_points()[self._coefficients]))
+            return self._origin + self._points
+        return self._origin + np.concatenate((self._points, self._level_points()[self._coefficients]))
 
     def _base_points(self):
         if self._base_level is None:
@@ -129,6 +134,7 @@ class MeshSurface:
         p = np.asarray(position, dtype=float)
         if p.shape != (3,) or not np.isfinite(p).all():
             raise ValueError("position must be a finite 3-vector")
+        p = p - self._origin
         if control < size:
             self._points[control] = p
             self._base_level = self._level = None
@@ -148,7 +154,7 @@ class MeshSurface:
     def refined(self):
         """Return an independent, shape-equivalent quad cage one level finer."""
         result = MeshSurface.__new__(MeshSurface)
-        result._init(self._level_points().copy(), self._topology.refined)
+        result._init(self._level_points().copy(), self._topology.refined, self._origin)
         return result
 
     def _locate(self, face, u, v, corner):
@@ -176,8 +182,8 @@ class MeshSurface:
         """Evaluate a point on the limit surface in modeling coordinates."""
         patch, u, v = self._locate(face, u, v, corner)
         if patch.net is None:
-            return patch.vertex(u, v, False)
-        return patch.position(basis(u), basis(v))
+            return self._origin + patch.vertex(u, v, False)
+        return self._origin + patch.position(basis(u), basis(v))
 
     def normal(self, face, u, v, *, corner=None):
         """Evaluate the oriented unit limit normal. A degenerate tangent plane raises ValueError."""
@@ -211,4 +217,4 @@ class MeshSurface:
             bu, bv = basis(u), basis(v)
             points[indices] = patch.position(bu, bv)
             normals[indices] = patch.normal(u, v, bu, bv)
-        return points, normals
+        return self._origin + points, normals

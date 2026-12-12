@@ -6,14 +6,19 @@ from operator import index
 
 import numpy as np
 
-from ._bezier import BezierCell, Derivatives, bernstein
-from ._lr import Cell, KnotMesh, Layout, Line, extraction, minimum_order, tensor_basis
+from ._bezier import BezierCell, Derivatives, bernstein, evaluate
+from ._coarsen import coarsen
+from ._lr import (
+    Cell,
+    KnotMesh,
+    Layout,
+    Line,
+    RefinementError,
+    minimum_order,
+    tensor_basis,
+)
 from ._patch import unit_normal
 from ._quad_grid import control_grid
-
-
-class RefinementError(ValueError):
-    """The requested segment cannot introduce independent local controls."""
 
 
 def _integer(x, name):
@@ -58,7 +63,7 @@ class SegmentEdit:
     _owner: object = field(repr=False, compare=False)
     _revision: int = field(repr=False, compare=False)
     _state: tuple = field(repr=False, compare=False)
-    _roundoff: float = field(repr=False, compare=False)
+    _required_tolerance: float = field(repr=False, compare=False)
 
     def apply(self, *, tolerance=0.0):
         """Commit if the panel is current and the deviation is within tolerance."""
@@ -66,12 +71,15 @@ class SegmentEdit:
         if panel._revision != self._revision:
             raise ValueError("stale edit plan: the panel has changed")
         tolerance = _nonnegative(tolerance, "tolerance")
-        if self.deviation_bound > tolerance + self._roundoff:
+        if self._required_tolerance > tolerance:
             raise ValueError(
                 f"deviation bound {self.deviation_bound:.8g} exceeds tolerance {tolerance:g}"
             )
         if self._state:
             panel._install(*self._state)
+            # An edit receipt can outlive many subsequent edits. Release the
+            # consumed layout so receipts do not keep every old cage alive.
+            object.__setattr__(self, "_state", ())
         return self
 
 
@@ -128,12 +136,12 @@ class SplinePanel:
         panel._keys = {i: k for k, i in panel._ids.items()}
         return panel
 
-    def _install(self, layout, values, changed=None):
+    def _install(self, layout, values):
         retained = {}
-        if changed is not None:
+        if layout.changed:
             for cached in self._cells.values():
                 i = layout.cell_ids.get(cached.cell)
-                if i is not None and i not in changed:
+                if i is not None and i not in layout.changed:
                     retained[i] = cached
         self._layout = layout
         self._values = values
@@ -147,7 +155,6 @@ class SplinePanel:
         self._ids = ids
         self._keys = {i: k for k, i in ids.items()}
         self._cells = retained
-        self._cell_ids = layout.cell_ids
         self._revision += 1
 
     @property
@@ -204,7 +211,7 @@ class SplinePanel:
         if not np.isfinite(h).all():
             raise ValueError("control coordinates exceed floating-point range")
         self._values[key] = h
-        for cell in self._layout.incident[key]:
+        for cell in self._layout.incident(key):
             self._cells.pop(cell, None)
         self._revision += 1
 
@@ -227,7 +234,7 @@ class SplinePanel:
     def _cell(self, i):
         if i not in self._cells:
             h = np.array([self._values[k] for k in self._layout.support[i]])
-            self._cells[i] = BezierCell(self.cells[i], self.degree, self._layout.matrix(i), h)
+            self._cells[i] = BezierCell(self._layout, i, self.degree, h)
         return self._cells[i]
 
     def _locate(self, u, v, side):
@@ -243,14 +250,17 @@ class SplinePanel:
         u, v = u.ravel(), v.ravel()
         ids = self._locate(u, v, side)
         if len(u) == 1:
-            values = self._cell(ids[0]).evaluate(u, v, order)
+            values = evaluate([self._cell(ids[0])], None, u, v, order)
             values[0][:] += self._origin
             return tuple(a.reshape(shape) for a in values)
         result = np.empty(((1, 3, 6)[order], len(u), 3))
-        if len(u):
-            sort = np.argsort(ids, kind="stable")
-            for group in np.split(sort, np.flatnonzero(np.diff(ids[sort])) + 1):
-                result[:, group] = self._cell(ids[group[0]]).evaluate(u[group], v[group], order)
+        # Bound the workspace of the per-sample control net gather.
+        chunk = max(1, 131072 // self._layout.count)
+        for start in range(0, len(ids), chunk):
+            part = slice(start, start + chunk)
+            unique, inverse = np.unique(ids[part], return_inverse=True)
+            cells = [self._cell(i) for i in unique]
+            result[:, part] = evaluate(cells, inverse, u[part], v[part], order)
         result[0] += self._origin
         return tuple(a.reshape(shape) for a in result)
 
@@ -280,7 +290,7 @@ class SplinePanel:
 
     def cell_hull(self, cell):
         """Euclidean Bézier control net whose convex hull contains the whole cell."""
-        return self._origin + self._cell(self._cell_ids[cell]).hull()
+        return self._origin + self._cell(self._layout.cell_ids[cell]).hull()
 
     def plane_candidates(self, normal, offset, *, tolerance=0.0):
         """Cells whose control hull can meet n·x + offset = 0, within model-unit tolerance."""
@@ -302,68 +312,6 @@ class SplinePanel:
             if signed.min() <= margin and signed.max() >= -margin:
                 hits.append(cell)
         return tuple(hits)
-
-    def _changed_cells(self, layout):
-        old = self._layout
-        changed_keys = {k for k, scale in layout.factors.items() if old.factors.get(k) != scale}
-        changed = []
-        for i, cell in enumerate(layout.mesh.cells):
-            j = self._cell_ids.get(cell)
-            keys = layout.support[i]
-            if j is None or changed_keys.intersection(keys) or set(keys) != set(old.support[j]):
-                changed.append(i)
-        return changed
-
-    def _coarsen(self, layout, changed):
-        """Match Bézier ordinates on common cells, fixing all unaffected handles."""
-        old = self._layout
-        free = [k for k, s in layout.factors.items() if old.factors.get(k) != s]
-        columns = {k: j for j, k in enumerate(free)}
-        values = {k: self._values[k] for k in layout.factors if k not in columns}
-        matrices, rhs, references = [], [], []
-        # The mesh keeps simple lines when smoothing; changed cells can also
-        # subdivide an old cell if a request crosses segments of different orders.
-        cells = [layout.mesh.cells[i] for i in changed]
-        anchors = np.array([(c.u0, c.v0) for c in cells])
-        parents = self._locate(anchors[:, 0], anchors[:, 1], "++")
-        for i, cell, parent in zip(changed, cells, parents):
-            old_keys = old.support[parent]
-            old_matrix = (
-                old.matrix(parent)
-                if self.cells[parent] == cell
-                else extraction(old_keys, old.factors, cell)
-            )
-            reference = old_matrix.T @ np.array([self._values[k] for k in old_keys])
-            references.append(reference)
-            residual = reference.copy()
-            block = np.zeros((layout.count, len(free)))
-            for key, row in zip(layout.support[i], layout.matrix(i)):
-                if key in columns:
-                    block[:, columns[key]] = row
-                else:
-                    residual -= row[:, None] * values[key]
-            matrices.append(block)
-            rhs.append(residual)
-        if free:
-            fit, _, rank, _ = np.linalg.lstsq(np.vstack(matrices), np.vstack(rhs), rcond=None)
-            if rank != len(free) or not np.isfinite(fit).all() or np.any(fit[:, 3] <= 0):
-                raise RefinementError("smoother cage has no usable positive-weight fit")
-            values.update(zip(free, fit))
-
-        bound, magnitude = 0.0, 0.0
-        for i, before in zip(changed, references):
-            after = layout.matrix(i).T @ np.array([values[k] for k in layout.support[i]])
-            # For X/W, bound the numerator difference and the denominator change
-            # separately. Both weights have positive Bernstein lower bounds.
-            scale = np.max(np.linalg.norm(before[:, :3] / before[:, 3:], axis=1))
-            difference = after - before
-            b = (
-                np.max(np.linalg.norm(difference[:, :3], axis=1))
-                + scale * np.max(np.abs(difference[:, 3]))
-            ) / np.min(after[:, 3])
-            bound = max(bound, b)
-            magnitude = max(magnitude, scale)
-        return values, bound, 128 * np.finfo(float).eps * magnitude
 
     def _refine(self, mesh, line):
         old = self._layout
@@ -409,10 +357,13 @@ class SplinePanel:
             )
         if any(len(keys) != layout.count for keys in layout.support):
             raise RefinementError("the segment would create an incomplete local basis")
-        changed = self._changed_cells(layout)
-        bound = roundoff = 0.0
+        layout.check_continuity(actual)
+        changed = sorted(layout.changed)
+        bound = required = 0.0
         if smooth:
-            values, bound, roundoff = self._coarsen(layout, changed)
+            values, bound, required = coarsen(
+                old, self._values, layout, actual, changed, self.degree
+            )
         added = len(factors.keys() - old.factors.keys())
         created = tuple(range(self._next_id, self._next_id + added))
         retired = tuple(sorted(self._ids[k] for k in old.factors.keys() - factors.keys()))
@@ -425,14 +376,33 @@ class SplinePanel:
             bound,
             self,
             self._revision,
-            (layout, values, frozenset(changed)),
-            roundoff,
+            (layout, values),
+            required,
         )
+
+    def plan_insertion(self, u, v, *, axis="u"):
+        """Preview the shortest admissible simple split through a cursor location.
+
+        The split has constant u by default. Equal lengths favor a centered span.
+        An existing knot at the cursor requires an explicit continuity edit.
+        """
+        if axis not in ("u", "v"):
+            raise ValueError("axis must be 'u' or 'v'")
+        u, v = float(u), float(v)
+        d = int(axis == "v")
+        x, across = (u, v) if d == 0 else (v, u)
+        mesh = self._layout.mesh
+        i = self._layout.index.scalar(u, v, "++", self.domain)
+        if any(a <= across <= b for a, b, _ in mesh.lines.get((d, x), ())):
+            raise RefinementError("cursor is on a knot in this direction")
+        lo, hi = self.cells[i].span(1 - d)
+        return self._extend(Line(d, x, lo, hi, 1), cursor=across)
 
     def plan_segment(self, axis, value, start, end, *, continuity=None, extend=False):
         """Preview a knot segment at constant u or v and its transverse span.
 
         continuity is the requested C order. The default is degree minus one.
+        Setting it to the degree removes the segment (zero multiplicity).
         extend=True searches longer simple segments for an admissible insertion.
         """
         if axis not in ("u", "v"):
@@ -445,11 +415,15 @@ class SplinePanel:
             raise ValueError("segment must be interior and have a positive in-domain span")
         p = self.degree[d]
         order = p - 1 if continuity is None else _integer(continuity, "continuity")
-        if not 0 <= order < p:
-            raise ValueError(f"continuity must be between 0 and {p - 1} on this axis")
+        if not 0 <= order <= p:
+            raise ValueError(f"continuity must be between 0 and {p} on this axis")
         line = Line(d, x, lo, hi, p - order)
         if not extend:
             return self._make_plan(line, line)
+        return self._extend(line)
+
+    def _extend(self, line, cursor=None):
+        d, x, lo, hi, _ = line
         mesh = self._layout.mesh
         if line.multiplicity != 1 or any(m > 1 for _, _, m in mesh.lines.get((d, x), ())):
             raise ValueError("automatic extension is available only for simple refinement lines")
@@ -458,17 +432,17 @@ class SplinePanel:
             for y in mesh.coordinates[1 - d]
             if any(a <= x <= b for a, b, _ in mesh.lines[1 - d, y])
         ]
-        left = sorted({lo, *(y for y in endpoints if y < lo)}, reverse=True)
-        right = sorted({hi, *(y for y in endpoints if y > hi)})
+        lower, upper = mesh.domain.span(1 - d)
+        left = [a for a in reversed(endpoints) if a <= lo and (a != cursor or a == lower)]
+        right = [b for b in endpoints if b >= hi and (b != cursor or b == upper)]
 
-        # Merge increasing-length candidates lazily. A short successful edit
-        # does not allocate all endpoint pairs on a large panel.
+        # Merge by increasing length without materializing every endpoint pair.
         def extensions(a):
-            return ((b - a, a, b) for b in right)
+            for b in right:
+                distance = 0 if cursor is None else abs((cursor - a) - (b - cursor))
+                yield b - a, distance, a, b
 
-        for _, a, b in merge(*(extensions(a) for a in left)):
-            if a not in endpoints or b not in endpoints:
-                continue
+        for _, _, a, b in merge(*(extensions(a) for a in left)):
             try:
                 return self._make_plan(line, Line(d, x, a, b, 1))
             except RefinementError:

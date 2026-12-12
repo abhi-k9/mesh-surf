@@ -201,6 +201,94 @@ class PanelTests(unittest.TestCase):
             for side in ("-+", "++"):
                 assert_allclose(s.point(u, v, side=side), before, rtol=0, atol=2e-14)
 
+    def test_cursor_and_full_reversal(self):
+        for axis, u, v in (("u", 0.5625, 0.5), ("v", 0.5, 0.5625)):
+            s = panel()
+            uv = np.random.default_rng(44).random((2, 100))
+            original, segments, cells = s.derivatives(*uv), s.segments, s.cells
+            plan = s.plan_insertion(u, v, axis=axis)
+            self.assertEqual((plan.actual.start, plan.actual.end), (0.25, 0.75))
+            self.assertEqual(len(plan.created) - len(plan.retired), 1)
+            plan.apply()
+            with self.assertRaisesRegex(RefinementError, "on a knot"):
+                s.plan_insertion(u, v, axis=axis)
+            self.assertGreater(max(s.basis(u, v).get(i, 0) for i in plan.created), 0.4)
+            s.edit_segment(axis, 0.5625, 0.25, 0.75, continuity=3)
+            self.assertEqual(s.cells, cells)
+            self.assertEqual(s.segments, segments)
+            self.assertEqual(len(s.control_points), 121)
+            for ref, actual in zip(original, s.derivatives(*uv)):
+                assert_allclose(actual, ref, atol=2e-12, rtol=0)
+
+    def test_incomplete_crease_and_unsupported_t_are_rejected(self):
+        s = panel()
+        s.edit_segment("u", 0.5, 0.25, 0.75, continuity=0)
+        before = s.segments
+        with self.assertRaisesRegex(RefinementError, "declared continuity"):
+            s.edit_segment("u", 0.5, 0.375, 0.625, continuity=2)
+        self.assertEqual(s.segments, before)
+        s = panel()
+        s.edit_segment("u", 0.5625, 0, 1)
+        s.edit_segment("v", 0.5625, 0, 0.5625)
+        before = s.segments
+        with self.assertRaisesRegex(RefinementError, "transverse"):
+            s.edit_segment("u", 0.5625, 0, 1, continuity=3)
+        self.assertEqual(s.segments, before)
+        s.edit_segment("v", 0.5625, 0, 0.5625, continuity=3)
+        s.edit_segment("u", 0.5625, 0, 1, continuity=3)
+        self.assertEqual(s.segments, panel().segments)
+
+    def test_rational_removal_bound_and_light_controls(self):
+        rng = np.random.default_rng(13)
+        points = rng.normal(size=(11, 11, 3))
+        uv = np.meshgrid(np.linspace(0.25, 0.75, 111), np.linspace(0.25, 0.75, 103))
+        s = SplinePanel(points, weights=10 ** rng.uniform(0, 9, (11, 11)))
+        before = s.point(*uv)
+        s.edit_segment("v", 0.451, 0, 1, continuity=0)
+        s.edit_segment("v", 0.451, 0, 1, continuity=3)
+        assert_allclose(s.point(*uv), before, rtol=0, atol=1e-12)
+
+        s = SplinePanel(points, weights=rng.uniform(0.5, 2, (11, 11)))
+        edit = s.edit_segment("u", 0.5625, 0.25, 0.75)
+        i = max(edit.created, key=lambda k: s.basis(0.56, 0.5).get(k, 0))
+        s.set_weight(i, s.weights[i] * 1.1)
+        before = s.point(*uv)
+        removal = s.plan_segment("u", 0.5625, 0.25, 0.75, continuity=3)
+        self.assertGreater(removal.deviation_bound, 1e-4)
+        with self.assertRaisesRegex(ValueError, "exceeds tolerance"):
+            removal.apply()
+        assert_array_equal(s.point(*uv), before)
+        removal.apply(tolerance=removal.deviation_bound)
+        error = np.max(np.linalg.norm(s.point(*uv) - before, axis=-1))
+        self.assertLessEqual(error, removal.deviation_bound + 1e-14)
+
+    def test_narrow_span_derivatives_and_batch_consistency(self):
+        rng = np.random.default_rng(320)
+        s = SplinePanel(rng.normal(size=(11, 11, 3)), weights=rng.uniform(0.5, 2, (11, 11)))
+        width = 1e-10
+        u, v = 0.5 + width * 0.5, 0.49
+        expected = s.derivatives(u, v)
+        s.edit_segment("u", 0.5 + width, 0.25, 0.75)
+        for ref, scalar, batch in zip(expected, s.derivatives(u, v), s.derivatives([u, 0.8], v)):
+            assert_allclose(scalar, ref, rtol=0, atol=5e-11)
+            assert_allclose(batch[0], ref, rtol=0, atol=5e-11)
+
+    def test_sparse_cross_axes_and_local_cache_invalidation(self):
+        s = panel()
+        uv = np.random.default_rng(143).random((2, 270))
+        original = s.point(*uv)
+        # Two disjoint clusters produce many more Cartesian intervals than cells.
+        for x in np.linspace(0.25, 0.375, 16)[1:-1]:
+            s.edit_segment("u", x, 0, 0.125)
+            s.edit_segment("v", x, 0.875, 1)
+        assert_allclose(s.point(*uv), original, atol=2e-14, rtol=0)
+        u, v = 0.311, 0.052
+        active = s.basis(u, v)
+        k = max(active, key=active.get)
+        before = s.point(u, v)
+        s.set_control_point(k, s.control_points[k] + [0, 0, 0.07])
+        assert_allclose(s.point(u, v), before + [0, 0, 0.07 * active[k]], atol=2e-14)
+
     def test_validation_and_stale_edits(self):
         s = panel()
         with self.assertRaisesRegex(RefinementError, "too short"):
