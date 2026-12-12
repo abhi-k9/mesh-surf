@@ -70,7 +70,7 @@ The edited cube example uses rational weights, moved smooth and crease handles a
 | Edited cube and distant plane | Excluded by control boxes | 0.04 ms |
 | 900 bilinear panel cells | All spatial boxes | 32 ms |
 
-The present search returns contact sites and undecided regions. Following a transverse crossing to trace all connected curves, resolving coincident areas and constructing trims require additional algorithms.
+The [curve tracer](tracing.md) can follow regular crossings from these sites while retaining the search report. Complete component discovery, resolving coincident areas and constructing trims remain open.
 
 ## Reproduce
 
