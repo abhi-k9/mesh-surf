@@ -85,6 +85,9 @@ def extraction(n):
         for i, u, v in faces
     }
 
+    if n == 4:
+        return labels, cells  # Regular bicubic control case for the transfer experiment.
+
     # Nonnegative circulant D-patch projection of the innermost interior ordinates.
     phi = 2 * np.pi / n
     psi = np.angle((1 + 0.4j * np.sin(phi)) * np.exp(-0.5j * phi))
