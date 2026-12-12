@@ -69,7 +69,7 @@ def _smooth_limits(matrix, window):
         net = restrict(matrix, HALVES[x], HALVES[y])
     else:
         # The shear moves each half-cell coordinate by at most 27/512.
-        left = _left(5, 9 / 16)
+        left = _left(len(matrix) - 1, 9 / 16)
         pieces = left, left[::-1, ::-1]
         net = restrict(matrix, pieces[x], pieces[y])
     return net.min(axis=(0, 1))
@@ -93,8 +93,8 @@ def _edge_limits(matrix, window, corner):
     inward = lift[:, 0]
     count = np.count_nonzero(inward)
     halves = HALVES
-    if degree == 5:
-        half = _left(5, 0.5)
+    if degree != 3:
+        half = _left(degree, 0.5)
         halves = half, half[::-1, ::-1]
     pieces = halves
     if abs(window.scales[tangent]) == 2:
@@ -194,9 +194,23 @@ class Detail:
             weights[k] -= a * (self.gain if level else weight)
 
 
+def _basis_orders(x, degree, order):
+    """Reuse powers across the three Bernstein degrees of a high-order jet."""
+    if degree <= 5:
+        return [bernstein(x, degree - i) for i in range(order + 1)]
+    y = 1 - x
+    xp, yp = [1.0, x], [1.0, y]
+    for _ in range(2, degree + 1):
+        xp.append(xp[-1] * x)
+        yp.append(yp[-1] * y)
+    return [
+        np.column_stack([comb(p, i) * xp[i] * yp[p - i] for i in range(p + 1)])
+        for p in range(degree, degree - order - 1, -1)
+    ]
+
+
 def fields_for(net, s, t, order):
     """Base homogeneous fields on one half-cell of a unit quad."""
     degree = len(net[0, 0]) - 1
-    bu = [bernstein(s, degree - i) for i in range(order + 1)]
-    bv = [bernstein(t, degree - j) for j in range(order + 1)]
+    bu, bv = _basis_orders(s, degree, order), _basis_orders(t, degree, order)
     return {(i, j): tensor_field(bu[i], bv[j], net[i, j]) for i, j in _ORDERS if i + j <= order}

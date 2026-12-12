@@ -8,7 +8,7 @@ import numpy as np
 from ._bezier import Derivatives, bernstein, rational_jet
 from ._chart import ChartBasis, ChartEdit
 from ._corner import add_transformed, detail_coordinates
-from ._curvature import principal_curvatures
+from ._curvature import principal_curvatures, shape_operator
 from ._detail import Detail, Window, fields_for
 from ._fan import CORNERS, extract, quadrangulate
 from ._lr import RefinementError
@@ -27,12 +27,13 @@ class SplineMesh:
     The default cubic rule keeps the original D-patch shape. With
     corner_rule="regular", irregular interior corners use quintic sectors
     with a shared tangent plane and nonzero tangents for nondegenerate cages.
-    The rule changes shape locally and must be chosen at construction.
+    With corner_rule="g2", degree-nine sectors also match the second
+    fundamental form at smooth seams. These choices change the initial shape.
     """
 
     def __init__(self, vertices, faces, *, weights=None, corner_rule="cubic"):
-        if corner_rule not in ("cubic", "regular"):
-            raise ValueError("corner_rule must be 'cubic' or 'regular'")
+        if corner_rule not in ("cubic", "regular", "g2"):
+            raise ValueError("corner_rule must be 'cubic', 'regular' or 'g2'")
         self._corner_rule = corner_rule
         p = np.asarray(vertices, dtype=float)
         if p.ndim != 2 or p.shape[1] != 3 or not np.isfinite(p).all():
@@ -57,9 +58,7 @@ class SplineMesh:
         self._incident = defaultdict(list)
         self._singular = set()
         self._regular = {}
-        for chart, cell, ids, matrix in extract(
-            self._topology, stencils, regular=corner_rule == "regular"
-        ):
+        for chart, cell, ids, matrix in extract(self._topology, stencils, rule=corner_rule):
             corner = CORNERS.index((2 * cell.u0, 2 * cell.v0))
             key = (chart, corner)
             self._cells[key] = ids, matrix
@@ -67,7 +66,7 @@ class SplineMesh:
                 self._incident[v].append(key)
             v = self._topology.faces[chart][corner]
             if len(self._topology.vertex_faces[v]) != 4 and not self._topology.sharp_neighbors[v]:
-                if corner_rule == "regular":
+                if corner_rule != "cubic":
                     self._regular[key] = np.cos(2 * np.pi / len(self._topology.vertex_faces[v]))
                 else:
                     self._singular.add(key)
@@ -76,7 +75,7 @@ class SplineMesh:
 
     @property
     def corner_rule(self):
-        """'cubic' for singular D-patches or 'regular' for quintic G1 sectors."""
+        """The construction selected at initialization, 'cubic', 'regular' or 'g2'."""
         return self._corner_rule
 
     @property
@@ -175,7 +174,12 @@ class SplineMesh:
             if key in self._regular and window.sharp_axis is None:
                 if mapped is None:
                     x, y, first, second = detail_coordinates(
-                        u, v, CORNERS[key[1]], self._regular[key], order
+                        u,
+                        v,
+                        CORNERS[key[1]],
+                        self._regular[key],
+                        order,
+                        g2=self._corner_rule == "g2",
                     )
                     mapped = {ij: np.zeros_like(field) for ij, field in fields.items()}
                 detail.add_fields(mapped, window, x, y, self._values, order, side)
@@ -224,6 +228,14 @@ class SplineMesh:
         """Return position and five partials in the selected unit chart."""
         return Derivatives(*self._evaluate(chart, u, v, side, 2))
 
+    def shape_operator(self, chart, u, v, *, side="++"):
+        """Symmetric 3x3 curvature operator in model coordinates per sample.
+
+        For a unit tangent d, d @ S @ d is signed normal curvature. The
+        operator annihilates the normal. Singular tangent frames raise ValueError.
+        """
+        return shape_operator(self.derivatives(chart, u, v, side=side))
+
     def principal_curvatures(self, chart, u, v, *, side="++"):
         """Sorted signed curvatures in inverse model units, positive toward the normal.
 
@@ -248,7 +260,9 @@ class SplineMesh:
             window = detail.windows[key]
             if key in self._regular and window.sharp_axis is None:
                 if mapped is None:
-                    mapped = detail_coordinates(u, v, (a, b), self._regular[key])
+                    mapped = detail_coordinates(
+                        u, v, (a, b), self._regular[key], g2=self._corner_rule == "g2"
+                    )
                 x, y = mapped[:2]
             else:
                 x, y = u, v

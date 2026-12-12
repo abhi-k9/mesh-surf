@@ -8,7 +8,7 @@ import numpy as np
 
 from ._bezier import BezierCell, Derivatives, bernstein, evaluate
 from ._coarsen import coarsen
-from ._curvature import principal_curvatures
+from ._curvature import principal_curvatures, shape_operator
 from ._lr import (
     Cell,
     KnotMesh,
@@ -276,6 +276,14 @@ class SplinePanel:
     def normal(self, u, v, *, side="++"):
         _, du, dv = self._evaluate(u, v, side, 1)
         return unit_normal(du, dv)
+
+    def shape_operator(self, u, v, *, side="++"):
+        """Symmetric 3x3 curvature operator in model coordinates per sample.
+
+        For a unit tangent d, d @ S @ d is signed normal curvature. The
+        operator annihilates the normal. Singular tangent frames raise ValueError.
+        """
+        return shape_operator(self.derivatives(u, v, side=side))
 
     def principal_curvatures(self, u, v, *, side="++"):
         """Sorted signed curvatures in inverse model units, positive toward the normal.
