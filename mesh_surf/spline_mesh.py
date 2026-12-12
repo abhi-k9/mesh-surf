@@ -10,10 +10,12 @@ from ._chart import ChartBasis, ChartEdit
 from ._corner import add_transformed, detail_coordinates
 from ._curvature import principal_curvatures, shape_operator
 from ._detail import Detail, Window, fields_for
+from ._diagnostics import diagnostics
 from ._fan import CORNERS, extract, quadrangulate
 from ._lr import RefinementError
 from ._mesh import Topology, edge, valid_id
 from ._patch import unit_normal
+from ._regions import check_chart
 
 
 class SplineMesh:
@@ -227,6 +229,24 @@ class SplineMesh:
     def derivatives(self, chart, u, v, *, side="++"):
         """Return position and five partials in the selected unit chart."""
         return Derivatives(*self._evaluate(chart, u, v, side, 2))
+
+    def diagnostics(self, chart, u, v, *, offset=0.0, reference_normal=None, side="++"):
+        """Report tangent rank, orientation and signed focal limits at each site.
+
+        Positive offset follows the oriented normal. A supplied reference
+        direction is compared with the normal at each regular sample.
+        """
+        return diagnostics(self.derivatives(chart, u, v, side=side), offset, reference_normal)
+
+    def check_region(self, chart, *, offset=0.0, reference_normal=None, max_depth=6):
+        """Bound local regularity and the path to an offset on this chart.
+
+        Optionally require positive projection on one reference normal.
+        Unresolved boxes and witnessed issues both prevent a clear result.
+        Global intersections and joins between one-sided offsets are outside this check.
+        """
+        chart = valid_id(chart, len(self._topology.faces), "chart")
+        return check_chart(self, chart, offset, reference_normal, max_depth)
 
     def shape_operator(self, chart, u, v, *, side="++"):
         """Symmetric 3x3 curvature operator in model coordinates per sample.

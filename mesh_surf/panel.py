@@ -9,6 +9,7 @@ import numpy as np
 from ._bezier import BezierCell, Derivatives, bernstein, evaluate
 from ._coarsen import coarsen
 from ._curvature import principal_curvatures, shape_operator
+from ._diagnostics import diagnostics
 from ._lr import (
     Cell,
     KnotMesh,
@@ -20,6 +21,7 @@ from ._lr import (
 )
 from ._patch import unit_normal
 from ._quad_grid import control_grid
+from ._regions import check_panel
 
 
 def _integer(x, name):
@@ -276,6 +278,23 @@ class SplinePanel:
     def normal(self, u, v, *, side="++"):
         _, du, dv = self._evaluate(u, v, side, 1)
         return unit_normal(du, dv)
+
+    def diagnostics(self, u, v, *, offset=0.0, reference_normal=None, side="++"):
+        """Report tangent rank, orientation and signed focal limits at each site.
+
+        Positive offset follows the oriented normal. A supplied reference
+        direction is compared with the normal at each regular sample.
+        """
+        return diagnostics(self.derivatives(u, v, side=side), offset, reference_normal)
+
+    def check_region(self, *, offset=0.0, reference_normal=None, max_depth=6):
+        """Bound local regularity and the path to an offset on this panel.
+
+        Optionally require positive projection on one reference normal.
+        Unresolved boxes and witnessed issues both prevent a clear result.
+        Global intersections and joins between one-sided offsets are outside this check.
+        """
+        return check_panel(self, offset, reference_normal, max_depth)
 
     def shape_operator(self, u, v, *, side="++"):
         """Symmetric 3x3 curvature operator in model coordinates per sample.

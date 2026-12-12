@@ -113,15 +113,20 @@ class ChartBasis:
             self._matrices[cache] = extraction(keys, self.scales, cell, du, dv)
         return self._matrices[cache]
 
+    def field_nets(self, i, keys, orders, values, origin, gain):
+        """Homogeneous correction nets in chart coordinates for a single LR cell."""
+        delta = gain * (np.array([values[self.ids[k]] for k in keys]) - origin)
+        for du, dv in orders:
+            net = self._matrix(i, keys, du, dv).T @ delta
+            yield (du, dv), net.reshape(4 - du, 4 - dv, 4)
+
     def add_fields(self, fields, u, v, values, order, side, detail):
         origin = detail.blend(values)
         for i, keys, rows, s, t in self._rows(u, v, side):
-            delta = detail.gain * (np.array([values[self.ids[k]] for k in keys]) - origin)
             bu = [bernstein(s, 3 - d) for d in range(order + 1)]
             bv = [bernstein(t, 3 - d) for d in range(order + 1)]
-            for (du, dv), field in fields.items():
-                net = self._matrix(i, keys, du, dv).T @ delta
-                field[rows] += tensor_field(bu[du], bv[dv], net)
+            for (du, dv), net in self.field_nets(i, keys, fields, values, origin, detail.gain):
+                fields[du, dv][rows] += tensor_field(bu[du], bv[dv], net)
 
     def add_basis(self, weights, u, v, side, detail):
         for i, keys, _, s, t in self._rows(u, v, side):
