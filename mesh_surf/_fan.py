@@ -10,6 +10,7 @@ from functools import lru_cache
 
 import numpy as np
 
+from ._corner import regularize
 from ._lr import Cell
 from ._mesh import Topology
 
@@ -40,11 +41,11 @@ def blend(rows, weights=None):
 def dense(net):
     keys = tuple(sorted({k for row in net.flat for k in row}))
     columns = {k: i for i, k in enumerate(keys)}
-    matrix = np.zeros((16, len(keys)))
+    matrix = np.zeros((net.size, len(keys)))
     for j, row in enumerate(net.flat):
         for k, x in row.items():
             matrix[j, columns[k]] = x
-    return keys, matrix.reshape(4, 4, -1)
+    return keys, matrix.reshape(*net.shape, -1)
 
 
 def _join(topology, nets, vertices=None):
@@ -137,7 +138,7 @@ def quadrangulate(topology):
     return topology.refined, vertices, charts
 
 
-def extract(topology, vertices):
+def extract(topology, vertices, *, regular=False):
     """Yield four sparse extraction matrices per chart in corner order."""
     for v, faces in enumerate(topology.vertex_faces):
         if topology.sharp_neighbors[v] and len(faces) > 2:
@@ -183,14 +184,21 @@ def extract(topology, vertices):
                 if x == 0 or y == 0 or (x < 3 and y < 3):
                     child[x, y] = {k: a for k, a in zip(ids, half[x, y]) if a}
             children.append(child)
-    for vertex in extraordinary:
-        _smooth([children[i] for i in _fan_order(local, vertex)])
+    sectors = [tuple(_fan_order(local, v)) for v in sorted(extraordinary)]
+    for ring in sectors:
+        _smooth([children[i] for i in ring])
     _join(local.refined, children)
+    caps = {}
+    for ring in sectors:
+        for i in ring:
+            # Make analytic zeros exact, including for the original cubic rule.
+            child = children[i]
+            child[0, 0] = child[1, 0] = child[0, 1] = child[1, 1]
+        if regular:
+            ids, nets = dense(np.stack([children[i] for i in ring]))
+            for i, matrix in zip(ring, regularize(nets)):
+                caps[i] = ids, matrix
     for idx, child in enumerate(children):
         i = idx % 4
-        vertex = local.faces[idx // 4][i]
-        if vertex in extraordinary:
-            # These stencils coincide analytically. Make equality bitwise so
-            # derivative nets have exact zeros near a singular corner.
-            child[0, 0] = child[1, 0] = child[0, 1] = child[1, 1]
-        yield charts[idx // 4], bounds[i], *dense(np.rot90(child, i))
+        ids, matrix = caps[idx] if idx in caps else dense(child)
+        yield charts[idx // 4], bounds[i], ids, np.rot90(matrix, i)

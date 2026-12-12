@@ -8,6 +8,7 @@ import numpy as np
 
 from ._bezier import BezierCell, Derivatives, bernstein, evaluate
 from ._coarsen import coarsen
+from ._curvature import principal_curvatures
 from ._lr import (
     Cell,
     KnotMesh,
@@ -275,6 +276,14 @@ class SplinePanel:
     def normal(self, u, v, *, side="++"):
         _, du, dv = self._evaluate(u, v, side, 1)
         return unit_normal(du, dv)
+
+    def principal_curvatures(self, u, v, *, side="++"):
+        """Sorted signed curvatures in inverse model units, positive toward the normal.
+
+        The last array dimension has length two. A rank-deficient tangent
+        frame raises ValueError. Select the one-sided jet with side.
+        """
+        return principal_curvatures(self.derivatives(u, v, side=side))
 
     def basis(self, u, v, *, side="++"):
         """Return the nonzero rational influence weights at one location, by control ID."""

@@ -1,5 +1,7 @@
 # One positive basis on connected cages
 
+**Update.** The [regular quintic corner study](regular.md) follows up on the curvature problem and adds an opt-in rule to `SplineMesh`. The original results here describe the default cubic rule.
+
 **Recommendation.** Use `SplineMesh` for exploring control layouts, influence, creases and local refinement across irregular topology. Keep `SplinePanel` for a tensor-product start with reversible knot editing. Both use rational basis functions and the same local knot splitting code. The main obstacle to curvature-sensitive CAD is the shape near extraordinary vertices. The [curvature experiment](#curvature-test-and-a-trial-correction) below shows why even very good normal agreement is insufficient.
 
 [Python examples](../../README.md#edit-a-connected-spline-cage) · [Source](../../mesh_surf/spline_mesh.py) · [Previous isolated fan experiment](../unstructured-fans/README.md) · [Panel audit](../kernel-audit/README.md)

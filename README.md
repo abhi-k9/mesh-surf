@@ -10,7 +10,7 @@ Python and NumPy tools for editing approximating surface cages. Install from the
 
 ## Edit a connected spline cage
 
-`SplineMesh` is the experimental bicubic formulation for connected triangle and quad cages. Each control ID has **one influence function across the mesh**. A chart supplies two local coordinates for evaluating the same surface. The Bézier coefficients inside a chart are computed from the shared controls.
+`SplineMesh` is the experimental rational spline formulation for connected triangle and quad cages. Each control ID has **one influence function across the mesh**. A chart supplies two local coordinates for evaluating the same surface. The Bézier coefficients inside a chart are computed from the shared controls.
 
 ```python
 import numpy as np
@@ -59,9 +59,33 @@ print(jet.du, jet.dv, jet.duv)
 
 The first segment activates a flat locally refined (LR) cubic basis in $[0.25,0.75]^2$. It expands a central handle into 25 controls and this particular split adds one more. On a quad-only cage an existing single face handle transfers exactly and appears in `edit.retired`. Choose segment editing before inserting a second nested handle at the same center. In a mixed cage, chart centers are distinct from original face centers. Segment endpoints must lie on transverse lines, initially spaced by 1/16. Set `continuity` to 2, 1 or 0 to select the detail's knot multiplicity. A segment can increase multiplicity. Use `SplinePanel` for reversible knot editing over a rectangular domain.
 
-**Current scope.** Use consistently wound manifold cages with one or two incident faces per boundary vertex and at least three per interior vertex. Smooth joins share first derivatives after orienting the charts. At an irregular interior vertex the first derivatives vanish and the normal uses the leading second derivatives. A collapsed tangent frame raises `ValueError`. Curvature can grow without bound near these vertices. Verify curvature before relying on offsets, fillets or machining tolerances.
+**Current scope.** Use consistently wound manifold cages with one or two incident faces per boundary vertex and at least three per interior vertex. See the [connected-cage construction and insertion checks](research/connected-cages/README.md).
 
-[Connected-cage construction, experiments and limitations](research/connected-cages/README.md)
+### Choose an irregular corner rule and measure curvature
+
+The default `corner_rule="cubic"` preserves existing geometry. It matches oriented first derivatives along smooth joins. At an irregular interior vertex the first derivatives vanish, the normal uses the leading second derivatives and curvature can diverge.
+
+For a new cage, `corner_rule="regular"` uses degree-five sectors around irregular interior vertices, with ordinary cubics elsewhere. Adjacent sectors share a tangent plane (G¹) when the two tangents span a plane. Their cross-edge parameter derivatives can differ. This rule changes the initial shape and uses the same control IDs. Pick it when constructing the mesh. Subsequent insertions preserve the chosen surface.
+
+```python
+import numpy as np
+from mesh_surf import SplineMesh
+
+rounded = SplineMesh(
+    [(0, 0, 0), (1, 0, 0), (0, 1, 0), (0, 0, 1)],
+    [(0, 2, 1), (0, 1, 3), (0, 3, 2), (1, 2, 3)],
+    corner_rule="regular",
+)
+chart = rounded.charts(0)[0]
+k = rounded.principal_curvatures(chart, [0, 0.05, 0.1], 0)
+print(k)  # three pairs of signed principal curvatures
+control = rounded.insert_vertex_point(0)
+np.testing.assert_allclose(rounded.principal_curvatures(chart, 0, 0), k[0], atol=1e-11)
+```
+
+`principal_curvatures` returns an ascending pair per sample in inverse model units. Positive bends toward the oriented normal. Use `side` to select a knot side, or choose an incident chart on a seam. A rank-deficient tangent frame raises `ValueError` for curvature, even where a limiting normal exists. Smooth joins can have jumps in curvature. The regular rule reduces the corner spike on the tested cages. Extreme weights or edits can still cause folds or singularities.
+
+[Compare reflection lines, curvature and evaluation cost](research/connected-cages/regular.md)
 
 ## Add detail to a spline panel
 
@@ -136,6 +160,7 @@ The kernel accepts exactly `(pu+1)*(pv+1)` supported controls per open cell (16 
 | API | Result |
 | --- | --- |
 | `point(u,v)`, `normal(u,v)`, `derivatives(u,v)` | Accept scalars or broadcastable arrays. Derivatives carry `point, du, dv, duu, duv, dvv` in knot coordinates. A collapsed tangent plane raises on a normal query. |
+| `principal_curvatures(u,v)` | Two signed curvatures per point in ascending order, using the same orientation and side convention as `normal`. |
 | `side="++"` | The two signs select the u and v sides of an interior knot. Domain boundaries use their interior side. This also selects one-sided second derivatives at C¹ joins. |
 | `basis(u,v)` | Sparse rational influence by active control ID. For fixed weights, moving a control by a vector moves this point by its influence times that vector. |
 | `control_points`, `control_parameters`, `weights` | Snapshots indexed by control ID. Greville parameter coordinates can be used to display handles. Unaffected IDs survive topology edits. |

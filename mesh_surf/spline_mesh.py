@@ -1,4 +1,4 @@
-"""A single rational bicubic control basis over connected quad charts."""
+"""A single rational control basis over connected quad charts."""
 
 from collections import defaultdict
 from operator import index
@@ -7,6 +7,8 @@ import numpy as np
 
 from ._bezier import Derivatives, bernstein, rational_jet
 from ._chart import ChartBasis, ChartEdit
+from ._corner import add_transformed, detail_coordinates
+from ._curvature import principal_curvatures
 from ._detail import Detail, Window, fields_for
 from ._fan import CORNERS, extract, quadrangulate
 from ._lr import RefinementError
@@ -21,9 +23,17 @@ class SplineMesh:
     faces use one unit chart per corner. Use charts(face) to obtain chart IDs.
     The first two chart coordinates point along the outgoing and incoming
     edges at the first corner, respectively.
+
+    The default cubic rule keeps the original D-patch shape. With
+    corner_rule="regular", irregular interior corners use quintic sectors
+    with a shared tangent plane and nonzero tangents for nondegenerate cages.
+    The rule changes shape locally and must be chosen at construction.
     """
 
-    def __init__(self, vertices, faces, *, weights=None):
+    def __init__(self, vertices, faces, *, weights=None, corner_rule="cubic"):
+        if corner_rule not in ("cubic", "regular"):
+            raise ValueError("corner_rule must be 'cubic' or 'regular'")
+        self._corner_rule = corner_rule
         p = np.asarray(vertices, dtype=float)
         if p.ndim != 2 or p.shape[1] != 3 or not np.isfinite(p).all():
             raise ValueError("vertices must be a finite (n,3) array")
@@ -46,7 +56,10 @@ class SplineMesh:
         self._nets = {}
         self._incident = defaultdict(list)
         self._singular = set()
-        for chart, cell, ids, matrix in extract(self._topology, stencils):
+        self._regular = {}
+        for chart, cell, ids, matrix in extract(
+            self._topology, stencils, regular=corner_rule == "regular"
+        ):
             corner = CORNERS.index((2 * cell.u0, 2 * cell.v0))
             key = (chart, corner)
             self._cells[key] = ids, matrix
@@ -54,9 +67,17 @@ class SplineMesh:
                 self._incident[v].append(key)
             v = self._topology.faces[chart][corner]
             if len(self._topology.vertex_faces[v]) != 4 and not self._topology.sharp_neighbors[v]:
-                self._singular.add(key)
+                if corner_rule == "regular":
+                    self._regular[key] = np.cos(2 * np.pi / len(self._topology.vertex_faces[v]))
+                else:
+                    self._singular.add(key)
         self._details = {}
         self._in_cell = defaultdict(list)
+
+    @property
+    def corner_rule(self):
+        """'cubic' for singular D-patches or 'regular' for quintic G1 sectors."""
+        return self._corner_rule
 
     @property
     def faces(self):
@@ -128,9 +149,9 @@ class SplineMesh:
             nets = {(0, 0): base}
             for i, j in ((1, 0), (0, 1), (2, 0), (1, 1), (0, 2)):
                 if i:
-                    nets[i, j] = np.diff(nets[i - 1, j], axis=0) * (2 * (4 - i))
+                    nets[i, j] = np.diff(nets[i - 1, j], axis=0) * (2 * (len(base) - i))
                 else:
-                    nets[i, j] = np.diff(nets[i, j - 1], axis=1) * (2 * (4 - j))
+                    nets[i, j] = np.diff(nets[i, j - 1], axis=1) * (2 * (len(base) - j))
             self._nets[key] = nets
         return self._nets[key]
 
@@ -147,6 +168,22 @@ class SplineMesh:
         top = v >= 0.5 if side[1] == "+" else v > 0.5
         return chart, u, v, shape, np.where(top, 3 - right, right)
 
+    def _add_details(self, key, fields, u, v, order, side):
+        mapped = None
+        for detail in self._in_cell.get(key, ()):
+            window = detail.windows[key]
+            if key in self._regular and window.sharp_axis is None:
+                if mapped is None:
+                    x, y, first, second = detail_coordinates(
+                        u, v, CORNERS[key[1]], self._regular[key], order
+                    )
+                    mapped = {ij: np.zeros_like(field) for ij, field in fields.items()}
+                detail.add_fields(mapped, window, x, y, self._values, order, side)
+            else:
+                detail.add_fields(fields, window, u, v, self._values, order, side)
+        if mapped is not None:
+            add_transformed(fields, mapped, first, second)
+
     def _evaluate(self, chart, u, v, side, order, normal=False):
         chart, u, v, shape, quadrant = self._locate(chart, u, v, side)
         result = np.empty((1 if normal else (1, 3, 6)[order], len(u), 3))
@@ -159,8 +196,7 @@ class SplineMesh:
             center = (x == a) & (y == b) if key in self._singular else np.zeros(len(rows), bool)
             degree = 2 if normal and center.any() else order
             fields = fields_for(self._net(key), 2 * x - a, 2 * y - b, degree)
-            for detail in self._in_cell.get(key, ()):
-                detail.add_fields(fields, detail.windows[key], x, y, self._values, degree, side)
+            self._add_details(key, fields, x, y, degree, side)
             jet = rational_jet(lambda i, j, fields=fields: fields[i, j], degree, self._origin)
             if center.any() and degree:
                 jet[1][center] = jet[2][center] = 0
@@ -188,16 +224,35 @@ class SplineMesh:
         """Return position and five partials in the selected unit chart."""
         return Derivatives(*self._evaluate(chart, u, v, side, 2))
 
+    def principal_curvatures(self, chart, u, v, *, side="++"):
+        """Sorted signed curvatures in inverse model units, positive toward the normal.
+
+        The last array dimension has length two. A rank-deficient tangent
+        frame raises ValueError. Select the one-sided jet with side.
+        """
+        return principal_curvatures(self.derivatives(chart, u, v, side=side))
+
     def basis(self, chart, u, v, *, side="++"):
         """Nonzero rational control influences at one parameter pair."""
         chart, u, v, _, q = self._locate(chart, float(u), float(v), side)
         key = chart, q[0]
         a, b = CORNERS[q[0]]
         ids, matrix = self._cells[key]
-        w = np.einsum("i,j,ijk->k", bernstein(2 * u - a, 3)[0], bernstein(2 * v - b, 3)[0], matrix)
+        degree = len(matrix) - 1
+        w = np.einsum(
+            "i,j,ijk->k", bernstein(2 * u - a, degree)[0], bernstein(2 * v - b, degree)[0], matrix
+        )
         weights = dict(zip(ids, w))
+        mapped = None
         for detail in self._in_cell.get(key, ()):
-            detail.add_basis(weights, detail.windows[key], u[0], v[0], side)
+            window = detail.windows[key]
+            if key in self._regular and window.sharp_axis is None:
+                if mapped is None:
+                    mapped = detail_coordinates(u, v, (a, b), self._regular[key])
+                x, y = mapped[:2]
+            else:
+                x, y = u, v
+            detail.add_basis(weights, window, x[0], y[0], side)
         weighted = {i: x * self._values[i][3] for i, x in weights.items() if x}
         total = sum(weighted.values())
         return {i: float(x / total) for i, x in weighted.items()}

@@ -1,10 +1,13 @@
 """Compact smooth and one-sided basis additions, evaluated without a refinement tree."""
 
 from dataclasses import dataclass
+from functools import cache
+from math import comb
 
 import numpy as np
 
 from ._bezier import bernstein, tensor_field
+from ._corner import elevation
 from ._fan import CORNERS, HALVES, QUARTERS, restrict
 from ._lr import RefinementError
 
@@ -47,25 +50,63 @@ class Window:
         return (u - self.anchor[0]) * self.scales[0], (v - self.anchor[1]) * self.scales[1]
 
 
+@cache
+def _left(degree, end):
+    return np.array(
+        [
+            [
+                comb(i, j) * end**j * (1 - end) ** (i - j) if i >= j else 0.0
+                for j in range(degree + 1)
+            ]
+            for i in range(degree + 1)
+        ]
+    )
+
+
+def _smooth_limits(matrix, window):
+    x, y = (int(a < 0) for a in window.scales)
+    if len(matrix) == 4:
+        net = restrict(matrix, HALVES[x], HALVES[y])
+    else:
+        # The shear moves each half-cell coordinate by at most 27/512.
+        left = _left(5, 9 / 16)
+        pieces = left, left[::-1, ::-1]
+        net = restrict(matrix, pieces[x], pieces[y])
+    return net.min(axis=(0, 1))
+
+
 def _edge_limits(matrix, window, corner):
     """Coefficient-wise lower bounds relative to the crease profile.
 
-    Inward (1-t)^3 has just one nonzero Bernstein ordinate. Along that
-    row, compare each cubic span with the actual taper toward the endpoint.
+    Compare each span with the actual taper toward the endpoint, elevating
+    the profile to the same degree as the cell before computing ratios.
     """
     normal = window.sharp_axis
     tangent = 1 - normal
-    trace = np.take(matrix, 0 if window.scales[normal] > 0 else -1, axis=normal)
+    net = matrix.swapaxes(0, normal)
+    if window.scales[normal] < 0:
+        net = net[::-1]
     if window.scales[tangent] < 0:
-        trace = trace[::-1]
-    pieces = QUARTERS if abs(window.scales[tangent]) == 2 else HALVES
+        net = net[:, ::-1]
+    degree = len(net) - 1
+    lift = elevation(3, degree)
+    inward = lift[:, 0]
+    count = np.count_nonzero(inward)
+    halves = HALVES
+    if degree == 5:
+        half = _left(5, 0.5)
+        halves = half, half[::-1, ::-1]
+    pieces = halves
+    if abs(window.scales[tangent]) == 2:
+        pieces = QUARTERS if degree == 3 else tuple(i @ j for j in halves for i in halves)
     a = CORNERS[corner][tangent] * 0.5
     start = a if window.scales[tangent] > 0 else a + 0.5
     offset = round(4 * (start - window.anchor[tangent]) * window.scales[tangent])
-    profile = _PROFILE[offset : offset + len(pieces)]
-    active = profile > 0
-    parts = np.array([m @ trace for m in pieces])
-    return (parts[active] / profile[active, None]).min(axis=0)
+    profile = _PROFILE[offset : offset + len(pieces)] @ lift.T
+    mask = profile > 0
+    parts = np.array([m @ net[:count] for m in pieces])
+    parts = (parts / inward[None, :count, None, None]).min(axis=1)
+    return (parts[mask] / profile[mask, None]).min(axis=0)
 
 
 class Detail:
@@ -76,9 +117,7 @@ class Detail:
         for key, window in windows.items():
             ids, matrix = cells[key]
             if window.sharp_axis is None:
-                x, y = (int(a < 0) for a in window.scales)
-                net = restrict(matrix, HALVES[x], HALVES[y])
-                minimum = net.min(axis=(0, 1))
+                minimum = _smooth_limits(matrix, window)
                 fraction = 0.5
             else:
                 minimum = _edge_limits(matrix, window, key[1])
@@ -157,6 +196,7 @@ class Detail:
 
 def fields_for(net, s, t, order):
     """Base homogeneous fields on one half-cell of a unit quad."""
-    bu = [bernstein(s, 3 - i) for i in range(order + 1)]
-    bv = [bernstein(t, 3 - j) for j in range(order + 1)]
+    degree = len(net[0, 0]) - 1
+    bu = [bernstein(s, degree - i) for i in range(order + 1)]
+    bv = [bernstein(t, degree - j) for j in range(order + 1)]
     return {(i, j): tensor_field(bu[i], bv[j], net[i, j]) for i, j in _ORDERS if i + j <= order}

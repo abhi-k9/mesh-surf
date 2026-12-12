@@ -18,6 +18,14 @@ class Derivatives(NamedTuple):
 
 
 def bernstein(x, degree):
+    if degree in (4, 5):
+        y = 1 - x
+        x2, y2 = x * x, y * y
+        x4, y4 = x2 * x2, y2 * y2
+        if degree == 4:
+            return np.column_stack((y4, 4 * x * y2 * y, 6 * x2 * y2, 4 * x2 * x * y, x4))
+        mid = 10 * x2 * y2
+        return np.column_stack((y4 * y, 5 * x * y4, mid * y, mid * x, 5 * x4 * y, x4 * x))
     if degree == 3:
         y = 1 - x
         x2, y2 = x * x, y * y
