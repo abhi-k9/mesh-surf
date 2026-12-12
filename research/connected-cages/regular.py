@@ -68,14 +68,14 @@ def check_area(s):
     return min(bounds), len(bounds)
 
 
-def audit():
+def audit(rule="regular"):
     rng = np.random.default_rng(918)
     count = 0
     for name, (v, f) in [("cube", cube()), ("weighted cube", cube())] + [
         (f"saddle {n}", fan(n)) for n in (3, 5, 6, 8, 12, 16, 32, 64)
     ]:
         weights = None if name == "cube" else rng.uniform(0.9, 1.1, len(v))
-        s = SplineMesh(v, f, weights=weights, corner_rule="regular")
+        s = SplineMesh(v, f, weights=weights, corner_rule=rule)
         bound, sectors = check_area(s)
         at_pole = np.array([s.principal_curvatures(i, 0, 0) for i in s._topology.vertex_faces[0]])
         spread = np.ptp(at_pole, axis=0).max()
@@ -155,10 +155,10 @@ def high_precision(net, u, v):
         return np.array([float(mean - radius), float(mean + radius)])
 
 
-def precision_check():
+def precision_check(rule="regular"):
     rng = np.random.default_rng(472)
     for name, (v, f) in (("cube", cube()), ("saddle 8", fan(8)), ("saddle 32", fan(32))):
-        s = SplineMesh(v, f, weights=rng.uniform(0.8, 1.2, len(v)), corner_rule="regular")
+        s = SplineMesh(v, f, weights=rng.uniform(0.8, 1.2, len(v)), corner_rule=rule)
         net = s._net((0, 0))[0, 0]
         errors = []
         for t in (0.0, 1e-30, 1e-14, 1e-8, 0.001, 0.25):
