@@ -1,0 +1,395 @@
+"""A single rational bicubic control basis over connected quad charts."""
+
+from collections import defaultdict
+from operator import index
+
+import numpy as np
+
+from ._bezier import Derivatives, bernstein, rational_jet
+from ._chart import ChartBasis, ChartEdit
+from ._detail import Detail, Window, fields_for
+from ._fan import CORNERS, extract, quadrangulate
+from ._lr import RefinementError
+from ._mesh import Topology, edge, valid_id
+from ._patch import unit_normal
+
+
+class SplineMesh:
+    """An approximating, rational control cage with local chart coordinates.
+
+    Quad cages have one unit chart per input face. When triangles occur, all
+    faces use one unit chart per corner. Use charts(face) to obtain chart IDs.
+    The first two chart coordinates point along the outgoing and incoming
+    edges at the first corner, respectively.
+    """
+
+    def __init__(self, vertices, faces, *, weights=None):
+        p = np.asarray(vertices, dtype=float)
+        if p.ndim != 2 or p.shape[1] != 3 or not np.isfinite(p).all():
+            raise ValueError("vertices must be a finite (n,3) array")
+        try:
+            faces = [tuple(index(i) for i in f) for f in faces]
+        except TypeError as exc:
+            raise ValueError("face indices must be integers") from exc
+        self._base = Topology(len(p), faces, validate=True)
+        w = np.ones(len(p)) if weights is None else np.asarray(weights, dtype=float)
+        if w.shape != (len(p),) or not np.isfinite(w).all() or np.any(w <= 0):
+            raise ValueError("provide a finite positive weight for each control")
+        self._origin = np.clip(np.zeros(3), p.min(axis=0), p.max(axis=0))
+        h = np.column_stack(((p - self._origin) * w[:, None], w))
+        if not np.isfinite(h).all():
+            raise ValueError("control coordinates exceed floating-point range")
+        self._values = dict(enumerate(h))
+        self._next = len(p)
+        self._topology, stencils, self._charts = quadrangulate(self._base)
+        self._cells = {}
+        self._nets = {}
+        self._incident = defaultdict(list)
+        self._singular = set()
+        for chart, cell, ids, matrix in extract(self._topology, stencils):
+            corner = CORNERS.index((2 * cell.u0, 2 * cell.v0))
+            key = (chart, corner)
+            self._cells[key] = ids, matrix
+            for v in ids:
+                self._incident[v].append(key)
+            v = self._topology.faces[chart][corner]
+            if len(self._topology.vertex_faces[v]) != 4 and not self._topology.sharp_neighbors[v]:
+                self._singular.add(key)
+        self._details = {}
+        self._in_cell = defaultdict(list)
+
+    @property
+    def faces(self):
+        return self._base.faces
+
+    def charts(self, face):
+        """Chart IDs in input corner order, or a single ID on all-quad cages."""
+        return self._charts[valid_id(face, len(self.faces), "face")]
+
+    @property
+    def control_points(self):
+        return {i: self._origin + h[:3] / h[3] for i, h in self._values.items()}
+
+    @property
+    def weights(self):
+        return {i: float(h[3]) for i, h in self._values.items()}
+
+    def _control(self, control):
+        i = valid_id(control, self._next, "control")
+        if i not in self._values:
+            raise ValueError("retired control ID")
+        return i
+
+    def control_charts(self, control):
+        """Conservative support of a control, including shared seams."""
+        i = self._control(control)
+        return tuple(sorted({f for f, _ in self._incident[i]}))
+
+    def chart_hull(self, chart):
+        """Control points whose convex hull bounds this entire chart."""
+        f = valid_id(chart, len(self._topology.faces), "chart")
+        ids = set()
+        for k in range(4):
+            ids.update(self._cells[f, k][0])
+            for detail in self._in_cell.get((f, k), ()):
+                ids.update(detail.handles)
+        h = np.array([self._values[i] for i in sorted(ids)])
+        return self._origin + h[:, :3] / h[:, 3:]
+
+    def _update(self, i, h):
+        if not np.isfinite(h).all():
+            raise ValueError("control coordinates exceed floating-point range")
+        self._values[i] = h
+        if i < self._base.size:
+            for key in self._incident[i]:
+                self._nets.pop(key, None)
+
+    def set_control_point(self, control, position):
+        i = self._control(control)
+        p = np.asarray(position, dtype=float)
+        if p.shape != (3,) or not np.isfinite(p).all():
+            raise ValueError("position must be a finite 3-vector")
+        w = self._values[i][3]
+        self._update(i, np.r_[(p - self._origin) * w, w])
+
+    def set_weight(self, control, weight):
+        i = self._control(control)
+        w = float(weight)
+        if not np.isfinite(w) or w <= 0:
+            raise ValueError("weight must be positive and finite")
+        h = self._values[i]
+        self._update(i, np.r_[(h[:3] / h[3]) * w, w])
+
+    def _net(self, key):
+        if key not in self._nets:
+            ids, matrix = self._cells[key]
+            h = np.array([self._values[k] for k in ids])
+            base = matrix @ h
+            nets = {(0, 0): base}
+            for i, j in ((1, 0), (0, 1), (2, 0), (1, 1), (0, 2)):
+                if i:
+                    nets[i, j] = np.diff(nets[i - 1, j], axis=0) * (2 * (4 - i))
+                else:
+                    nets[i, j] = np.diff(nets[i, j - 1], axis=1) * (2 * (4 - j))
+            self._nets[key] = nets
+        return self._nets[key]
+
+    def _locate(self, chart, u, v, side):
+        chart = valid_id(chart, len(self._topology.faces), "chart")
+        if side not in ("++", "+-", "-+", "--"):
+            raise ValueError("side must specify + or - in each of u,v")
+        u, v = np.broadcast_arrays(np.asarray(u, dtype=float), np.asarray(v, dtype=float))
+        shape = u.shape + (3,)
+        u, v = u.ravel(), v.ravel()
+        if not np.all((0 <= u) & (u <= 1) & (0 <= v) & (v <= 1)):
+            raise ValueError("chart coordinates must lie in the unit square")
+        right = u >= 0.5 if side[0] == "+" else u > 0.5
+        top = v >= 0.5 if side[1] == "+" else v > 0.5
+        return chart, u, v, shape, np.where(top, 3 - right, right)
+
+    def _evaluate(self, chart, u, v, side, order, normal=False):
+        chart, u, v, shape, quadrant = self._locate(chart, u, v, side)
+        result = np.empty((1 if normal else (1, 3, 6)[order], len(u), 3))
+        for k, (a, b) in enumerate(CORNERS):
+            rows = np.flatnonzero(quadrant == k)
+            if not len(rows):
+                continue
+            key = chart, k
+            x, y = u[rows], v[rows]
+            center = (x == a) & (y == b) if key in self._singular else np.zeros(len(rows), bool)
+            degree = 2 if normal and center.any() else order
+            fields = fields_for(self._net(key), 2 * x - a, 2 * y - b, degree)
+            for detail in self._in_cell.get(key, ()):
+                detail.add_fields(fields, detail.windows[key], x, y, self._values, degree, side)
+            jet = rational_jet(lambda i, j, fields=fields: fields[i, j], degree, self._origin)
+            if center.any() and degree:
+                jet[1][center] = jet[2][center] = 0
+                if degree == 2:
+                    jet[4][center] = 0
+            if normal:
+                du, dv = jet[1:3]
+                if center.any():
+                    # The D-patch has a singular chart. Leading spoke vectors
+                    # come from the second derivatives, oriented into the chart.
+                    du[center] = (1 - 2 * a) * jet[3][center]
+                    dv[center] = (1 - 2 * b) * jet[5][center]
+                result[0, rows] = unit_normal(du, dv)
+            else:
+                result[:, rows] = jet
+        return tuple(t.reshape(shape) for t in result)
+
+    def point(self, chart, u, v, *, side="++"):
+        return self._evaluate(chart, u, v, side, 0)[0]
+
+    def normal(self, chart, u, v, *, side="++"):
+        return self._evaluate(chart, u, v, side, 1, normal=True)[0]
+
+    def derivatives(self, chart, u, v, *, side="++"):
+        """Return position and five partials in the selected unit chart."""
+        return Derivatives(*self._evaluate(chart, u, v, side, 2))
+
+    def basis(self, chart, u, v, *, side="++"):
+        """Nonzero rational control influences at one parameter pair."""
+        chart, u, v, _, q = self._locate(chart, float(u), float(v), side)
+        key = chart, q[0]
+        a, b = CORNERS[q[0]]
+        ids, matrix = self._cells[key]
+        w = np.einsum("i,j,ijk->k", bernstein(2 * u - a, 3)[0], bernstein(2 * v - b, 3)[0], matrix)
+        weights = dict(zip(ids, w))
+        for detail in self._in_cell.get(key, ()):
+            detail.add_basis(weights, detail.windows[key], u[0], v[0], side)
+        weighted = {i: x * self._values[i][3] for i, x in weights.items() if x}
+        total = sum(weighted.values())
+        return {i: float(x / total) for i, x in weighted.items()}
+
+    def _vertex_windows(self, vertex):
+        return {
+            (f, self._topology.faces[f].index(vertex)): CORNERS[
+                self._topology.faces[f].index(vertex)
+            ]
+            for f in self._topology.vertex_faces[vertex]
+        }
+
+    @staticmethod
+    def _windows(anchors):
+        windows = {}
+        for key, (x, y) in anchors.items():
+            u, v = CORNERS[key[1]]
+            scales = (4 if x == u / 2 else -4, 4 if y == v / 2 else -4)
+            windows[key] = Window((x, y), scales)
+        return windows
+
+    def _insert(self, site, anchors):
+        detail = self._details.get(site)
+        if detail is None:
+            return self._activate(site, self._windows(anchors))
+        if detail.lr is not None:
+            raise RefinementError("use insert_segment on this locally refined chart")
+        # Each nested radius is one quarter of its predecessor. Require a
+        # distinct representable transition in every incident chart.
+        size = 4.0 ** (-len(detail.handles) - 2)
+        if size < 1 / np.sqrt(np.finfo(float).max) or any(
+            x + size / s == x for w in detail.windows.values() for x, s in zip(w.anchor, w.scales)
+        ):
+            raise RefinementError("detail is smaller than chart parameter precision")
+        i = self._next
+        self._values[i] = self._values[detail.handles[-1]].copy()
+        detail.handles.append(i)
+        self._incident[i] = list(detail.windows)
+        self._next += 1
+        return i
+
+    def _activate(self, site, windows):
+        i = self._next
+        detail = Detail(self._cells, windows, i)
+        self._update(i, detail.blend(self._values))
+        self._details[site] = detail
+        self._incident[i] = list(windows)
+        for key in windows:
+            self._in_cell[key].append(detail)
+        self._next += 1
+        return i
+
+    def insert_vertex_point(self, vertex):
+        """Add an independent detail handle centered at a cage vertex."""
+        v = valid_id(vertex, self._base.size, "vertex")
+        return self._insert(("vertex", v), self._vertex_windows(v))
+
+    def insert_face_point(self, face):
+        """Add a handle at an original face center, including triangles."""
+        f = valid_id(face, len(self.faces), "face")
+        if self._base is self._topology:
+            anchors = {(f, k): (0.5, 0.5) for k in range(4)}
+        else:
+            anchors = self._vertex_windows(self._base.face_point_id(f))
+        return self._insert(("face", f), anchors)
+
+    def insert_segment(self, chart, axis, value, start=0.25, end=0.75, *, continuity=2):
+        """Insert a cubic LR segment in the central half of a unit chart.
+
+        The first call replaces a single central detail, if present, with
+        its LR expansion. Other controls, seams and chart coordinates survive.
+        """
+        f = valid_id(chart, len(self._topology.faces), "chart")
+        site = ("face" if self._base is self._topology else "chart", f)
+        detail = self._details.get(site)
+        if detail is None:
+            windows = self._windows({(f, k): (0.5, 0.5) for k in range(4)})
+            detail = Detail(self._cells, windows, self._next)
+            seed = detail.blend(self._values)
+            previous = set()
+        else:
+            if detail.lr is None and len(detail.handles) > 1:
+                raise RefinementError("nested central handles already occupy this chart")
+            seed = self._values[detail.handles[0]]
+            previous = set(detail.handles)
+        lr = detail.lr or ChartBasis.initial()
+        candidate, created = lr.insert(
+            axis, value, start, end, continuity, self._values, self._next, seed
+        )
+        retired = tuple(sorted(previous - set(candidate.ids.values())))
+        if not previous:
+            self._details[site] = detail
+            for key in detail.windows:
+                self._in_cell[key].append(detail)
+        for i in retired:
+            del self._values[i], self._incident[i]
+        self._values.update(created)
+        for i in created:
+            self._incident[i] = list(detail.windows)
+        self._next += len(created)
+        detail.handles = list(candidate.ids.values())
+        detail.lr = candidate
+        return ChartEdit(tuple(created), retired)
+
+    def _edge(self, a, b):
+        t = self._base
+        pair = edge(valid_id(a, t.size, "vertex"), valid_id(b, t.size, "vertex"))
+        if pair not in t.edges:
+            raise ValueError("expected an input cage edge")
+        return t.edges[pair]
+
+    def _edge_windows(self, eid):
+        """Map one original edge into each oriented incident chart."""
+        t = self._base
+        for f in t.edge_faces[eid]:
+            j = t.face_edges[f].index(eid)
+            for k in (j, (j + 1) % len(t.faces[f])):
+                if self._base is self._topology:
+                    chart = f
+                    a, b = CORNERS[j], CORNERS[(j + 1) % 4]
+                    anchor = tuple((x + y) / 2 for x, y in zip(a, b))
+                    normal = int(a[1] == b[1])
+                    yield (chart, k), anchor, normal
+                else:
+                    chart = self._charts[f][k]
+                    anchor = (1, 0) if k == j else (0, 1)
+                    normal = int(k == j)
+                    for i in (0, 1 if k == j else 3):
+                        yield (chart, i), anchor, normal
+
+    def insert_edge_point(self, a, b):
+        """Add a shared smooth detail at the midpoint of an input edge."""
+        e = self._edge(a, b)
+        if self._base is self._topology:
+            anchors = {key: anchor for key, anchor, _ in self._edge_windows(e)}
+        else:
+            anchors = self._vertex_windows(self._base.size + e)
+        return self._insert(("edge", e), anchors)
+
+    def is_creased(self, a, b):
+        e = self._edge(a, b)
+        return e in self._base.sharp or ("crease", e) in self._details
+
+    def set_crease(self, a, b, sharp=True, *, tolerance=0.0):
+        """Enable a C0 edge and return its new handle, or remove it within tolerance."""
+        e = self._edge(a, b)
+        if e in self._base.sharp:
+            raise ValueError("open boundaries have only one side")
+        site = ("crease", e)
+        detail = self._details.get(site)
+        if not sharp:
+            if detail:
+                self._remove_crease(site, detail, tolerance)
+            return None
+        if detail:
+            return detail.handles[0]
+        windows = {}
+        for key, anchor, axis in self._edge_windows(e):
+            # Distance from the edge midpoint along the edge and inward.
+            center = [(a + 0.5) * 0.5 for a in CORNERS[key[1]]]
+            scales = [2 if x > y else -2 for x, y in zip(center, anchor)]
+            if self._base is not self._topology:
+                scales[1 - axis] *= 0.5
+            windows[key] = Window(anchor, tuple(scales), axis)
+        return self._activate(site, windows)
+
+    def crease_removal_bound(self, a, b):
+        """Upper bound on displacement in model units when restoring a smooth edge."""
+        detail = self._details.get(("crease", self._edge(a, b)))
+        return 0.0 if detail is None else self._bound(detail)
+
+    def _bound(self, detail):
+        i = detail.handles[0]
+        delta = detail.gain * (self._values[i] - detail.blend(self._values))
+        ids = {k for key in detail.windows for k in self._cells[key][0]}
+        for key in detail.windows:
+            for other in self._in_cell[key]:
+                ids.update(other.handles)
+        h = np.array([self._values[k] for k in ids])
+        radius = np.hypot.reduce(h[:, :3] / h[:, 3:], axis=1).max()
+        return float((np.hypot.reduce(delta[:3]) + abs(delta[3]) * radius) / h[:, 3].min())
+
+    def _remove_crease(self, site, detail, tolerance):
+        tolerance = float(tolerance)
+        if not np.isfinite(tolerance) or tolerance < 0:
+            raise ValueError("expected a finite nonnegative tolerance")
+        bound = self._bound(detail)
+        i = detail.handles[0]
+        if not np.isfinite(bound) or bound > tolerance:
+            raise RefinementError(
+                f"crease removal bound {bound:.8g} exceeds tolerance {tolerance:g}"
+            )
+        for key in detail.windows:
+            self._in_cell[key].remove(detail)
+        del self._details[site], self._values[i], self._incident[i]

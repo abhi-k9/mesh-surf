@@ -18,9 +18,24 @@ class Derivatives(NamedTuple):
 
 
 def bernstein(x, degree):
+    if degree == 3:
+        y = 1 - x
+        x2, y2 = x * x, y * y
+        return np.column_stack((y2 * y, 3 * x * y2, 3 * x2 * y, x2 * x))
+    if degree == 2:
+        y = 1 - x
+        return np.column_stack((y * y, 2 * x * y, x * x))
+    if degree == 1:
+        return np.column_stack((1 - x, x))
     return np.column_stack(
         [comb(degree, i) * x**i * (1 - x) ** (degree - i) for i in range(degree + 1)]
     )
+
+
+def tensor_field(bu, bv, net):
+    """Evaluate one fixed tensor net at paired samples with a matrix product."""
+    weights = (bu[:, :, None] * bv[:, None, :]).reshape(len(bu), -1)
+    return weights @ net.reshape(-1, 4)
 
 
 class BezierCell:
@@ -82,11 +97,16 @@ def evaluate(cells, indices, u, v, order):
         if i > first.p or j > first.q:
             return np.zeros((len(s), 4))
         if len(cells) == 1:
-            return np.einsum("ni,nj,ijc->nc", bu[i], bv[j], first.derivative_net(i, j))
+            return tensor_field(bu[i], bv[j], first.derivative_net(i, j))
         nets = np.asarray([cell.derivative_net(i, j) for cell in cells])
         weights = (bu[i][:, :, None] * bv[j][:, None, :]).reshape(len(s), 1, -1)
         return (weights @ nets[indices].reshape(len(s), -1, 4))[:, 0]
 
+    return rational_jet(field, order, origin)
+
+
+def rational_jet(field, order, origin=0.0):
+    """Project homogeneous position and derivatives in the selected chart."""
     h = field(0, 0)
     w = h[:, 3:]
     p = h[:, :3] / w
