@@ -1,0 +1,92 @@
+"""Exclude ordinary seams using sufficient tests for local injectivity."""
+
+import numpy as np
+
+from ._fan import CORNERS
+from ._spatial import _EPS
+
+
+def _separated(rays):
+    """All positive combinations of the derivative boxes avoid zero.
+
+    Use the sum of their central directions as a candidate separating
+    vector. The lower support of every entire box must be positive.
+    """
+    lo = np.array([r.lo for r in rays])
+    hi = np.array([r.hi for r in rays])
+    center = lo + hi
+    lengths = np.sqrt(np.sum(center**2, axis=1))
+    if np.any(lengths == 0):
+        return False
+    unit = center / lengths[:, None]
+    total = unit.sum(axis=0)
+    if np.all(np.minimum(lo * total, hi * total).sum(axis=1) > _EPS):
+        return True
+    # A skew fan may have most rays near one side of the halfspace.
+    # Try bisecting the two most divergent central directions.
+    i, j = divmod(np.argmin(unit @ unit.T), len(unit))
+    direction = unit[i] + unit[j]
+    return bool(np.all(np.minimum(lo * direction, hi * direction).sum(axis=1) > _EPS))
+
+
+def _injective(u, v):
+    # A monotone path between the two sites has displacements of the
+    # same or opposite signs. Both cases must exclude a zero chord.
+    return _separated((*u, *v)) and _separated((*u, *(-r for r in v)))
+
+
+def _edge(part, k):
+    """Tangent along the wound edge, inward tangent and edge interval."""
+    a, b, c, d = part.cell
+    if k == 0 and c == 0:
+        return part.du, part.dv, a, b
+    if k == 1 and b == 1:
+        return part.dv, -part.du, c, d
+    if k == 2 and d == 1:
+        return -part.du, -part.dv, 1 - b, 1 - a
+    if k == 3 and a == 0:
+        return -part.dv, part.du, 1 - d, 1 - c
+    return None
+
+
+def _corner(part, k):
+    u, v = CORNERS[k]
+    if u in part.cell[:2] and v in part.cell[2:]:
+        return (-part.du if u else part.du, -part.dv if v else part.dv)
+    return None
+
+
+def shared_boundary(a, b):
+    """True for a proven trivial join, False for an uncertain join, None if disjoint.
+
+    Called only for two pieces of the same surface. A common UV point
+    is never an intersection witness, even if the tangents collapse.
+    """
+    if a is b:
+        return _injective((a.du,), (a.dv,))
+    if a.source.chart == b.source.chart:
+        x, y = a.cell, b.cell
+        if x.u1 < y.u0 or y.u1 < x.u0 or x.v1 < y.v0 or y.v1 < x.v0:
+            return None
+        return _injective((a.du, b.du), (a.dv, b.dv))
+
+    faces = a.source.surface._topology.faces
+    f, g = faces[a.source.chart], faces[b.source.chart]
+    common = None
+    for i, vertex in enumerate(f):
+        if vertex not in g:
+            continue
+        j = g.index(vertex)
+        if f[(i + 1) % 4] == g[j - 1]:
+            # Reverse the second edge to compare increasing trace
+            # parameters, and unfold the two inward axes across the join.
+            left, right = _edge(a, i), _edge(b, (j - 1) % 4)
+            if left and right:
+                du, dv, s, t = left
+                dx, dy, r, q = right
+                if s <= 1 - r and 1 - q <= t:
+                    return _injective((du, -dx), (dv, -dy))
+        ra, rb = _corner(a, i), _corner(b, j)
+        if ra and rb:
+            common = _separated((*ra, -rb[0], -rb[1]))
+    return common

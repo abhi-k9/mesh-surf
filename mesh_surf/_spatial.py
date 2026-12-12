@@ -1,0 +1,266 @@
+"""Query-local spatial boxes and first derivative cones on live spline pieces."""
+
+from dataclasses import dataclass
+from functools import cached_property
+from operator import index
+
+import numpy as np
+
+from ._bounds import Bounds
+from ._detail import _ORDERS
+from ._fan import CORNERS
+from ._lr import Cell
+from ._mesh import valid_id
+from ._mesh_bounds import add_details, mesh_pieces
+from ._regions import _children
+from .panel import SplinePanel
+from .spline_mesh import SplineMesh
+
+_EPS = 256 * np.finfo(float).eps
+
+
+@dataclass(frozen=True)
+class SurfaceBox:
+    """One closed parameter rectangle and its model-space bounding box."""
+
+    chart: int | None
+    bounds: Cell
+    lower: tuple[float, float, float]
+    upper: tuple[float, float, float]
+
+
+def count(value, name):
+    try:
+        n = index(value)
+    except TypeError as exc:
+        raise ValueError(f"{name} must be a nonnegative integer") from exc
+    if n < 0:
+        raise ValueError(f"{name} must be a nonnegative integer")
+    return n
+
+
+@dataclass(frozen=True)
+class _Source:
+    surface: object
+    chart: int | None
+    origin: np.ndarray
+    weight_floor: float
+    scale: np.ndarray
+    details: tuple | None = None
+
+
+class Piece:
+    """Spatial support and subdivision data. Never cached on the editable cage."""
+
+    def __init__(self, source, cell, nets, lo, hi, du, dv, depth):
+        self.source = source
+        self.cell = cell
+        self.nets = nets
+        self.depth = depth
+        self.lo, self.hi = lo, hi
+        self.lower, self.upper = lo.min(axis=0), hi.max(axis=0)
+        self.size = np.max(self.upper - self.lower)
+        self.du, self.dv = du, dv
+
+    @property
+    def box(self):
+        return SurfaceBox(
+            self.source.chart,
+            self.cell,
+            tuple(map(float, self.lower)),
+            tuple(map(float, self.upper)),
+        )
+
+    @cached_property
+    def children(self):
+        # A repeated endpoint cannot support another interior UV sample.
+        a, b, c, d = self.cell
+        if not (a < a + (b - a) * 0.5 < b and c < c + (d - c) * 0.5 < d):
+            return ()
+        boxes, nets = _children(np.array([self.cell]), {k: v[None] for k, v in self.nets.items()})
+        return _pieces([self.source] * 4, boxes, nets, self.depth + 1)
+
+    @cached_property
+    def normal(self):
+        a, b = (x.lo + x.hi for x in (self.du, self.dv))
+        n = np.cross(a, b)
+        length = np.hypot.reduce(n)
+        return n / length if length > 0 else None
+
+    def projection(self, n, origin):
+        """Support interval in a fixed direction, relative to a common origin."""
+        p = (self.lo - origin) * n
+        q = (self.hi - origin) * n
+        return np.minimum(p, q).sum(axis=1).min(), np.maximum(p, q).sum(axis=1).max()
+
+
+def _pieces(sources, boxes, nets, depth):
+    """Enclose each homogeneous coefficient plus its point-dependent detail.
+
+    The same displacement can be added to every Bernstein coefficient
+    because the basis sums to one. When any resulting weight interval
+    reaches zero, bound the full homogeneous sum before dividing.
+    """
+    n = len(boxes)
+    h = nets[0, 0].reshape(n, -1, 4)
+    w = h[:, :, 3:]
+    ref = h[:, 0, :3] / np.where(w[:, 0] > 0, w[:, 0], 1.0)
+    local = h[:, :, :3] - ref[:, None] * w
+    zero = np.zeros((n, 4))
+    delta = dict.fromkeys(nets, Bounds(zero, zero))
+    details = sources[0].details
+    if details:
+        add_details(delta, boxes, ref, np.broadcast_to(np.eye(3), (n, 3, 3)), *details)
+    extra = delta[0, 0][:, None]
+    numerator = extra[:, :, :3] + local
+    weight = extra[:, :, 3:] + w
+    positive = weight.lo.min(axis=(1, 2)) > 0
+    if not np.all(positive):
+        for values in (numerator, weight):
+            values.lo[~positive] = values.lo[~positive].min(axis=1, keepdims=True)
+            values.hi[~positive] = values.hi[~positive].max(axis=1, keepdims=True)
+        floor = np.array([s.weight_floor for s in sources])[:, None, None]
+        weight.lo[~positive] = np.maximum(weight.lo[~positive], floor[~positive])
+    position = numerator / weight
+    point = Bounds(position.lo.min(axis=1), position.hi.max(axis=1))
+
+    # Tangent numerators differ from the true tangents by the positive
+    # factor w. Normalize each cone with a single positive scalar.
+    def tangent(ij):
+        f = nets[ij].reshape(n, -1, 4)
+        xyz = f[:, :, :3] - ref[:, None] * f[:, :, 3:]
+        dw = f[:, :, 3:]
+        part = delta[ij]
+        x = Bounds(xyz.min(axis=1), xyz.max(axis=1)) + part[:, :3]
+        y = Bounds(dw.min(axis=1), dw.max(axis=1)) + part[:, 3:]
+        t = x - point * y
+        scale = t.max_abs().max(axis=1, keepdims=True)
+        t = t / np.where(scale > 0, scale, 1.0)
+        return Bounds(t.lo - _EPS, t.hi + _EPS)
+
+    du, dv = tangent((1, 0)), tangent((0, 1))
+    origin = np.array([s.origin for s in sources]) + ref
+    margin = _EPS * (np.array([s.scale for s in sources]) + np.abs(origin) + point.max_abs())
+    lo = np.nextafter(position.lo + (origin - margin)[:, None], -np.inf)
+    hi = np.nextafter(position.hi + (origin + margin)[:, None], np.inf)
+    if not np.all(np.isfinite(lo) & np.isfinite(hi) & (lo <= hi)):
+        raise ValueError("surface bounds exceed floating-point range")
+    return tuple(
+        Piece(
+            sources[i],
+            Cell(*map(float, b)),
+            {k: v[i] for k, v in nets.items()},
+            lo[i],
+            hi[i],
+            du[i],
+            dv[i],
+            depth,
+        )
+        for i, b in enumerate(boxes)
+    )
+
+
+def selection(surface, charts):
+    """Validate a mesh chart selection, preserving the caller's order."""
+    if not isinstance(surface, (SplineMesh, SplinePanel)):
+        raise TypeError("expected a SplinePanel or SplineMesh")
+    if charts is None:
+        return None
+    if not isinstance(surface, SplineMesh):
+        raise TypeError("chart selection only applies to SplineMesh")
+    size = len(surface._topology.faces)
+    chosen = dict.fromkeys(valid_id(c, size, "chart") for c in charts)
+    if not chosen:
+        raise ValueError("select at least one chart")
+    return chosen
+
+
+def cage_bounds(surface):
+    """Cheap outer bounds from the live positive rational control basis."""
+    h = np.asarray(list(surface._values.values()))
+    xyz = h[:, :3] / h[:, 3:]
+    margin = _EPS * (np.abs(surface._origin) + np.abs(xyz).max(axis=0))
+    return Bounds(
+        surface._origin + xyz.min(axis=0) - margin, surface._origin + xyz.max(axis=0) + margin
+    )
+
+
+def _groups(surface, charts):
+    """Snapshot the current cell nets, local knots and active handle changes."""
+    if isinstance(surface, SplinePanel):
+        for i, box in enumerate(surface.cells):
+            cell = surface._cell(i)
+            nets = {ij: cell.derivative_net(*ij)[None] for ij in _ORDERS[:3]}
+            scale = (
+                np.abs(surface._origin)
+                + np.abs(cell.origin)
+                + np.max(np.abs(cell.net[..., :3] / cell.net[..., 3:]), axis=(0, 1))
+            )
+            source = _Source(
+                surface, None, surface._origin + cell.origin, cell.net[..., 3].min(), scale
+            )
+            yield source, [box], nets
+    else:
+        size = len(surface._topology.faces)
+        chosen = range(size) if charts is None else charts
+        for chart in chosen:
+            for k, corner in enumerate(CORNERS):
+                key = chart, k
+                cells, nets, changes = mesh_pieces(surface, key, _ORDERS[:3])
+                ids = set(surface._cells[key][0])
+                for detail in surface._in_cell.get(key, ()):
+                    ids.update(detail.handles)
+                h = np.array([surface._values[i] for i in ids])
+                scale = np.max(np.abs(h[:, :3] / h[:, 3:]), axis=0) + np.abs(surface._origin)
+                details = (
+                    (changes, corner, surface._regular.get(key), surface.corner_rule == "g2")
+                    if changes
+                    else None
+                )
+                source = _Source(surface, chart, surface._origin, h[:, 3].min(), scale, details)
+                yield source, cells, nets
+
+
+def roots(surface, charts=None):
+    """Batch polynomial cells of matching degree, keeping detail maps local."""
+    batch = []
+
+    def unpack():
+        cells = np.array([b for _, boxes, _ in batch for b in boxes])
+        sources = [s for s, boxes, _ in batch for _ in boxes]
+        nets = {k: np.concatenate([g[k] for _, _, g in batch]) for k in batch[0][2]}
+        return _pieces(sources, cells, nets, 0)
+
+    for source, cells, nets in _groups(surface, charts):
+        if batch and (
+            source.details
+            or len(batch) >= 256
+            or batch[0][2][0, 0].shape[1:] != nets[0, 0].shape[1:]
+        ):
+            yield from unpack()
+            batch.clear()
+        if source.details:
+            yield from _pieces([source] * len(cells), np.array(cells), nets, 0)
+        else:
+            batch.append((source, cells, nets))
+    if batch:
+        yield from unpack()
+
+
+def spatial_bounds(surface, *, charts=None, depth=0):
+    """Return model-space boxes for the edited surface, one per UV region.
+
+    Select a sequence of chart IDs for a mesh. Each optional extra split
+    quarters every splittable region. The returned boxes are snapshots.
+    """
+    depth = count(depth, "depth")
+    boxes = []
+    for part in roots(surface, selection(surface, charts)):
+        stack = [part]
+        while stack:
+            node = stack.pop()
+            if node.depth < depth and node.children:
+                stack.extend(reversed(node.children))
+            else:
+                boxes.append(node.box)
+    return tuple(boxes)
