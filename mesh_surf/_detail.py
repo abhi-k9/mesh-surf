@@ -138,6 +138,16 @@ class Detail:
     def blend(self, values):
         return sum(a * values[k] for k, a in self.donors.items())
 
+    def changes(self, key, values):
+        """Nonzero homogeneous displacements of the nested profiles in a cell."""
+        previous = self.blend(values)
+        for level, handle in enumerate(self.handles):
+            current = values[handle]
+            delta = self.gain * (current - previous)
+            if np.any(delta):
+                yield self.windows[key], level, delta
+            previous = current
+
     def select(self, window, u, v):
         """Find the innermost changing profile. Earlier profiles telescope."""
         s, t = window.distances(u, v)

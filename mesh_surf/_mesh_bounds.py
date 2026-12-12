@@ -83,13 +83,7 @@ def mesh_pieces(mesh, key, orders):
         if detail.lr is not None:
             lr_detail = detail
             continue
-        previous = detail.blend(mesh._values)
-        for level, h in enumerate(detail.handles):
-            current = mesh._values[h]
-            delta = detail.gain * (current - previous)
-            if np.any(delta):
-                changes.append((detail.windows[key], level, delta))
-            previous = current
+        changes.extend(detail.changes(key, mesh._values))
     cells = []
     nets = {ij: [] for ij in orders}
     lr = lr_detail.lr if lr_detail else None
