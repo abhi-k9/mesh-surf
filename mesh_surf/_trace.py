@@ -270,13 +270,16 @@ def trace_intersections(
     max_steps=2048,
     max_depth=5,
     max_pairs=20000,
+    isolate=False,
 ):
     """Trace regular crossings from contact witnesses in both directions.
 
     Omit second for self-intersections. By default run intersections with
     tolerance, max_depth and max_pairs. Alternatively supply an iterable of
     Contact seeds to skip discovery. Always check the search, issues and
-    both endpoint reasons. Discovery can miss components.
+    both endpoint reasons. To look for multiple components per pair use
+    isolate=True without explicit seeds. Check search.unresolved even
+    when curves were found. Discovery is numerical and can miss components.
 
     Distances are model units. tolerance limits the separation of paired
     sites. chord_tolerance controls sampled midpoint sag, not a certified
@@ -293,9 +296,15 @@ def trace_intersections(
         count(max_steps, "max_steps"),
     )
     search = None
+    if seeds is not None and isolate:
+        raise ValueError("isolate requests a search and cannot be used with explicit seeds")
     if seeds is None:
         search = intersections(
-            *surfaces, tolerance=tolerance, max_depth=max_depth, max_pairs=max_pairs
+            *surfaces,
+            tolerance=tolerance,
+            max_depth=max_depth,
+            max_pairs=max_pairs,
+            isolate=isolate,
         )
         seeds = search.contacts
     issues, curves, traced = [], [], defaultdict(list)

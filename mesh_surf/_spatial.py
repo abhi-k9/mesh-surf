@@ -11,7 +11,7 @@ from ._detail import _ORDERS
 from ._fan import CORNERS
 from ._lr import Cell
 from ._mesh import valid_id
-from ._mesh_bounds import add_details, mesh_pieces
+from ._mesh_bounds import _subnet, add_details, mesh_pieces
 from ._regions import _children
 from .panel import SplinePanel
 from .spline_mesh import SplineMesh
@@ -49,6 +49,13 @@ class _Source:
     details: tuple | None = None
 
 
+def projection(lo, hi, n, origin):
+    """Support interval of a set of coefficient boxes in a fixed direction."""
+    p = (lo - origin) * n
+    q = (hi - origin) * n
+    return np.minimum(p, q).sum(axis=1).min(), np.maximum(p, q).sum(axis=1).max()
+
+
 class Piece:
     """Spatial support and subdivision data. Never cached on the editable cage."""
 
@@ -81,6 +88,31 @@ class Piece:
         return _pieces([self.source] * 4, boxes, nets, self.depth + 1)
 
     @cached_property
+    def variation(self):
+        return tuple(float(np.max(t.hi - t.lo)) for t in (self.du, self.dv))
+
+    @cached_property
+    def isolation_children(self):
+        """Focus subdivision on varying tangents. Keep symmetric roots inside."""
+        spans = []
+        for axis in range(2):
+            a, b = self.cell.span(axis)
+            # A center cut puts every symmetry-axis root on two boundaries.
+            # A slightly asymmetric split reduces these repeated events.
+            x = a + (b - a) * (15 / 32)
+            if self.variation[axis] > 8 * _EPS and a < x < b:
+                spans.append(((a, x), (x, b)))
+            else:
+                spans.append(((a, b),))
+        cells = [Cell(*u, *v) for u in spans[0] for v in spans[1]]
+        if len(cells) == 1:
+            return ()
+        nets = {
+            k: np.stack([_subnet(net, self.cell, c) for c in cells]) for k, net in self.nets.items()
+        }
+        return _pieces([self.source] * len(cells), np.array(cells), nets, self.depth + 1)
+
+    @cached_property
     def normal(self):
         a, b = (x.lo + x.hi for x in (self.du, self.dv))
         n = np.cross(a, b)
@@ -89,9 +121,7 @@ class Piece:
 
     def projection(self, n, origin):
         """Support interval in a fixed direction, relative to a common origin."""
-        p = (self.lo - origin) * n
-        q = (self.hi - origin) * n
-        return np.minimum(p, q).sum(axis=1).min(), np.maximum(p, q).sum(axis=1).max()
+        return projection(self.lo, self.hi, n, origin)
 
 
 def _pieces(sources, boxes, nets, depth):
