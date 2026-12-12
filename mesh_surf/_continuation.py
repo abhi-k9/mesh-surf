@@ -6,6 +6,7 @@ from typing import NamedTuple
 
 import numpy as np
 
+from ._curvature import contact_form
 from ._intersect import Contact, SurfaceSite, _step
 
 # Below this sine the cross product of two normals loses about half the
@@ -93,16 +94,7 @@ class Sample:
         for i, surface in enumerate(self.domain.surfaces):
             uv = self.x[2 * i : 2 * i + 2]
             operators.append(surface.shape_operator(*self.domain.args[i], *uv))
-        a, b = operators
-        frame = np.array([axis, np.cross(n, axis)])
-        form = frame @ (a - np.sign(n @ m) * b) @ frame.T
-        lo, hi = np.linalg.eigvalsh(form)
-        zero = _ANGLE * max(np.abs(a).max(), np.abs(b).max())
-        if lo > zero or hi < -zero:
-            return "isolated"
-        if lo < -zero and hi > zero:
-            return "branch"
-        return "tangent"
+        return contact_form(*operators, n, m, axis, _ANGLE)[0]
 
 
 def polish(sample, tol):

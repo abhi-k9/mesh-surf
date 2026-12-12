@@ -44,3 +44,27 @@ def shape_operator(jet):
     u, v, form = _frame_and_form(jet)
     frame = np.stack((u, v), axis=-1)
     return frame @ form @ frame.swapaxes(-1, -2)
+
+
+def contact_form(a, b, n, m, axis, rcond, floor=0.0):
+    """Classify a shared tangent plane and return its unoriented null lines.
+
+    A and B can have opposite normal conventions. Restrict their signed
+    difference to an orthonormal world frame before testing the signature.
+    """
+    frame = np.array([axis, np.cross(n, axis)])
+    form = frame @ (a - np.sign(n @ m) * b) @ frame.T
+    values, vectors = np.linalg.eigh(form)
+    lo, hi = values
+    zero = max(floor, rcond * max(np.abs(a).max(), np.abs(b).max()))
+    if lo > zero or hi < -zero:
+        return "isolated", ()
+    basis = frame.T @ vectors
+    if lo < -zero and hi > zero:
+        # lo*x^2 + hi*y^2 = 0 gives two distinct tangent lines.
+        u = np.sqrt(hi / (hi - lo)) * basis[:, 0]
+        v = np.sqrt(-lo / (hi - lo)) * basis[:, 1]
+        return "branch", (u + v, u - v)
+    if max(-lo, hi) > zero:
+        return "tangent", (basis[:, np.argmin(np.abs(values))],)
+    return "tangent", ()
