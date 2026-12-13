@@ -72,7 +72,7 @@ Invalid numeric options, stale views, self queries and incompatible graph inputs
 
 ## Next step
 
-Build a shell checker over indexed faces. Solve orientation constraints across shared edges, list free boundary loops, check edge incidence and inspect the link of each vertex for disconnected fans. The figure-eight case is a useful test because two loops meet at a single vertex. Even a consistent edge count and winding can miss a nonmanifold vertex. Geometric self-intersection and solid classification need separate checks.
+Use [shell assembly and validation](shell.md) on the synchronized pair to solve winding across the whole mesh and find remaining free boundaries. The figure-eight example shows how two loops can meet at one nonmanifold vertex even when the edge counts look correct.
 
 ## Reproduce
 

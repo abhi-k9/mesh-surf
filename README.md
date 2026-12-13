@@ -484,7 +484,6 @@ Set `chord_tolerance` on `intersection_graph` to control how finely the cut is t
 `synchronize_trims` creates one sequence of vertex IDs for each intersection edge shared by two selected trim boundaries. The surfaces keep their own UV coordinates. This example uses the bowl, plane and intersection graph from the [trim example](#evaluate-and-tessellate-a-trim). Keep the **inside** on both surfaces to make a bowl with a flat lid.
 
 ```python
-import numpy as np
 from mesh_surf import TrimmedSurface, surface_regions, synchronize_trims
 
 lid_regions = surface_regions(plane, graph, side="second")
@@ -500,21 +499,60 @@ if pair.issues:
 print(len(rim.vertices) - 1, "segments, sampled gap", pair.max_gap)
 vertices = pair.first.vertices
 assert vertices is pair.second.vertices
-
-# Opposite traversal along the common edge gives consistent winding.
-top = pair.second.triangles
-if rim.first_forward == rim.second_forward:
-    top = top[:, ::-1]
-triangles = np.vstack((pair.first.triangles, top))
 ```
 
 Use two distinct source surfaces with views built from the **same graph object**, in graph order. Keep one side of each common cut on each surface. Natural boundaries and cuts present on only one selection remain free. `pair.views` contains the two corresponding views after any refinement of the UV polygons. The original views stay unchanged.
 
-- Each `TrimSeam` gives the graph `edge`, ordered `vertices`, paired contact `spans` and the traversal direction of both boundaries. A closed seam repeats its first vertex. Both meshes retain their original winding, per-corner UVs and region IDs. Check every seam before choosing a face orientation.
+- Each `TrimSeam` gives the graph `edge`, ordered `vertices`, paired contact `spans` and the traversal direction of both boundaries. A closed seam repeats its first vertex. Both meshes retain their original winding, per-corner UVs and region IDs. The [shell assembler](#assemble-and-check-a-shell) can orient the triangles across all seams.
 - `gap_tolerance` (default `0.0001`) checks the separation of the two UV traces in model units. `vertex_gap` measures separation at vertices. `max_gap` includes three interior probes per segment. A straight cut can still have a gap if the two parameterizations run at different speeds.
 - `chord_tolerance` (default `0.001`) controls sampled interpolation error. `max_segments=20000` limits the common edges together. `max_triangles=200000` applies to each mesh. `max_depth=10` applies separately to paired sampling and interior refinement. If synchronization fails, `pair.issues` describes the problem and both meshes are `None`.
 
 These checks are numerical. A successful pair can still have open boundaries, nonmanifold vertices or self-intersections. [See the exact gap calculation and shared rim checks](research/connected-cages/sync.md).
+
+## Assemble and check a shell
+
+Use `assemble_shell` to combine tessellated trims or synchronized pairs. It checks how triangles meet along edges and around vertices, then orients each component. Continue with the [capped bowl](#synchronize-two-trim-boundaries) above.
+
+```python
+from mesh_surf import assemble_shell, check_shell
+
+open_bowl = assemble_shell(pair.first)
+assert not open_bowl.watertight and len(open_bowl.boundary_loops) == 1
+
+shell = assemble_shell(pair)
+assert shell.watertight, shell.issues
+(body,) = shell.components
+assert body.genus == 0 and body.euler_characteristic == 2
+print(body.volume, "mesh volume,", shell.flipped.sum(), "triangles reversed")
+
+# An existing indexed triangle mesh can also be checked directly.
+checked = check_shell(shell.vertices, shell.triangles)
+assert checked.watertight and not checked.flipped.any()
+```
+
+- A synchronized pair contributes two sources in graph order. A single `TrimMesh` contributes one. Only sources sharing the **same vertex array** share indices automatically. Independent arrays stay separate even at identical coordinates. Failed pairs and truncated meshes raise `ValueError`.
+- Triangle rows stay in source order. For row `i`, `shell.sources[i]`, `shell.charts[i]`, `shell.regions[i]` and `shell.uv[i]` identify the original surface and its three parameter addresses. Reversals reorder the UVs too. `shell.vertex_maps[k]` maps source `k`'s vertex IDs to the assembled table.
+- Inspect `boundary_edges` even when `issues` is empty. An open sheet can be a valid manifold. On orientable manifolds each `boundary_loops` entry repeats its starting ID. On invalid topology use `issue.reason`, `issue.vertices` and `issue.faces` to locate the defect.
+- Open components keep their first triangle's orientation. Closed components with reliable volume are oriented independently toward positive volume. **Watertightness is a local mesh check.** Intersections between distant triangles, nesting and cavities still need separate checks. The reported volume is for the triangles and depends on tessellation accuracy.
+
+For independent meshes with matching boundary samples, pass explicit vertex chains in corresponding order. Here a copy of the lid has its own table but still uses the same rim numbering.
+
+```python
+from dataclasses import replace
+
+separate_lid = replace(pair.second, vertices=pair.second.vertices.copy())
+assert len(assemble_shell(pair.first, separate_lid).components) == 2
+joined = assemble_shell(
+    pair.first, separate_lid,
+    joins=[((0, rim.vertices), (1, rim.vertices))],
+    tolerance=0,
+)
+assert joined.watertight and joined.max_join_gap == 0
+```
+
+Each chain must follow free edges on its source. The two chains must have the same number of samples. The model-space `tolerance` (default `1e-8`) limits the diameter of every group of joined vertices, including indirect matches. The first vertex in input table order supplies the position. To generate a common sampling for two intersecting surfaces, use `synchronize_trims` first.
+
+[See the shell diagnostics, winding tests and volume measurements](research/connected-cages/shell.md)
 
 ## Try a folded sheet with Catmull–Clark subdivision
 

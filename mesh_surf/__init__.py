@@ -21,6 +21,8 @@ from ._partition import (
     surface_regions,
 )
 from ._regions import RegionCheck, RegionIssue
+from ._shell import ShellComponent, ShellReport, assemble_shell, check_shell
+from ._shell_topology import ShellIssue
 from ._singular import SingularReport, singular_intersections
 from ._spatial import SurfaceBox, spatial_bounds
 from ._sync import TrimSeam, TrimSyncReport, synchronize_trims
@@ -49,6 +51,9 @@ __all__ = [
     "RegionCheck",
     "RegionIssue",
     "RegionPiece",
+    "ShellComponent",
+    "ShellIssue",
+    "ShellReport",
     "SingularPoint",
     "SingularReport",
     "SplineMesh",
@@ -65,6 +70,8 @@ __all__ = [
     "TrimSyncIssue",
     "TrimSyncReport",
     "TrimmedSurface",
+    "assemble_shell",
+    "check_shell",
     "intersection_graph",
     "intersections",
     "singular_intersections",
