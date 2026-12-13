@@ -130,3 +130,18 @@ class MotionTests(unittest.TestCase):
         ids = s.insert_segment(4, "u", 0.47).created
         p = plan_point_move(s, (4, 0.5, 0.5), [0, 0, 0.0001], controls=ids, relative=True)
         self.assertTrue(p.check_motion().clear)
+
+    def test_motion_limits(self):
+        s = square()
+        p = plan_point_move(s, (1, 1), [-0.3, 0, 0.05], relative=True)
+        self.assertTrue(p.check_motion(max_angle=0.2, min_area_ratio=0.65).clear)
+        self.assertFalse(p.check_motion(max_angle=0.04).clear)
+        self.assertFalse(p.check_motion(min_area_ratio=0.75).clear)
+        for kw in (
+            {"max_angle": -1},
+            {"min_area_ratio": 1},
+            {"max_angle": np.nan},
+            {"max_angle": 2},
+        ):
+            with self.assertRaises(ValueError):
+                p.check_motion(**kw)
