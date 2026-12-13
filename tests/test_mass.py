@@ -9,6 +9,7 @@ from mesh_surf import (
     check_shell,
     classify_solid,
     combine_mass_properties,
+    facet_mass_properties,
     solid_mass_properties,
 )
 
@@ -16,10 +17,12 @@ if __package__:
     from .test_shell import OUTWARD, TETRA
     from .test_solid import cube
     from .test_solid_query import solid
+    from .test_trim import plane, whole
 else:
     from test_shell import OUTWARD, TETRA
     from test_solid import cube
     from test_solid_query import solid
+    from test_trim import plane, whole
 
 
 class MassTests(unittest.TestCase):
@@ -151,3 +154,22 @@ class MassTests(unittest.TestCase):
         for matrix in (2 * np.eye(3), np.ones((3, 2)), np.full((3, 3), np.nan)):
             with self.assertRaisesRegex(ValueError, "rotation"):
                 p.placed(matrix)
+
+    def test_sheet(self):
+        mesh = whole(plane()).tessellate()
+        for view in (mesh, check_shell(mesh.vertices, mesh.triangles)):
+            p = facet_mass_properties(view, density=12)
+            self.assertEqual(p.mass, 12)
+            assert_array_equal(p.centroid, [0.5, 0.5, 0])
+            assert_array_equal(p.inertia, np.diag([1, 1, 2]))
+        from dataclasses import replace
+
+        with self.assertRaisesRegex(ValueError, "truncated"):
+            facet_mass_properties(replace(mesh, truncated=True))
+
+    def test_sheet_includes_cavities(self):
+        s = solid(cube(2), cube(1))
+        p = facet_mass_properties(s)
+        self.assertEqual(p.mass, 120)
+        assert_array_equal(p.centroid, [0, 0, 0])
+        self.assertEqual(solid_mass_properties(s).mass, 56)

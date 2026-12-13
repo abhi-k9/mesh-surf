@@ -834,6 +834,10 @@ Use `combine_mass_properties(*parts)` for separately computed parts in a common 
 
 `part.placed(rotation=R, translation=t)` returns a new result for the placement `x' = R x + t`. Coordinates are column vectors. An orthogonal 3×3 matrix may also mirror a part. Omitted arguments default to the identity and zero. Scaling and shear require a new integration.
 
+## Thin sheet mass properties
+
+`facet_mass_properties(mesh, density=1.0)` integrates mass per **squared** model unit. Use a completed trim mesh, a shell without reported issues (open sheets are allowed) or a valid solid. Each triangle contributes positive area even at a cavity wall. The calculation uses stored triangle coordinates and floating-point facet areas, with exact barycentric moments for those weights. Overlapping sheets count separately. The result supports the same tensor, placement and assembly operations.
+
 ## Query points and signed distances
 
 Use `query_solid(solid, points)` after `classify_solid`. The report reuses its search tree across calls. For example, sample the three cubes above along their common X axis.
