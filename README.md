@@ -840,6 +840,8 @@ Use `combine_mass_properties(*parts)` for separately computed parts in a common 
 
 Supply one positive density per triangle to assign materials. On an assembled shell with source labels, `density=np.asarray(materials)[shell.sources]` maps a table of source densities into face order. Provide the resulting array to `facet_mass_properties(shell, density=density)`.
 
+[Cylinder comparison and moment formulas](research/connected-cages/mass.md)
+
 ## Query points and signed distances
 
 Use `query_solid(solid, points)` after `classify_solid`. The report reuses its search tree across calls. For example, sample the three cubes above along their common X axis.
