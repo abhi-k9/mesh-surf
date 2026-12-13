@@ -48,10 +48,12 @@ class MotionCheck:
     area_lower: float
     angle_upper: float
     boxes_checked: int
+    max_angle: float
+    min_area_ratio: float
 
     @property
     def clear(self):
-        return self.area_lower > 0 and np.isfinite(self.angle_upper)
+        return self.area_lower > self.min_area_ratio and self.angle_upper <= self.max_angle
 
 
 def _tangents(cells, lo, hi):
@@ -67,10 +69,21 @@ def _tangents(cells, lo, hi):
     return tuple(Bounds(a, b) for a, b in zip(lower, upper))
 
 
-def check_motion(move):
+def _limit(value, name, upper, inclusive=True):
+    if np.ndim(value) or np.iscomplexobj(value):
+        raise ValueError(f"{name} must be a real scalar")
+    x = float(value)
+    if not (0 <= x <= upper) or (not inclusive and x == upper):
+        raise ValueError(f"invalid {name}")
+    return x
+
+
+def check_motion(move, max_angle, min_area_ratio):
+    angle = _limit(max_angle, "max_angle", np.pi / 2)
+    area = _limit(min_area_ratio, "min_area_ratio", 1, False)
     windows = move.affected_windows()
     if not windows:
-        return MotionCheck(1.0, 0.0, 0)
+        return MotionCheck(1.0, 0.0, 0, angle, area)
     groups = {}
     for chart, box in windows:
         groups.setdefault(-1 if chart is None else chart, []).append(box)
@@ -93,4 +106,4 @@ def check_motion(move):
                 )
                 lower = min(lower, float(a.min()))
                 upper = max(upper, float(b.max()))
-    return MotionCheck(lower, upper, len(windows))
+    return MotionCheck(lower, upper, len(windows), angle, area)

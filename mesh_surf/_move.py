@@ -68,9 +68,9 @@ class PointMove:
             raise ValueError("stale point move")
         return displacement(self).derivatives(*args, side=side)
 
-    def check_motion(self):
+    def check_motion(self, *, max_angle=np.pi / 2, min_area_ratio=0.0):
         """Enclose the normal turn and projected area on all affected windows."""
-        return check_motion(self)
+        return check_motion(self, max_angle, min_area_ratio)
 
     def position_bound(self):
         """Tighten the global movement bound for compact chart handles."""
