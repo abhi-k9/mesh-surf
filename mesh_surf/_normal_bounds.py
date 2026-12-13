@@ -16,16 +16,21 @@ def _cross_box(du, dv):
     return Bounds(cross.lo - _PAD, cross.hi + _PAD)
 
 
+_CORNERS = np.indices((2, 2, 2)).reshape(3, -1).T.astype(bool)
+
+
 def _cone(box, face):
-    # A positive axial projection and bounded transverse length give a
-    # cone around the facet. Fail closed if regularity is inconclusive.
-    forward = (box * face).sum().lo
-    i, j = [1, 2, 0], [2, 0, 1]
-    transverse = box[:, i] * face[:, j] - box[:, j] * face[:, i]
-    radius = np.hypot.reduce(transverse.max_abs(), axis=1)
-    angle = np.arctan2(radius, forward) + _PAD
-    regular = np.any(box.min_abs() > 0, axis=1)
-    return np.where(regular, np.where(forward > 0, angle, np.pi), np.inf)
+    """A forward circular cone is convex, so testing its eight generators suffices."""
+    corners = np.where(_CORNERS, box.hi[:, None], box.lo[:, None])
+    axial = np.sum(corners * face[:, None], axis=2)
+    transverse = np.hypot.reduce(np.cross(corners, face[:, None]), axis=2)
+    angle = np.arctan2(transverse, axial).max(axis=1) + _PAD
+    # For a wider cap, interior directions can be worse than all vertices.
+    forward = np.where(angle < np.pi / 2, angle, np.pi)
+    valid = (
+        np.isfinite(angle) & np.all(box.lo <= box.hi, axis=1) & np.any(box.min_abs() > 0, axis=1)
+    )
+    return np.where(valid, forward, np.inf)
 
 
 def _enclose(cells, uv, face):

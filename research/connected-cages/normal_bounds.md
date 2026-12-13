@@ -5,3 +5,7 @@ For each oriented stored facet, restrict the homogeneous Bézier fields to the i
 Against the stored unit facet normal, the tangent cross product has a lower axial projection and an upper transverse length. In the forward half-space their atan2 gives an upper angle. Outside it π is always safe for a regular field. Take the maximum over all cells and the seven measured sites. The method is numerical and does not implement directed rounding.
 
 The [degree-six extrusion](angles.md#a-missed-angular-peak) passes a seven-site check at 0.001 radians. The new test rejects the initial triangles, refines, and checks the result against independent polynomial slopes at 43 locations per triangle. It also checks a crease whose two constant normal fields must stay separate.
+
+## Tighter forward cones
+
+A circular cone of half-angle below π/2 is convex. Compute the largest angle of the eight corners of the padded cross-product box, retaining each corner's axial and transverse components together. For vectors (x,0,1), 1 ≤ x ≤ 2, with reference direction (1,0,1), this gives atan(1/3) instead of atan(1/2). A rational quarter cylinder at 0.15 radians and chord tolerance 0.1 used 352 triangles versus 392 with separate extrema. Tighter tests can also change diagonal choices, so triangle counts need not decrease monotonically.

@@ -5,6 +5,8 @@ import unittest
 import numpy as np
 
 from mesh_surf import SplinePanel
+from mesh_surf._bounds import Bounds
+from mesh_surf._normal_bounds import _cone
 
 if __package__:
     from .test_creases import ridge
@@ -53,3 +55,14 @@ class NormalBoundTests(unittest.TestCase):
             view.tessellate(bound_normals=1)
         with self.assertRaisesRegex(ValueError, "normal_tolerance"):
             view.tessellate(bound_normals=True)
+
+    def test_cone_respects_correlated_axial_and_transverse_extrema(self):
+        center = np.array([[1.0, 0, 1.0]]) / np.sqrt(2)
+        lo = np.array([[1.0, 0.0, 1.0]])
+        hi = np.array([[2.0, 0.0, 1.0]])
+        # Independent dot and cross extrema give atan(1/2).
+        angle = _cone(Bounds(lo, hi), center)[0]
+        self.assertAlmostEqual(angle, np.arctan(1 / 3), places=12)
+        self.assertEqual(_cone(Bounds(lo, hi), -center)[0], np.pi)
+        for box in (Bounds(-lo, hi), Bounds(hi, lo), Bounds(lo, hi * np.nan)):
+            self.assertTrue(np.isinf(_cone(box, center)[0]))
