@@ -45,7 +45,8 @@ class SolidReport:
 
     The input shell retains its original orientation. On success, flipped marks
     rows reversed relative to shell.triangles. Per-corner UVs follow the same
-    permutation. Original face rows still index the source, chart and region.
+    permutation. Corner normals also change sign on reversed rows.
+    Original face rows still index the source, chart and region.
     """
 
     shell: ShellReport
@@ -58,6 +59,7 @@ class SolidReport:
     uv: np.ndarray | None = None
     flipped: np.ndarray | None = None
     _index: tuple[TriangleTree, np.ndarray] | None = field(default=None, repr=False)
+    corner_normals: np.ndarray | None = None
 
     @property
     def valid(self):
@@ -117,11 +119,13 @@ def _material(shell, parents, depths):
     return tuple(boundaries), tuple(bodies), _positive(total), _freeze(flips)
 
 
-def _orient(array, flips):
+def _orient(array, flips, *, normals=False):
     if array is None or not flips.any():
         return array
     result = array.copy()
     result[flips] = array[flips, ::-1]
+    if normals:
+        result[flips] *= -1
     return _freeze(result)
 
 
@@ -164,4 +168,5 @@ def classify_solid(shell, *, max_pairs=_DEFAULT_MAX_PAIRS):
         _orient(shell.uv, flips),
         flips,
         _index=(tree, _freeze(labels)),
+        corner_normals=_orient(shell.corner_normals, flips, normals=True),
     )

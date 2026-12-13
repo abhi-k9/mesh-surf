@@ -16,6 +16,7 @@ from ._paired import (
     samples,
 )
 from ._partition import surface_regions
+from ._patch import UndefinedNormal
 from ._seam_bounds import SeamBounds
 from ._spatial import common_frame, count
 from ._tessellate import (
@@ -26,8 +27,8 @@ from ._tessellate import (
     _edges,
     _groups,
     _refine,
+    check_options,
 )
-from ._tessellation_bounds import check_bounded
 from ._trace import _positive
 from ._triangulate import TriangulationError
 from ._trim import TrimmedSurface
@@ -345,6 +346,7 @@ def synchronize_trims(
     max_segments=20000,
     max_triangles=200000,
     bounded=False,
+    normals=False,
 ):
     """Synchronize all graph edges common to two selected trim boundaries.
 
@@ -361,6 +363,8 @@ def synchronize_trims(
     vertices, even if the initial chord error passes. Check the resulting
     shell for interference.
 
+    normals=True stores independent analytic corner normals on both
+    meshes. An undefined_normal issue withholds the pair.
     Seam gaps are measured before rounding the world vertices. An issue
     of position_precision means a rounded seam or mesh vertex failed a check.
     bound_precision means the numerical allowance prevents a bounded pass.
@@ -379,7 +383,7 @@ def synchronize_trims(
         "second",
     ) or first.surface is second.surface:
         raise ValueError("use the first and second sides of two distinct surfaces in graph order")
-    check_bounded(bounded)
+    check_options(bounded, normals)
     gap = _positive(gap_tolerance, "gap_tolerance")
     chord = _positive(chord_tolerance, "chord_tolerance")
     depth = count(max_depth, "max_depth")
@@ -412,6 +416,7 @@ def synchronize_trims(
                 limit,
                 Constraints(np.array(protected[i]), targets[i]),
                 bounded=bounded,
+                normals=normals,
             )
             if mesh.truncated:
                 if mesh.reason == "position_precision":
@@ -424,6 +429,8 @@ def synchronize_trims(
             meshes.append(mesh)
         a, b = _combine(*meshes, partners)
         return TrimSyncReport(a, b, seams, views, ())
+    except UndefinedNormal:
+        return TrimSyncReport(None, None, (), (), (TrimSyncIssue("undefined_normal"),))
     except TriangleLimit:
         return TrimSyncReport(None, None, (), (), (TrimSyncIssue("mesh_limit"),))
     except TriangulationError:

@@ -194,7 +194,13 @@ class TrimmedSurface:
         )
 
     def tessellate(
-        self, *, chord_tolerance=1e-3, max_depth=10, max_triangles=200000, bounded=False
+        self,
+        *,
+        chord_tolerance=1e-3,
+        max_depth=10,
+        max_triangles=200000,
+        bounded=False,
+        normals=False,
     ):
         """Refine selected UV polygons by model-space interpolation error.
 
@@ -202,6 +208,8 @@ class TrimmedSurface:
         bounded=True, also require a numerical upper bound on the error over
         each entire UV triangle. This does not bound the original cut or
         certify floating-point arithmetic. Check truncated and reason.
+        normals=True adds analytic unit normals per corner to complete
+        meshes. An undefined corner normal raises ValueError.
         """
         self._check()
         return tessellate(
@@ -211,4 +219,5 @@ class TrimmedSurface:
             max_depth,
             max_triangles,
             bounded=bounded,
+            normals=normals,
         )

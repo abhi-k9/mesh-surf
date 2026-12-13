@@ -39,11 +39,15 @@ def normal_field(a, b):
         return np.where(regular, product / length, np.nan), regular[..., 0]
 
 
+class UndefinedNormal(ValueError):
+    """The requested surface parameters do not determine a normal."""
+
+
 def unit_normal(a, b):
     normal, regular = normal_field(a, b)
     if np.all(regular):
         return normal
-    raise ValueError("surface normal is undefined at a singular parameter")
+    raise UndefinedNormal("surface normal is undefined at a singular parameter")
 
 
 # Inner B-spline control points in counterclockwise face order (u, v).

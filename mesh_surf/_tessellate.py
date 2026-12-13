@@ -7,7 +7,7 @@ import numpy as np
 from ._arrangement import _cross
 from ._mesh_bounds import mesh_layout
 from ._spatial import count
-from ._tessellation_bounds import TessellationBounds, check_bounded, local_points
+from ._tessellation_bounds import TessellationBounds, local_points
 from ._trace import _positive
 from ._triangulate import TriangulationError, triangulate
 
@@ -22,6 +22,8 @@ class TrimMesh:
     max_error is the largest sampled residual against the stored triangles,
     including max_vertex_error at their corners. Both are in model units.
     error_bounds holds one numerical upper bound per triangle if requested.
+    corner_normals, if requested and complete, has shape (T,3,3) and
+    follows the source chart at each UV corner, even at shared positions.
     A truncated result has a reason and retains the last complete pass.
     """
 
@@ -36,6 +38,7 @@ class TrimMesh:
     max_vertex_error: float = 0.0
     reason: str | None = None
     error_bounds: np.ndarray | None = None
+    corner_normals: np.ndarray | None = None
 
     @property
     def error_bound(self):
@@ -228,12 +231,42 @@ def _split(state, mid, mid_ids, marked, xyz):
     return tuple(np.concatenate(parts) for parts in zip(*blocks))
 
 
-def tessellate(surface, selected, tolerance, max_depth, max_triangles, *, bounded=False):
-    check_bounded(bounded)
+def check_options(bounded, normals):
+    for name, value in (("bounded", bounded), ("normals", normals)):
+        if not isinstance(value, (bool, np.bool_)):
+            raise TypeError(f"{name} must be a boolean")
+
+
+def _corner_normals(surface, charts, uv):
+    """Choose each one-sided limit toward the triangle's UV centroid."""
+    result = np.empty((*uv.shape[:2], 3))
+    for chart, group in _groups(charts):
+        args = () if chart == -1 else (int(chart),)
+        for start in range(0, len(group), 2048):
+            rows = group[start : start + 2048]
+            corners = uv[rows]
+            # Compare differences directly. A rounded centroid can coincide
+            # with a knot on translated or very narrow parameter intervals.
+            negative = corners[:, [1, 2, 0]] - corners < corners - corners[:, [2, 0, 1]]
+            code = negative[..., 0] * 2 + negative[..., 1]
+            for i, side in enumerate(("++", "+-", "-+", "--")):
+                r, k = np.nonzero(code == i)
+                if len(r):
+                    result[rows[r], k] = surface.normal(*args, *corners[r, k].T, side=side)
+    result.setflags(write=False)
+    return result
+
+
+def tessellate(
+    surface, selected, tolerance, max_depth, max_triangles, *, bounded=False, normals=False
+):
+    check_options(bounded, normals)
     tolerance = _positive(tolerance, "chord_tolerance")
     depth = count(max_depth, "max_depth")
     limit = count(max_triangles, "max_triangles")
-    return _refine(surface, _coarse(selected, limit), tolerance, depth, limit, bounded=bounded)
+    return _refine(
+        surface, _coarse(selected, limit), tolerance, depth, limit, bounded=bounded, normals=normals
+    )
 
 
 @dataclass(frozen=True)
@@ -297,7 +330,9 @@ def _mark_edges(uv, spans, error, upper, tolerance):
     return failed
 
 
-def _refine(surface, state, tolerance, depth, limit, constraints=None, *, bounded=False):
+def _refine(
+    surface, state, tolerance, depth, limit, constraints=None, *, bounded=False, normals=False
+):
     """Append new vertices while keeping any paired boundary segments intact."""
     origin = surface._origin
     vertices, vertex_error = _initial_vertices(surface, state, constraints)
@@ -400,6 +435,15 @@ def _refine(surface, state, tolerance, depth, limit, constraints=None, *, bounde
     boundary = _pairs(triangles, boundary)
     for array in (vertices, *state, boundary):
         array.setflags(write=False)
+    corner_normals = _corner_normals(surface, charts, uv) if normals and reason is None else None
     return TrimMesh(
-        vertices, *state, boundary, worst, reason is not None, vertex_error, reason, upper
+        vertices,
+        *state,
+        boundary,
+        worst,
+        reason is not None,
+        vertex_error,
+        reason,
+        upper,
+        corner_normals,
     )
