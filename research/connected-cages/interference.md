@@ -72,7 +72,7 @@ The hierarchy takes linear space. Dense overlap can still produce quadratic work
 
 ## Next step
 
-Classify containment and cavities after topology and interference checks. Two nested closed boundaries can be completely disjoint. Build a containment tree, orient cavity boundaries according to nesting depth and report net material volume. Test disjoint bodies, a hollow body, an island inside a cavity and a body passing through a torus hole. Leave touching, intersecting or unresolved boundaries unclassified.
+Use [solid classification](solid.md) to find the nearest enclosing component of each boundary. Even a clear interference result can describe a cavity, an island in that cavity or an independent body passing through a torus hole. The classifier checks interference internally and withholds the result if contact or a budget stop prevents a complete classification.
 
 ## Reproduce
 
