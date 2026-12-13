@@ -39,9 +39,9 @@ The same script interleaves five complete calls to each implementation after a w
 
 The gain depends on the number of distinct intervals. The small weighted case took 1.48 ms longer in this run. For the local edit, the cost of many small cell overlaps and interval quotient operations dominates. Timings vary with load.
 
-## Next step
+## Edited cages
 
-Measure the cost of grouping small, compatible overlaps across native cells on edited cages. Preserve each cell's coordinate frame, weight floor and one-sided derivative intervals. Use edited mixed triangle and quad cages to check the bounds and the cost of grouping before changing that path.
+The [cell grouping study](cell_groups.md) combines compatible overlaps before the rational quotient calculation and checks the result on a weighted crease between a quad and a triangle.
 
 ## Reproduce
 

@@ -27,7 +27,7 @@ def _directional(cells, path):
     low, high = path.min(axis=1), path.max(axis=1)
     delta = path[:, 1] - path[:, 0]
     tangent = Bounds(np.full((n, 3), np.inf), np.full((n, 3), -np.inf))
-    bend = Bounds(np.full((n, 3), -np.inf), np.full((n, 3), np.inf))
+    bend = Bounds(np.full((n, 3), np.inf), np.full((n, 3), -np.inf))
     scale = np.zeros(n)
     shift = np.zeros(n)
     # The interior probes interpolate two native addresses in binary64.
@@ -38,16 +38,19 @@ def _directional(cells, path):
         _, du, dv, uu, uv, vv = fields
         x, y = delta[rows].T[:, :, None]
         first = du * x + dv * y
-        tangent.lo[rows] = np.minimum(tangent.lo[rows], first.lo)
-        tangent.hi[rows] = np.maximum(tangent.hi[rows], first.hi)
+        np.minimum.at(tangent.lo, rows, first.lo)
+        np.maximum.at(tangent.hi, rows, first.hi)
         if inside.any():
             second = (uu * x + uv * y) * x + (uv * x + vv * y) * y
-            bend.lo[rows[inside]] = second.lo[inside]
-            bend.hi[rows[inside]] = second.hi[inside]
+            np.minimum.at(bend.lo, rows[inside], second.lo[inside])
+            np.maximum.at(bend.hi, rows[inside], second.hi[inside])
         # Use component magnitudes before cancellation for the allowance.
         speeds = np.column_stack([np.hypot.reduce(d.max_abs(), axis=1) for d in (du, dv)])
-        scale[rows] = np.maximum(scale[rows], size + (abs(delta[rows]) * speeds).sum(axis=1))
-        shift[rows] = np.maximum(shift[rows], (rounding[rows] * speeds).sum(axis=1))
+        np.maximum.at(scale, rows, size + (abs(delta[rows]) * speeds).sum(axis=1))
+        np.maximum.at(shift, rows, (rounding[rows] * speeds).sum(axis=1))
+    # A segment crossing a knot has no enclosing smooth cell.
+    missing = bend.lo > bend.hi
+    bend.lo[missing], bend.hi[missing] = -np.inf, np.inf
     width = tangent.hi - tangent.lo
     scale[~(width >= 0).all(axis=1)] = np.inf
     return _Trace(width, bend, scale, shift)

@@ -18,9 +18,8 @@ def native_cells(surface, charts, frame):
     cells = defaultdict(list)
     for source, boxes, fields in cell_groups(surface, charts, True, frame):
         chart = -1 if source.chart is None else source.chart
-        for i, cell in enumerate(boxes):
-            nets = {k: values[i] for k, values in fields.items()}
-            cells[chart].append((cell, nets, source))
+        # A group shares its degree, local frame, compact edits and weight floor.
+        cells[chart].append((np.asarray(boxes), fields, source))
     return cells
 
 
@@ -55,23 +54,24 @@ def _matrix(size, a, b):
     return _restriction(size - 1, a, b)
 
 
-def _fields(cell, nets, source, boxes):
+def _fields(roots, nets, source, boxes, ids):
     """Enclose all six homogeneous fields on each clipped UV box."""
     n = len(boxes)
-    root = np.asarray(cell).reshape(2, 2)
-    fractions = (boxes.reshape(n, 2, 2) - root[:, :1]) / (root[:, 1:] - root[:, :1])
+    root = roots.reshape(n, 2, 2)
+    fractions = (boxes.reshape(n, 2, 2) - root[:, :, :1]) / (root[:, :, 1:] - root[:, :, :1])
     # A positive interval can round to zero at the endpoint in normalized UV.
     low = np.maximum(0, fractions[:, :, 0] - _PAD)
     high = np.minimum(1, fractions[:, :, 1] + _PAD)
     spans = np.stack((low, high), axis=2)
-    rows = _transforms({net.shape[0] for net in nets.values()}, spans[:, 0])
-    columns = _transforms({net.shape[1] for net in nets.values()}, spans[:, 1])
+    rows = _transforms({net.shape[1] for net in nets.values()}, spans[:, 0])
+    columns = _transforms({net.shape[2] for net in nets.values()}, spans[:, 1])
     fields = {}
 
     def restrict(net):
-        m, k = net.shape[:2]
+        m, k = net.shape[1:3]
         # Restrict the derivative nets directly in the original UV units.
-        strip = (rows[m] @ net.reshape(m, -1)).reshape(n, m, k, 4)
+        selected = net if len(net) == 1 else net[ids]
+        strip = (rows[m] @ selected.reshape(len(selected), m, -1)).reshape(n, m, k, 4)
         return columns[k][:, None] @ strip
 
     position = restrict(nets[0, 0])
@@ -91,28 +91,37 @@ def _fields(cell, nets, source, boxes):
     return rational_jet(lambda i, j: fields[i, j], 2)
 
 
-def overlaps(cells, low, high):
-    """Yield derivative intervals for every intersected native cell.
-
-    A line parallel to a knot can have zero width on one axis. Include
-    both incident cells there, even for a trace along the chart perimeter.
-    Only use second derivatives when a full box fits in one smooth cell.
-    """
+def _hits(cells, low, high):
+    """List every clipped rectangle, including both sides of a constant knot."""
     constant = low == high
-    for cell, nets, source in cells:
-        a, b, c, d = cell
-        hit = ((low < (b, d)) & (high > (a, c))) | (constant & (low >= (a, c)) & (low <= (b, d)))
-        rows = np.flatnonzero(hit.all(axis=1))
-        if not len(rows):
-            continue
-        lo = np.maximum(low[rows], (a, c))
-        hi = np.minimum(high[rows], (b, d))
-        boxes = np.column_stack((lo[:, 0], hi[:, 0], lo[:, 1], hi[:, 1]))
-        inside = ((lo == low[rows]) & (hi == high[rows])).all(axis=1)
-        # Extreme native units can push second partials or span factors
-        # outside the normal range. Only use the first-order bound there.
-        normal = np.finfo(float)
-        cell_span = np.array([b - a, d - c])
-        if (cell_span >= np.sqrt(normal.max)).any() or (cell_span <= np.sqrt(normal.tiny)).any():
-            inside[:] = False
-        yield rows, source.scale.max(), inside, _fields(cell, nets, source, boxes)
+    for start in range(0, len(cells), 128):
+        block = cells[start : start + 128]
+        left = block[:, None, (0, 2)]
+        right = block[:, None, (1, 3)]
+        hit = ((low < right) & (high > left)) | (constant & (low >= left) & (low <= right))
+        ids, rows = np.nonzero(hit.all(axis=2))
+        for offset in range(0, len(ids), 1024):
+            part = slice(offset, offset + 1024)
+            yield ids[part] + start, rows[part]
+
+
+def overlaps(cells, low, high):
+    """Enclose all cell intersections of a batch of query rectangles.
+
+    Rows can repeat within a batch. Accumulate every incident cell's
+    first derivatives. A Hessian needs a cell containing the whole query.
+    """
+    for roots, nets, source in cells:
+        for ids, rows in _hits(roots, low, high):
+            boxes = roots[ids]
+            left, right = boxes[:, (0, 2)], boxes[:, (1, 3)]
+            lo = np.maximum(low[rows], left)
+            hi = np.minimum(high[rows], right)
+            clipped = np.column_stack((lo[:, 0], hi[:, 0], lo[:, 1], hi[:, 1]))
+            inside = ((lo == low[rows]) & (hi == high[rows])).all(axis=1)
+            # Extreme native units can push second partials or span factors
+            # outside the normal range. Only use first derivatives there.
+            normal = np.finfo(float)
+            span = right - left
+            inside &= ((span < np.sqrt(normal.max)) & (span > np.sqrt(normal.tiny))).all(axis=1)
+            yield rows, source.scale.max(), inside, _fields(boxes, nets, source, clipped, ids)
