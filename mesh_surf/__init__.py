@@ -12,6 +12,7 @@ from ._graph import (
     intersection_graph,
 )
 from ._intersect import Contact, IntersectionReport, SurfaceSite, intersections
+from ._normal_cone import NormalCone, normal_cone
 from ._paired import TrimSyncIssue
 from ._partition import (
     BoundaryLoop,
@@ -53,6 +54,7 @@ __all__ = [
     "IntersectionNode",
     "IntersectionReport",
     "MeshSurface",
+    "NormalCone",
     "PartitionIssue",
     "RefinementError",
     "RegionCheck",
@@ -90,6 +92,7 @@ __all__ = [
     "classify_solid",
     "intersection_graph",
     "intersections",
+    "normal_cone",
     "project_trimmed",
     "project_trimmed_bounded",
     "query_solid",
