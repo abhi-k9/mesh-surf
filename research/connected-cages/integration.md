@@ -1,0 +1,15 @@
+# Centered integration
+
+Run `python research/connected-cages/integration.py --audit` from the repository root with `PYTHONPATH=.`. The reference areas are 3/2 for a trapezoid and π/2 for a unit quarter cylinder.
+
+For `J = ||N||`, `N = Su × Sv`, a regular element has
+`Ju = (N / J) · (Suu × Sv + Su × Suv)` and similarly for v. Bound each gradient component with restricted rational derivatives. Subtract the midpoint of each gradient interval from the integrand's derivative. The resulting change to the mean about the UV centroid is zero because the subtracted linear function has zero mean. Integrating the remainder along segments from that centroid bounds the error by the sum of gradient half-widths times mean absolute coordinate deviations. These deviations equal span/4 on rectangles and are at most span/√18 on triangles by the barycentric variance formula. A separate term covers rounding of the sample location. Both tangent scales stay constant throughout the estimate.
+
+| Domain and subdivision | Target width | Range checks | Centered checks |
+| --- | ---: | ---: | ---: |
+| Quarter cylinder, directional | 0.01 | 2045 | 125 |
+| Full trim, quarters | 0.1 | 10922 | 170 |
+
+On the untrimmed cylinder with quarter splits, successive depths 2 through 5 gave widths 0.34529, 0.07876, 0.01902 and 0.00469. This is consistent with second-order decay as the cell diameter halves. A check in centered mode includes computing second partials and sampling. Counts measure work in elements and cannot predict wall time directly.
+
+The method intersects two numerical enclosures. Cells crossing a knot or admitting zero area density retain the original range. Near those cells convergence can be slower. Floating-point interval arithmetic uses numerical margins. The study checks known integrals and does not establish directed-rounding guarantees.
