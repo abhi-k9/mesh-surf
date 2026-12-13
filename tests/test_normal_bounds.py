@@ -10,9 +10,11 @@ from mesh_surf._normal_bounds import _cone
 
 if __package__:
     from .test_creases import ridge
+    from .test_panel import cylinder
     from .test_trim import whole
 else:
     from test_creases import ridge
+    from test_panel import cylinder
     from test_trim import whole
 
 
@@ -66,3 +68,11 @@ class NormalBoundTests(unittest.TestCase):
         self.assertEqual(_cone(Bounds(lo, hi), -center)[0], np.pi)
         for box in (Bounds(-lo, hi), Bounds(hi, lo), Bounds(lo, hi * np.nan)):
             self.assertTrue(np.isinf(_cone(box, center)[0]))
+
+    def test_virtual_children_bound_the_original_cylinder_chord(self):
+        m = whole(cylinder()).tessellate(
+            normal_tolerance=0.15, bound_normals=True, chord_tolerance=0.1, max_triangles=128
+        )
+        self.assertFalse(m.truncated)
+        self.assertLessEqual(m.normal_bound, 0.15)
+        self.assertTrue((m.corner_angles.max(axis=1) <= m.normal_bounds).all())

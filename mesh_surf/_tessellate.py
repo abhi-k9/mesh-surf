@@ -395,7 +395,7 @@ def _refine(
             tested_angle = angular
             if bound_normals:
                 angular_upper = normal_bounds(
-                    cells, _groups(charts), uv, vertices[triangles], angular
+                    cells, _groups(charts), uv, vertices[triangles], angular, normal_tolerance
                 )
                 tested_angle = angular_upper
         if (
