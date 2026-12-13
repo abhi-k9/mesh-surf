@@ -139,7 +139,7 @@ class Atlas:
         return [self._vertex(chart, row) for row in (uv - self.lo) / self.span]
 
     def add(self, edge, spans, side, tolerance):
-        source = Source(edge, side, True)
+        chord = 0
         last = None
         for span in spans:
             sites = [getattr(p, side) for p in span]
@@ -151,6 +151,8 @@ class Atlas:
                 raise InvalidCut("seam", chart, edge)
             last = vertices[-1].key
             for a, b in pairwise(vertices):
+                source = Source(edge, side, True, chord)
+                chord += 1
                 if a.key == b.key:
                     raise InvalidCut("degenerate", chart, edge)
                 along = set(sides(a.uv)).intersection(sides(b.uv))

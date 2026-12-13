@@ -8,7 +8,7 @@ from ._arrangement import _cross
 from ._mesh_bounds import mesh_layout
 from ._spatial import count
 from ._trace import _positive
-from ._triangulate import triangulate
+from ._triangulate import TriangulationError, triangulate
 
 
 @dataclass(frozen=True, eq=False)
@@ -32,6 +32,10 @@ class TrimMesh:
     truncated: bool
 
 
+class TriangleLimit(ValueError):
+    """The initial polygons alone exceed the triangle budget."""
+
+
 def _coarse(selected, limit):
     """Identify only endpoints joined by an uncut interval in the partition."""
     triangles, uv, charts, regions = [], [], [], []
@@ -52,7 +56,7 @@ def _coarse(selected, limit):
         for j, piece in enumerate(region.pieces):
             local = triangulate(piece)
             if len(triangles) + len(local) > limit:
-                raise ValueError("max_triangles is too small for the trim boundary")
+                raise TriangleLimit("max_triangles is too small for the trim boundary")
             for tri in local:
                 indices = [ids.setdefault(root((j, p)), size + len(ids)) for p in tri]
                 triangles.append(indices)
@@ -118,7 +122,7 @@ def _probe_errors(probes, charts, uv, xyz):
             p = sites[i].T
             det = _cross(a, b, c)
             if np.any(det <= 0):
-                raise ValueError("trim triangles collapse at parameter precision")
+                raise TriangulationError("trim triangles collapse at parameter precision")
             w = np.stack((_cross(b, c, p), _cross(c, a, p), _cross(a, b, p)), axis=1) / det[:, None]
             inside = (w >= 0).all(axis=1)
             i, j = i[inside], j[inside]
@@ -131,17 +135,45 @@ def _probe_errors(probes, charts, uv, xyz):
     return result
 
 
+def _key(a, b, stride):
+    return np.minimum(a, b).astype(np.int64) * stride + np.maximum(a, b)
+
+
 def _edges(triangles):
     a, b = triangles.ravel(), triangles[:, [1, 2, 0]].ravel()
-    key = np.minimum(a, b).astype(np.int64) * (int(a.max()) + 1) + np.maximum(a, b)
+    key = _key(a, b, int(a.max()) + 1)
     _, first, edges, counts = np.unique(
         key, return_index=True, return_inverse=True, return_counts=True
     )
     forward = np.bincount(edges, weights=a < b)
     if (counts > 2).any() or (a == b).any() or np.any(forward[counts == 2] != 1):
-        raise ValueError("nonmanifold trim triangulation")
+        raise TriangulationError("nonmanifold trim triangulation")
     boundary = first[counts == 1]
-    return edges.reshape(-1, 3), first, np.column_stack((a[boundary], b[boundary]))
+    return edges.reshape(-1, 3), first, boundary
+
+
+def _pairs(triangles, positions):
+    rows, k = divmod(positions, 3)
+    return np.column_stack((triangles[rows, k], triangles[rows, (k + 1) % 3]))
+
+
+def _fan(state, rows, centers, size):
+    """Insert interior samples when all three boundary edges are protected."""
+    triangles, uv, charts, regions = state
+    ids = np.arange(size, size + len(rows))
+    keep = np.ones(len(triangles), dtype=bool)
+    keep[rows] = False
+    tris, sites = [triangles[keep]], [uv[keep]]
+    for i in range(3):
+        k = [i, (i + 1) % 3]
+        tris.append(np.column_stack((triangles[rows][:, k], ids)))
+        sites.append(np.concatenate((uv[rows][:, k], centers[:, None]), axis=1))
+    return (
+        np.concatenate(tris),
+        np.concatenate(sites),
+        np.concatenate([charts[keep], *([charts[rows]] * 3)]),
+        np.concatenate([regions[keep], *([regions[rows]] * 3)]),
+    )
 
 
 def _templates():
@@ -191,10 +223,35 @@ def tessellate(surface, selected, tolerance, max_depth, max_triangles):
     tolerance = _positive(tolerance, "chord_tolerance")
     depth = count(max_depth, "max_depth")
     limit = count(max_triangles, "max_triangles")
-    state = _coarse(selected, limit)
+    return _refine(surface, _coarse(selected, limit), tolerance, depth, limit)
+
+
+@dataclass(frozen=True)
+class Constraints:
+    segments: np.ndarray
+    targets: dict
+    separate: bool
+
+    def masks(self, triangles, first, size, separate):
+        pairs = _pairs(triangles, first)
+        fixed = np.isin(_key(*pairs.T, size), _key(*self.segments.T, size))
+        extra = np.isin(pairs, list(self.targets)).all(axis=1) & ~fixed if separate else None
+        return fixed, extra
+
+
+def _refine(surface, state, tolerance, depth, limit, constraints=None):
+    """Append new vertices while keeping any paired boundary segments intact."""
     triangles, uv, charts, _ = state
     vertices = np.empty((int(triangles.max()) + 1, 3))
     vertices[triangles] = _sample(surface, charts, uv)
+    vertex_error = 0.0
+    separate = False
+    if constraints is not None:
+        separate = constraints.separate
+        ids = list(constraints.targets)
+        shared = np.array(list(constraints.targets.values()))
+        vertex_error = float(np.hypot.reduce(vertices[ids] - shared, axis=1).max())
+        vertices[ids] = shared
     probes = _probes(surface, charts)
     for level in range(depth + 1):
         triangles, uv, charts, _ = state
@@ -208,10 +265,15 @@ def tessellate(surface, selected, tolerance, max_depth, max_triangles):
         exact = _sample(surface, charts, samples)
         error = np.hypot.reduce(exact - linear, axis=2)
         error[:, 3] = np.maximum(error[:, 3], _probe_errors(probes, charts, uv, xyz))
-        worst = float(error.max())
+        worst = max(float(error.max()), vertex_error)
         if not np.isfinite(worst):
-            raise ValueError("nonfinite tessellation residual")
-        if worst <= tolerance or level == depth:
+            raise TriangulationError("nonfinite tessellation residual")
+        # Two disks can choose the same interior diagonal between seam
+        # vertices. Subdivide such chords on one operand before welding.
+        if constraints is not None:
+            fixed, extra = constraints.masks(triangles, first, len(vertices), separate)
+            separate = separate and bool(extra.any())
+        if (worst <= tolerance and not separate) or level == depth:
             break
 
         # A high interior residual can expose a bulge invisible along all edges.
@@ -219,17 +281,32 @@ def tessellate(surface, selected, tolerance, max_depth, max_triangles):
         failed[(error[:, 3] > tolerance) & ~failed.any(axis=1)] = True
         split = np.zeros(first.size, dtype=bool)
         split[edges[failed]] = True
+        if constraints is not None:
+            if (fixed[edges] & (error[:, :3] > tolerance)).any():
+                break
+            split[fixed] = False
+            rows = np.flatnonzero(fixed[edges].all(axis=1) & (error[:, 3] > tolerance))
+            if separate:
+                split |= extra
+            elif rows.size:
+                if len(triangles) + 2 * len(rows) > limit:
+                    break
+                state = _fan(state, rows, samples[rows, 3], len(vertices))
+                vertices = np.concatenate((vertices, exact[rows, 3]))
+                continue
         marked = split[edges]
         if len(triangles) + marked.sum() > limit:
             break
         mid_ids = (len(vertices) - 1 + np.cumsum(split))[edges]
         new = exact[:, :3].reshape(-1, 3)[first[split]]
+        separate = False
         vertices = np.concatenate((vertices, new))
         state = _split(state, mid, mid_ids, marked, xyz)
 
     a, b, c = uv.transpose(1, 2, 0)
     if not np.all(_cross(a, b, c) > 0):
-        raise ValueError("trim triangles collapse at parameter precision")
+        raise TriangulationError("trim triangles collapse at parameter precision")
+    boundary = _pairs(triangles, boundary)
     for array in (vertices, *state, boundary):
         array.setflags(write=False)
-    return TrimMesh(vertices, *state, boundary, worst, worst > tolerance)
+    return TrimMesh(vertices, *state, boundary, worst, worst > tolerance or separate)

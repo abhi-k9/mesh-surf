@@ -10,6 +10,10 @@ from ._arrangement import _cross
 _TOL = 64 * float_info.epsilon
 
 
+class TriangulationError(ValueError):
+    """An ambiguous or numerically collapsed trim triangulation."""
+
+
 def _links(ring):
     return pairwise(ring + ring[:1])
 
@@ -64,7 +68,7 @@ def _bridge(shell, holes):
                 continue
             if _in_cone(hole[-1], h, hole[1], p) and not any(_blocked(h, p, *e) for e in walls):
                 return shell[: i + 1] + hole + [h] + shell[i:]
-    raise ValueError("cannot resolve a visible bridge for the trim hole")
+    raise TriangulationError("cannot resolve a visible bridge for the trim hole")
 
 
 def _clip(points):
@@ -110,7 +114,7 @@ def _clip(points):
                 candidate(r)
                 break
         else:
-            raise ValueError("cannot resolve trim triangulation at parameter precision")
+            raise TriangulationError("cannot resolve trim triangulation at parameter precision")
 
 
 def triangulate(piece):
@@ -124,7 +128,7 @@ def triangulate(piece):
         for p in ring[:-1]:
             q = tuple((x - a) / s for x, a, s in zip(p, low, span))
             if native.setdefault(q, p) != p:
-                raise ValueError("trim vertices collapse at parameter precision")
+                raise TriangulationError("trim vertices collapse at parameter precision")
             out.append(q)
         return out
 
@@ -134,5 +138,5 @@ def triangulate(piece):
         shell = _bridge(shell, holes)
     triangles = [tuple(native[p] for p in tri) for tri in _clip(shell)]
     if abs(0.5 * fsum(_cross(*t) for t in triangles) - piece.uv_area) > 1e-11 * span[0] * span[1]:
-        raise ValueError("inconsistent trim triangulation area")
+        raise TriangulationError("inconsistent trim triangulation area")
     return triangles

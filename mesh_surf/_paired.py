@@ -1,0 +1,142 @@
+"""Adaptive paired sampling in the original graph's chart-pair spans."""
+
+from dataclasses import dataclass, replace
+from itertools import pairwise
+
+import numpy as np
+
+from ._continuation import correct, length
+from ._trace_domain import Domain
+
+
+@dataclass(frozen=True)
+class TrimSyncIssue:
+    """A failed synchronization check. Distances use model units."""
+
+    reason: str
+    edge: int | None = None
+    chord: int | None = None
+    gap: float | None = None
+    error: float | None = None
+
+
+class SyncFailure(Exception):
+    """Abort before exposing a partial weld."""
+
+    def __init__(self, reason, edge=None, chord=None, gap=None, error=None):
+        self.issue = TrimSyncIssue(reason, edge, chord, gap, error)
+        super().__init__(reason)
+
+
+_T = np.linspace(0, 1, 5)[None, :, None]
+
+
+def samples(surface, chart, starts, ends):
+    """Evaluate both vertices and three interior points per UV chord."""
+    uv = (1 - _T) * np.asarray(starts)[:, None] + _T * np.asarray(ends)[:, None]
+    args = () if chart is None else (chart,)
+    return surface.point(*args, *uv.transpose(2, 0, 1))
+
+
+def measure(a, b):
+    """Separation of paired traces and error against a common straight edge."""
+    gap = np.hypot.reduce(a - b, axis=2)
+    centers = a + 0.5 * (b - a)
+    start, end = centers[:, 0], centers[:, -1]
+    straight = (1 - _T) * start[:, None] + _T * end[:, None]
+    error = np.maximum(np.hypot.reduce(a - straight, axis=2), np.hypot.reduce(b - straight, axis=2))
+    return gap, error, start, end
+
+
+def _midpoint(domain, a, b, p, q, tol):
+    """Correct a UV predictor in the plane bisecting the model chord."""
+    delta = q - p
+    size = length(delta)
+    if size == 0:
+        return None
+    direction = delta / size
+    target = p + 0.5 * delta
+    left = np.array(a.first.uv + a.second.uv)
+    right = np.array(b.first.uv + b.second.uv)
+    seed = left + 0.5 * (right - left)
+    scale = np.max(abs(target))
+    precision = min(0.25 * tol, max(32 * np.finfo(float).eps * scale, 1e-6 * tol))
+    trial = correct(domain, seed, precision, plane=(direction, target))
+    if trial is None or isinstance(trial.frame, str):
+        return None
+    # Guard against branch jumps to nearby sheets, stalled progress and
+    # reversing UV corrections.
+    if abs(trial.frame.tangent @ direction) < 0.8 or length(trial.point - target) > 0.5 * size:
+        return None
+    for part in (slice(0, 2), slice(2, 4)):
+        step = ((right - left) / domain.span)[part]
+        move = ((trial.x - left) / domain.span)[part]
+        if not 0 < step @ move < step @ step or length(move - 0.5 * step) > 0.75 * length(step):
+            return None
+    return trial.contact
+
+
+def _span(surfaces, sites, edge, offset, limits, remaining):
+    gap_tol, chord_tol, depth = limits
+    charts = sites[0].first.chart, sites[0].second.chart
+    domain = Domain(surfaces, charts)
+    level = 0
+    while True:
+        values = []
+        for surface, chart, side in zip(surfaces, charts, ("first", "second"), strict=True):
+            uv = np.array([getattr(site, side).uv for site in sites])
+            values.append(samples(surface, chart, uv[:-1], uv[1:]))
+        gap, error, start, end = measure(*values)
+        # Graph vertices are fixed. Moving one in isolation could disconnect
+        # another incident edge, a neighboring chart or a boundary endpoint.
+        invalid = (gap[:, ::4] > gap_tol) | (error[:, ::4] > chord_tol)
+        if invalid.any():
+            i, j = np.argwhere(invalid)[0]
+            raise SyncFailure(
+                "vertex_gap", edge, offset + int(i), float(gap[i, 4 * j]), float(error[i, 4 * j])
+            )
+        bad = (gap.max(axis=1) > gap_tol) | (error.max(axis=1) > chord_tol)
+        if not bad.any():
+            return sites
+        count = int(bad.sum())
+        issue = "depth_limit" if level == depth else "segment_limit" if count > remaining else None
+        refined = [sites[0]]
+        for i, (a, b) in enumerate(pairwise(sites)):
+            if bad[i]:
+                mid = (
+                    None
+                    if issue
+                    else _midpoint(domain, a, b, start[i], end[i], min(gap_tol, chord_tol))
+                )
+                if mid is None:
+                    raise SyncFailure(
+                        issue or "correction",
+                        edge,
+                        offset + i,
+                        float(gap[i].max()),
+                        float(error[i].max()),
+                    )
+                refined.append(mid)
+            refined.append(b)
+        sites = tuple(refined)
+        remaining -= count
+        level += 1
+
+
+def refine_graph(surfaces, graph, shared, limits, budget):
+    """Only replace synchronized edges. Preserve endpoints and span changes."""
+    edges = list(graph.edges)
+    total = sum(len(s) - 1 for i in shared for s in edges[i].spans)
+    if total > budget:
+        raise SyncFailure("segment_limit")
+    initial = total
+    for i in shared:
+        spans = []
+        offset = 0
+        for sites in edges[i].spans:
+            new = _span(surfaces, sites, i, offset, limits, budget - total)
+            total += len(new) - len(sites)
+            offset += len(new) - 1
+            spans.append(new)
+        edges[i] = replace(edges[i], spans=tuple(spans))
+    return graph if total == initial else replace(graph, edges=tuple(edges))

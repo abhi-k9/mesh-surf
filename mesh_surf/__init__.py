@@ -10,6 +10,7 @@ from ._graph import (
     intersection_graph,
 )
 from ._intersect import Contact, IntersectionReport, SurfaceSite, intersections
+from ._paired import TrimSyncIssue
 from ._partition import (
     BoundaryLoop,
     BoundarySpan,
@@ -22,6 +23,7 @@ from ._partition import (
 from ._regions import RegionCheck, RegionIssue
 from ._singular import SingularReport, singular_intersections
 from ._spatial import SurfaceBox, spatial_bounds
+from ._sync import TrimSeam, TrimSyncReport, synchronize_trims
 from ._tangency import SingularPoint
 from ._tessellate import TrimMesh
 from ._trace import IntersectionCurve, TraceIssue, TraceReport, trace_intersections
@@ -59,11 +61,15 @@ __all__ = [
     "TraceIssue",
     "TraceReport",
     "TrimMesh",
+    "TrimSeam",
+    "TrimSyncIssue",
+    "TrimSyncReport",
     "TrimmedSurface",
     "intersection_graph",
     "intersections",
     "singular_intersections",
     "spatial_bounds",
     "surface_regions",
+    "synchronize_trims",
     "trace_intersections",
 ]

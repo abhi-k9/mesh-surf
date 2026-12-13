@@ -41,6 +41,7 @@ class BoundarySpan:
     edge: int | None
     side: str | None
     forward: bool | None
+    _chords: tuple[int, ...] = field(default=(), repr=False, compare=False)
 
 
 @dataclass(frozen=True)
@@ -96,6 +97,8 @@ class SurfaceRegionReport:
     issues: tuple[PartitionIssue, ...]
     _seams: tuple = field(default=(), repr=False)
     _sources: tuple = field(default=(), repr=False, compare=False)
+    _graph: IntersectionGraph | None = field(default=None, repr=False, compare=False)
+    _side: str | None = field(default=None, repr=False, compare=False)
 
     def locate(self, u, v, *, chart=None):
         """All owning regions, including the neighbors on a cut or a seam."""
@@ -217,7 +220,8 @@ def _spans(atlas, ring):
         if source is None:
             yield BoundarySpan(chart, uv, None, None, None)
         else:
-            yield BoundarySpan(chart, uv, source.edge, source.side, source.forward)
+            chords = tuple(h.source.chord for h in run)
+            yield BoundarySpan(chart, uv, source.edge, source.side, source.forward, chords)
 
 
 def _rings(edges):
@@ -318,4 +322,4 @@ def surface_regions(surface, graph, *, side="first", tolerance=1e-8):
         issues.append(PartitionIssue(exc.reason, exc.chart, exc.edge))
         result = ()
     sources = (surface._revision, *graph._sources)
-    return SurfaceRegionReport(result, tuple(issues), atlas.seams, sources)
+    return SurfaceRegionReport(result, tuple(issues), atlas.seams, sources, graph, side)
