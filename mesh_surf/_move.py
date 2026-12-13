@@ -7,7 +7,7 @@ import numpy as np
 from ._blocks import matrix_blocks
 from ._chart_coarsen import compact_motion_bound
 from ._lr import RefinementError
-from ._motion import preview
+from ._motion import fold_sample, preview
 from .panel import SplinePanel
 from .spline_mesh import SplineMesh
 
@@ -48,6 +48,12 @@ class PointMove:
         a = self._owner.normal(*args, side=side)
         b = preview(self).normal(*args, side=side)
         return np.arctan2(np.hypot.reduce(np.cross(a, b), axis=-1), np.sum(a * b, axis=-1))
+
+    def fold_sample(self, *args, side="++"):
+        """Minimum projected area ratio during linear control motion at given sites."""
+        if self.stale:
+            raise ValueError("stale point move")
+        return fold_sample(self, args, side)
 
     def position_bound(self):
         """Tighten the global movement bound for compact chart handles."""
