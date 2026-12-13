@@ -8,9 +8,11 @@ from mesh_surf import SplinePanel, surface_area
 
 if __package__:
     from .test_creases import ridge
+    from .test_panel import cylinder
     from .test_spatial import sheet
 else:
     from test_creases import ridge
+    from test_panel import cylinder
     from test_spatial import sheet
 
 
@@ -37,3 +39,23 @@ class AreaTests(unittest.TestCase):
         self.contains(result, np.hypot(1, 0.37) + np.hypot(1, 0.63))
         self.assertEqual(result.elements_checked, 2)
         self.assertLess(result.width, 1e-10)
+
+    def test_quarter_cylinder_convergence_and_limits(self):
+        s = cylinder()
+        initial = surface_area(s)
+        r = surface_area(s, area_tolerance=0.2)
+        self.assertTrue(r.converged)
+        self.contains(r, np.pi / 2)
+        self.assertLessEqual(r.width, 0.2)
+        for args, reason in (
+            ({"max_elements": 16}, "element_limit"),
+            ({"max_depth": 1}, "depth_limit"),
+        ):
+            limited = surface_area(s, area_tolerance=0.01, **args)
+            self.assertEqual(limited.reason, reason)
+            self.assertLessEqual(limited.elements_checked, 16)
+            self.assertLessEqual(limited.width, initial.width)
+            self.contains(limited, np.pi / 2)
+        for bad in (0, -1.0, np.nan, np.inf):
+            with self.assertRaisesRegex(ValueError, "area_tolerance"):
+                surface_area(s, area_tolerance=bad)
