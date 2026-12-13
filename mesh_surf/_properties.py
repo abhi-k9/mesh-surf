@@ -15,6 +15,7 @@ from ._area import (
     _Partition,
     _prepare,
 )
+from ._property_edits import changed_rows, snapshot
 from ._scalar import ScalarBounds, sheet_mass
 from ._spatial import count
 from ._trim import TrimmedSurface
@@ -175,6 +176,37 @@ class SurfaceIntegration:
             isinstance(self._surface, TrimmedSurface) and self._surface.stale
         )
 
+    def refresh(self, *, max_elements=100000):
+        """Re-evaluate leaves affected by control edits. Return the new evaluation count."""
+        limit = count(max_elements, "max_elements")
+        if isinstance(self._surface, TrimmedSurface):
+            self._surface._check()
+        if not self.stale:
+            return 0
+        source = self._source
+        if self._state is None:
+            self._revision = source._revision
+            return 0
+        state = self._state
+        rows = changed_rows(source, self._saved, state)
+        checked = state.checked + len(rows)
+        if checked > limit:
+            raise ValueError("max_elements is too small to refresh the changed leaves")
+        _, _, _, evaluate, _ = _prepare(
+            source, self._bounds, self._chart, limit, self._subdivision, "centered", 2
+        )
+        values = state.values.copy()
+        if len(rows):
+            with np.errstate(all="ignore"):
+                values[rows] = evaluate(state.elements[rows], state.labels[rows])
+        self._state = replace(state, values=values, checked=checked)
+        self._evaluate = evaluate
+        self._previous = None
+        self._work = replace(self._work, elements_checked=checked, new_evaluations=len(rows))
+        self._saved = snapshot(source)
+        self._revision = source._revision
+        return len(rows)
+
     def measure(
         self,
         *,
@@ -223,6 +255,8 @@ class SurfaceIntegration:
                 lambda r: not r.unmet,
                 previous,
             )
+        if self._state is None:
+            self._saved = snapshot(self._source)
         self._work = IntegrationWork(
             state.checked,
             state.checked - self._work.elements_checked,

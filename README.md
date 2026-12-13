@@ -533,7 +533,7 @@ The `mass` interval multiplies area by uniform areal `density`. Set `mass_tolera
 
 See the [joint integration audit](research/connected-cages/properties.md) for work counts on a trimmed and an untrimmed rational cylinder.
 
-`SurfaceIntegration(surface, bounds, chart=chart, subdivision="quarters")` retains the active partition. Call `plan.measure(area_tolerance=0.01, max_elements=500)` again with a tighter target or larger cumulative work cap. Reused cells consume no new evaluations. Changing `density` or `about` reuses the geometric data. Depth limits constrain new cuts. Rebuild a `stale` plan after editing the source or either trim input.
+`SurfaceIntegration(surface, bounds, chart=chart, subdivision="quarters")` retains the active partition. Call `plan.measure(area_tolerance=0.01, max_elements=500)` again with a tighter target or larger cumulative work cap. Reused cells consume no new evaluations. Changing `density` or `about` reuses the geometric data. Depth limits constrain new cuts. After moving or reweighting panel controls, `plan.refresh()` updates leaves inside their basis supports and returns the new evaluation count. The cap remains cumulative. Rebuild a stale trim after editing either input.
 
 Inspect `plan.work` after a measurement. `new_evaluations` counts work on that call, `elements_checked` is cumulative, and `active_elements` and `deepest_level` describe the retained partition. Discarded directional trial children count toward work only.
 
