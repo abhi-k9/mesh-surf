@@ -42,3 +42,19 @@ class MassTests(unittest.TestCase):
         for rho in (0, -1, True, np.inf, np.nan, [2]):
             with self.assertRaisesRegex(ValueError, "density"):
                 solid_mass_properties(s, density=rho)
+
+    def test_full_centroidal_tensor(self):
+        for x in (0, 2**46):
+            p = solid_mass_properties(solid((TETRA + x, OUTWARD)), density=6)
+            expected = np.full((3, 3), 1 / 80)
+            np.fill_diagonal(expected, 3 / 40)
+            assert_array_equal(p.inertia, expected)
+            self.assertFalse(p.inertia.flags.writeable)
+
+    def test_thin_wall(self):
+        from fractions import Fraction
+
+        a, b = 0.85, float(np.nextafter(0.85, 0))
+        p = solid_mass_properties(solid(cube(a), cube(b)))
+        expected = float(Fraction(16, 3) * (Fraction(a) ** 5 - Fraction(b) ** 5))
+        assert_array_equal(p.inertia, expected * np.eye(3))
