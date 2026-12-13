@@ -1,10 +1,12 @@
 """Model-space area enclosures for rational spline images."""
 
 from dataclasses import dataclass, replace
+from functools import partial
 from math import fsum
 
 import numpy as np
 
+from . import _centroid
 from ._bounds import Bounds
 from ._cell_bounds import _PAD, native_cells, overlaps
 from ._centered import centered
@@ -54,14 +56,17 @@ def _roots(cells, rect):
     return boxes[(high > low).all(axis=1)]
 
 
-def _measure(cells, boxes, center=None, tri=None):
+def _measure(cells, boxes, center=None, centroid=False, tri=None):
     """Bound the area density over each rectangle in its unit coordinates."""
     low, high = boxes.transpose(1, 0, 2)
+    positions = _centroid.PositionRange(len(boxes)) if centroid else None
     spans = high - low
     lower = np.full(len(boxes), np.inf)
     upper = np.full(len(boxes), -np.inf)
     for rows, _, inside, fields in overlaps(cells, low, high, first_only=center is None):
         du, dv = fields[1:3]
+        if centroid:
+            positions.add(rows, du, dv)
         box = _cross_box(du, dv)
         # Combine exponents last. The product of tangent scales may
         # overflow even when the cross product length is representable.
@@ -90,7 +95,8 @@ def _measure(cells, boxes, center=None, tri=None):
         np.minimum.at(lower, rows, a)
         np.maximum.at(upper, rows, b)
     good = (lower >= 0) & (upper >= lower) & np.isfinite(upper)
-    return np.column_stack((np.where(good, lower, 0.0), np.where(good, upper, np.inf)))
+    area = np.column_stack((np.where(good, lower, 0.0), np.where(good, upper, np.inf)))
+    return positions.enclose(*center, low, high, area, tri) if centroid else area
 
 
 def _total(values):
@@ -146,7 +152,7 @@ def _triangle_children(tri):
     return sites[:, pattern].reshape(-1, 3, 2, 2)
 
 
-def _triangle_measure(cells, tri, center=None):
+def _triangle_measure(cells, tri, center=None, centroid=False):
     # Bound the fraction of the UV box occupied by this triangle. The
     # Jacobian interval may include exterior values, but only retained
     # parameter area contributes to the integral.
@@ -159,7 +165,9 @@ def _triangle_measure(cells, tri, center=None):
     a, b = coords[:, 1] - coords[:, 0], coords[:, 2] - coords[:, 0]
     det = a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0]
     fraction = np.column_stack((det.min_abs(), det.max_abs())) * 0.5
-    return _measure(cells, np.stack((lo, hi), axis=1), center, tri) * fraction
+    result = _measure(cells, np.stack((lo, hi), axis=1), center, centroid, tri)
+    result[:, :2] *= fraction
+    return result
 
 
 def _area_summary(values, checked, previous):
@@ -282,10 +290,46 @@ def surface_area(
     )
 
 
-def _integral(surface, bounds, chart, area_tolerance, max_depth, max_elements, subdivision, method):
+def surface_centroid(
+    surface,
+    bounds=None,
+    *,
+    chart=None,
+    tolerance=None,
+    max_depth=8,
+    max_elements=100000,
+    subdivision="quarters",
+):
+    """Enclose the area centroid. Tolerance limits the widest coordinate interval."""
+    return _integral(
+        surface,
+        bounds,
+        chart,
+        tolerance,
+        max_depth,
+        max_elements,
+        subdivision,
+        "centered",
+        centroid=True,
+    )
+
+
+def _integral(
+    surface,
+    bounds,
+    chart,
+    area_tolerance,
+    max_depth,
+    max_elements,
+    subdivision,
+    method,
+    *,
+    centroid=False,
+):
     if area_tolerance is not None:
         if np.ndim(area_tolerance) or not 0 < float(area_tolerance) < np.inf:
-            raise ValueError("area_tolerance must be positive and finite")
+            name = "tolerance" if centroid else "area_tolerance"
+            raise ValueError(f"{name} must be positive and finite")
         area_tolerance = float(area_tolerance)
     depth = count(max_depth, "max_depth")
     limit = count(max_elements, "max_elements")
@@ -332,11 +376,11 @@ def _integral(surface, bounds, chart, area_tolerance, max_depth, max_elements, s
         split = _bisect_triangles if trimmed else _halves
 
     def evaluate(boxes, owners):
-        result = np.empty((len(boxes), 2))
+        result = np.empty((len(boxes), 8 if centroid else 2))
         for key, group in _groups(owners):
             for i in range(0, len(group), 512):
                 rows = group[i : i + 512]
-                options = ((surface, key),) if use_center else ()
+                options = ((surface, key), centroid) if use_center else ()
                 result[rows] = measure(cells[key], boxes[rows], *options)
         return result
 
@@ -349,6 +393,6 @@ def _integral(surface, bounds, chart, area_tolerance, max_depth, max_elements, s
             depth,
             limit,
             split,
-            _area_summary,
-            _area_width,
+            partial(_centroid.summarize, surface._origin) if centroid else _area_summary,
+            _centroid.priority if centroid else _area_width,
         )

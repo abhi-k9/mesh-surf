@@ -4,15 +4,17 @@ import unittest
 
 import numpy as np
 
-from mesh_surf import SplinePanel, surface_area
+from mesh_surf import SplinePanel, surface_area, surface_centroid
 
 if __package__:
     from .test_creases import ridge
     from .test_panel import cylinder
+    from .test_spatial import plane, sheet
     from .test_trim import whole
 else:
     from test_creases import ridge
     from test_panel import cylinder
+    from test_spatial import plane, sheet
     from test_trim import whole
 
 
@@ -78,3 +80,26 @@ class CenteredTests(unittest.TestCase):
         self.assertEqual(r.elements_checked, 4)
         self.assertEqual(r.reason, "element_limit")
         self.assertTrue(r.lower <= np.sqrt(5) + np.arcsinh(2) / 2 <= r.upper)
+
+
+class CentroidTests(unittest.TestCase):
+    def check(self, r, exact):
+        self.assertTrue(np.all((r.lower <= exact) & (exact <= r.upper)), r)
+        self.assertFalse(r.upper.flags.writeable)
+
+    def test_mean_of_image(self):
+        for s in (plane(), sheet(), whole(plane())):
+            r = surface_centroid(s, tolerance=0.15)
+            self.check(r, [0.5, 0.5, 0])
+            self.assertTrue(r.converged)
+            self.assertLessEqual(r.width, 0.15)
+        r = surface_centroid(cylinder(), tolerance=0.15)
+        self.check(r, [2 / np.pi, 2 / np.pi, 0.5])
+        self.assertTrue(r.converged)
+
+    def test_limits(self):
+        r = surface_centroid(cylinder(), max_elements=5, tolerance=0.001)
+        self.assertEqual(r.reason, "element_limit")
+        self.check(r, [2 / np.pi, 2 / np.pi, 0.5])
+        with self.assertRaisesRegex(ValueError, "tolerance"):
+            surface_centroid(plane(), tolerance=0)

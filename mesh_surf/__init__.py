@@ -1,8 +1,9 @@
 """Editable mesh and locally refined spline surfaces."""
 
-from ._area import AreaBounds, surface_area
+from ._area import AreaBounds, surface_area, surface_centroid
 from ._bezier import SurfaceFrame
 from ._bounded_projection import BoundedProjection, project_trimmed_bounded
+from ._centroid import CentroidBounds
 from ._coincidence import CoincidentRegion
 from ._diagnostics import SurfaceDiagnostics
 from ._graph import (
@@ -47,6 +48,7 @@ __all__ = [
     "BoundaryLoop",
     "BoundarySpan",
     "BoundedProjection",
+    "CentroidBounds",
     "CoincidentRegion",
     "Contact",
     "EdgeEnd",
@@ -103,6 +105,7 @@ __all__ = [
     "singular_intersections",
     "spatial_bounds",
     "surface_area",
+    "surface_centroid",
     "surface_regions",
     "synchronize_trims",
     "trace_intersections",

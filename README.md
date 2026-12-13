@@ -493,6 +493,10 @@ On a trim, `subdivision="directional"` tries the three edge bisections of each s
 
 `surface_area(trim)` integrates over all selected UV polygons, including holes. It uses the current spline derivatives over parameter triangles. The interval applies to the existing polygonal cut. It excludes uncertainty in tracing the original intersection. Rebuild a stale trim before measuring it. Centered integration fits initial triangles to C0 lines when the work budget allows it. With a smaller budget it keeps the full range across unresolved creases.
 
+## Locate the surface centroid
+
+`surface_centroid(surface, bounds, tolerance=0.01)` encloses the area-weighted center of the spline image. Pass the same panel window, mesh chart or trim as for area. `CentroidBounds.lower` and `upper` give read-only XYZ vectors. `width` is the widest coordinate interval in model units. Omit `tolerance` for an initial estimate. Check `converged`, `reason` and `elements_checked` before using a result. If positive area cannot be established the centroid can be unbounded.
+
 ## Check normal variation before meshing
 
 `normal_cone(surface, bounds, chart=0)` returns a `NormalCone` over `(u0, u1, v0, v1)`. Omit `chart` for a panel and omit `bounds` for the whole native domain. By default the axis follows the center normal. Pass `direction=(0, 0, 1)` for a fixed orientation or if the center normal is undefined. `half_angle` is a numerical upper angle in radians. Infinity means regularity is unresolved. A crease on the perimeter contributes only the inward limit. The query covers the full rectangle, including both sides of any crease strictly inside.
