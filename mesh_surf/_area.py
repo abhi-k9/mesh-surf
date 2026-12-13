@@ -48,11 +48,18 @@ def _measure(cells, boxes):
     lower = np.full(len(boxes), np.inf)
     upper = np.full(len(boxes), -np.inf)
     for rows, _, _, fields in overlaps(cells, low, high, first_only=True):
-        du, dv = fields[1] * spans[rows, :1], fields[2] * spans[rows, 1:]
+        du, dv = fields[1:3]
         box = _cross_box(du, dv)
-        scale = du.max_abs().max(axis=1) * dv.max_abs().max(axis=1)
-        a = np.hypot.reduce(box.min_abs(), axis=1) * scale
-        b = np.hypot.reduce(box.max_abs(), axis=1) * scale
+        # Combine exponents last. The product of tangent scales may
+        # overflow even when the cross product length is representable.
+        factors = np.column_stack((du.max_abs().max(axis=1), dv.max_abs().max(axis=1), spans[rows]))
+        fractions, exponents = np.frexp(factors)
+        scale = fractions.prod(axis=1)
+        exponent = exponents.sum(axis=1)
+        a = np.ldexp(np.hypot.reduce(box.min_abs(), axis=1) * scale, exponent)
+        b = np.ldexp(np.hypot.reduce(box.max_abs(), axis=1) * scale, exponent)
+        a = np.maximum(0, np.nextafter(a, 0))
+        b = np.nextafter(b, np.inf)
         np.minimum.at(lower, rows, a)
         np.maximum.at(upper, rows, b)
     good = (lower >= 0) & (upper >= lower) & np.isfinite(upper)

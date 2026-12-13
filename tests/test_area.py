@@ -111,3 +111,21 @@ class AreaTests(unittest.TestCase):
         self.assertEqual(limited.reason, "element_limit")
         with self.assertRaisesRegex(ValueError, "subdivision"):
             surface_area(s, subdivision="bad")
+
+    def test_large_skew_and_extreme_native_units(self):
+        # Column scales multiply to 1e312 but the area is 1e306.
+        skew = SplinePanel(
+            [[[1e156 * (i + j), 1e150 * j, 0] for j in (0, 1)] for i in (0, 1)], degree=1
+        )
+        r = surface_area(skew)
+        self.contains(r, 1e306)
+        self.assertLess(r.width / 1e306, 1e-5)
+        # The product of both native spans is outside binary64 range.
+        for h in (1e170, 1e-170):
+            knots = [0.0, 0.0, h, h]
+            s = SplinePanel(
+                [[[i, j, 0] for j in (0, 1)] for i in (0, 1)], degree=1, knots=(knots, knots)
+            )
+            result = surface_area(s)
+            self.contains(result, 1.0)
+            self.assertLess(result.width, 1e-10)

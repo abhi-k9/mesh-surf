@@ -12,3 +12,7 @@ The two partitions trialed in `subdivision="directional"` each cover the same re
 | Quadratic bowl centered at (0.33, 0.67) | 857 | 969 |
 
 Counts include all element evaluations at depth limit ten. The cylinder encloses π/2 in [1.54005, 1.60191] with either scheme. Both directions matter on the bowl. Directional subdivision need not be faster in that case.
+
+## Extreme scales
+
+A skew parallelogram with tangents (10¹⁵⁶, 0, 0) and (10¹⁵⁶, 10¹⁵⁰, 0) has area 10³⁰⁶. Multiplying the tangent scales first overflows. Separate binary mantissas and exponents for both tangent scales and both native spans. Combine the exponents only after measuring the scaled cross product. The tests also enclose a unit square with both parameter spans equal to 10¹⁷⁰ and to 10⁻¹⁷⁰.

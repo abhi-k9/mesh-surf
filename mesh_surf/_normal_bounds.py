@@ -21,8 +21,12 @@ def singular_corners(surface, chart, sites):
 
 def _cross_box(du, dv):
     # Positive rescalings leave the direction unchanged.
-    u = du / du.max_abs().max(axis=1, keepdims=True)
-    v = dv / dv.max_abs().max(axis=1, keepdims=True)
+    # Direct division also works when the reciprocal scale would overflow.
+    def normalized(field):
+        scale = field.max_abs().max(axis=1, keepdims=True)
+        return Bounds(field.lo / scale, field.hi / scale)
+
+    u, v = normalized(du), normalized(dv)
     i, j = [1, 2, 0], [2, 0, 1]
     cross = u[:, i] * v[:, j] - u[:, j] * v[:, i]
     return Bounds(cross.lo - _PAD, cross.hi + _PAD)
