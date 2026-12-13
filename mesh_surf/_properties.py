@@ -65,13 +65,24 @@ class _Joint:
         )
         entries = {"area": area, "centroid": center, "inertia": inertia}
         self.active = tuple(k for k, t in self.targets.items() if entries[k].width > t)
+        # Use a dimensionless ratio so model units cannot dominate a joint
+        # decision. Normalize before weighting to handle extreme targets.
+        ratios = {k: entries[k].width / self.targets[k] for k in self.active}
+        worst = max(ratios.values(), default=1.0)
+        self.weights = {
+            k: r / worst if np.isfinite(worst) else float(np.isinf(r)) for k, r in ratios.items()
+        }
         return SurfaceProperties(
             area, center, inertia, self.active, center.reason or inertia.reason
         )
 
     def priority(self, values):
         # Compare fractions of uncertainty, never raw widths in different units.
-        scores = np.zeros(len(values))
+        finite = np.isfinite(values).all(axis=1)
+        scores = np.where(finite, 0.0, np.inf)
+        if not finite.any():
+            return scores
+        values = values[finite]
         for key in self.active:
             if key == "area":
                 width = _area_width(values)
@@ -82,7 +93,7 @@ class _Joint:
             largest = width.max()
             if largest > 0:
                 relative = width / largest if np.isfinite(largest) else np.isinf(width)
-                scores = np.maximum(scores, relative)
+                scores[finite] = np.maximum(scores[finite], relative * self.weights[key])
         return scores
 
 

@@ -527,7 +527,7 @@ These numerical bounds require representable local derivatives, element areas an
 
 ## Compute surface properties together
 
-`surface_properties(surface, area_tolerance=0.05, centroid_tolerance=0.01, inertia_tolerance=0.02)` returns `area`, `centroid` and `inertia` enclosures from one centered integration. It accepts the same domain, density, reference point, subdivision and work limits as `surface_inertia`. Each element counts once toward `elements_checked`. Only supplied width targets drive refinement. Omit all targets for the initial partition. Inspect `converged`, `unmet` and `reason` when a budget runs out.
+`surface_properties(surface, area_tolerance=0.05, centroid_tolerance=0.01, inertia_tolerance=0.02)` returns `area`, `centroid` and `inertia` enclosures from one centered integration. It accepts the same domain, density, reference point, subdivision and work limits as `surface_inertia`. Each element counts once toward `elements_checked`. Only supplied width targets drive refinement. The search gives greater weight to whichever interval exceeds its own target by the largest factor. Omit all targets for the initial partition. Inspect `converged`, `unmet` and `reason` when a budget runs out.
 
 ## Check normal variation before meshing
 
