@@ -1,6 +1,6 @@
 """Even-odd material classification of closed, disjoint shell components."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from fractions import Fraction
 from math import isfinite
 
@@ -11,6 +11,7 @@ from ._dyadic import cross, dot, lattice
 from ._shell import ShellReport, _freeze
 from ._shell_intersect import _DEFAULT_MAX_PAIRS, ShellIntersectionReport, _search
 from ._spatial import count
+from ._triangle_tree import TriangleTree
 
 
 @dataclass(frozen=True)
@@ -56,6 +57,7 @@ class SolidReport:
     triangles: np.ndarray | None = None
     uv: np.ndarray | None = None
     flipped: np.ndarray | None = None
+    _index: tuple[TriangleTree, np.ndarray] | None = field(default=None, repr=False)
 
     @property
     def valid(self):
@@ -161,4 +163,5 @@ def classify_solid(shell, *, max_pairs=_DEFAULT_MAX_PAIRS):
         _orient(shell.triangles, flips),
         _orient(shell.uv, flips),
         flips,
+        _index=(tree, _freeze(labels)),
     )

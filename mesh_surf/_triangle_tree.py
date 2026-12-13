@@ -40,19 +40,41 @@ class TriangleTree:
             hi = np.maximum.reduceat(hi, starts, axis=0)
             self.levels.append((lo, hi))
 
+    def point_pairs(self, count, select):
+        """Visit point/box pairs in bounded batches, yielding surviving leaves."""
+
+        def visit(level, queries, nodes):
+            keep = select(queries, nodes, level)
+            queries, nodes = queries[keep], nodes[keep]
+            if level == 0:
+                if len(queries):
+                    yield queries, self.order[nodes]
+                return
+            size = len(self.levels[level - 1][0])
+            for start in range(0, len(nodes), _BATCH):
+                part = slice(start, start + _BATCH)
+                children, valid = _children(nodes[part], size)
+                yield from visit(level - 1, np.repeat(queries[part], 2)[valid], children[valid])
+
+        for start in range(0, count, _BATCH):
+            queries = np.arange(start, min(count, start + _BATCH))
+            yield from visit(len(self.levels) - 1, queries, np.zeros_like(queries))
+
+    def rays(self, points):
+        """Candidates for +Z rays shifted infinitesimally in +X and +Y."""
+
+        def select(queries, nodes, level):
+            lo, hi = self.levels[level]
+            lo, hi = lo[nodes], hi[nodes]
+            p = points[queries]
+            keep = ((lo[:, :2] <= p[:, :2]) & (p[:, :2] < hi[:, :2])).all(axis=1)
+            return keep & (hi[:, 2] >= p[:, 2])
+
+        return self.point_pairs(len(points), select)
+
     def upward(self, point):
-        """Rows whose boxes can meet a +Z ray shifted infinitesimally in +X,+Y."""
-        rows = np.zeros(1, dtype=np.intp)
-        for level, (lo, hi) in enumerate(reversed(self.levels)):
-            if level:
-                rows, valid = _children(rows, len(lo))
-                rows = rows[valid]
-            a, b = lo[rows], hi[rows]
-            keep = ((a[:, :2] <= point[:2]) & (point[:2] < b[:, :2])).all(axis=1)
-            rows = rows[keep & (b[:, 2] >= point[2])]
-            if not len(rows):
-                break
-        return self.order[rows]
+        rows = [faces for _, faces in self.rays(point[None])]
+        return np.concatenate(rows) if rows else np.empty(0, dtype=np.intp)
 
 
 def _children(rows, size):
