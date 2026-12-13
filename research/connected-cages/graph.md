@@ -63,7 +63,7 @@ These runs use `tolerance=1e-11` and the default depth of five. At the smaller s
 
 Inspect `issues`, `search.unresolved`, `singular.unresolved` and both `truncated` flags. The searches have separate pair budgets. For matching independent copies the regular search considers only distinct parameter sites because the identical map is already represented by regions. Budget stops may leave partial or overlapping edges. A tangential line, a collapsed parameterization, conflicting one-sided curvature or an ambiguous chart vertex may prevent continuation. Sampled chords and successful discovery give no completeness guarantee.
 
-For trimming, a smooth traversal and a boundary of a face serve different purposes. The figure eight makes the distinction visible. Its smooth traversal crosses itself, while the two bounded faces each have a simple loop. The next step is to order the incident ends around each sheet in its own UV orientation and walk face boundaries. Check winding, holes, seam transitions and unresolved ends before using those loops to select a side of the surface.
+For trimming, a smooth traversal and a boundary of a face serve different purposes. The figure eight makes the distinction visible. Its smooth traversal crosses itself, while the two bounded faces each have a simple loop. The [region extractor](regions.md) orders the incident ends around each sheet in its own UV orientation and walks the face boundaries. It checks winding, holes, seam transitions and incomplete cuts.
 
 ## Reproduce
 

@@ -402,6 +402,43 @@ This numerical graph can miss components. Higher-order contacts and nearly paral
 
 [Compare two junctions, a line crossing a circle and a figure eight](research/connected-cages/graph.md)
 
+## Extract surface regions
+
+`surface_regions(surface, graph)` partitions a spline panel or mesh along the sampled intersection curves. It follows the boundary of each region at a junction. For example, the two paths of a saddle section divide the panel into four regions.
+
+```python
+from mesh_surf import SplinePanel, intersection_graph, surface_regions
+
+saddle = SplinePanel(
+    [[[u, v, (u - 0.3) * (v - 0.6)] for v in (0, 1)] for u in (0, 1)],
+    degree=1,
+)
+floor = SplinePanel([[[u, v, 0] for v in (0, 1)] for u in (0, 1)], degree=1)
+g = intersection_graph(saddle, floor)
+result = surface_regions(saddle, g)
+if result.issues:
+    print("Inspect the partition", result.issues)
+else:
+    (index,) = result.locate(0.1, 0.2)
+    region = result.regions[index]
+    print(len(result.regions), round(region.uv_area, 3))  # 4 0.18
+    for loop in region.loops:
+        for span in loop.spans:
+            print(loop.kind, span.chart, span.edge, span.uv[0], span.uv[-1])
+
+on_floor = surface_regions(floor, g, side="second")
+```
+
+- Use `side="first"` (default) or `"second"` in the order passed to `intersection_graph`. Use `side="both"` to cut along both parameter traces of a self-intersection. Rebuild the graph after edits. The default `tolerance=1e-8` checks stored sites against the current surface in model units.
+- `result.locate(u, v, chart=chart_id)` returns the indices of all regions containing a mesh site. Omit `chart` on panels. A site on a cut can belong to several regions.
+- Each region has `pieces` with a counterclockwise `outer` ring and clockwise `holes` in each chart. `uv_area` sums polygon areas in native UV units. Surface stretching changes the corresponding 3D area.
+- `region.loops` follows the actual boundaries across charts, keeping the region to the left. On a disk, `region.outer` and `region.holes` distinguish the outer loop and holes. On closed cages and other topologies, loops have kind `"boundary"` and the API leaves the choice of outside open. `loop.simple` is false when both sides of a cut occur on one walk.
+- Each `span` gives native `uv` samples on one `chart`. Its `edge`, `side` and `forward` identify the source graph edge and direction. These fields are `None` for an uncut portion of the original surface boundary.
+
+**Check `result.issues` before using the partition.** Unresolved searches can leave tentative regions. Truncation, trace failures, shared areas and invalid cut layouts can prevent extraction. The polygons approximate the traced geometry and leave the spline unchanged.
+
+[See nested holes, a figure eight and a four-chart cut](research/connected-cages/regions.md)
+
 ## Try a folded sheet with Catmull–Clark subdivision
 
 ```python
