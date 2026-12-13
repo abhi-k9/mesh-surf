@@ -68,6 +68,8 @@ Use `plan = mesh.plan_segment(chart, "u", 0.53125, 0.375, 0.625)` to preview an 
 
 `mesh.chart_segments(chart)` lists internal compact detail knots, including the initial grid. `axis` is 0 for u or 1 for v. Inside each span the cubic detail allows continuity order `3 - multiplicity`. `mesh.chart_knots(chart)` maps each active compact handle ID to its two local knot vectors. Both snapshots are empty before activation. They describe the added detail, so a smoother detail cannot raise the continuity of the underlying cage.
 
+For cursor placement use `mesh.plan_insertion(chart, u, v, axis="u")` inside the open central half of the chart. It searches short simple segments first, preferring a centered span for ties. Compare `requested` with `actual` to see the extension needed by the cubic basis. Choose the other axis or edit multiplicity on an existing knot.
+
 ### Evaluate a point, tangents and normal together
 
 Call `frame(chart, u, v)` on a connected mesh or `frame(u, v)` on a panel. Trimmed views accept the same arguments as their source. The returned `SurfaceFrame` holds four XYZ arrays with the broadcast shape of the parameters.
