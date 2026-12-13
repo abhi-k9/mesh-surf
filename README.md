@@ -483,6 +483,8 @@ on_floor = surface_regions(floor, g, side="second")
 
 `surface_area(surface, bounds)` returns numerical `lower` and `upper` area bounds in squared model units. Supply a native rectangle `(u0, u1, v0, v1)` or omit it for the full panel. For a connected cage, `surface_area(mesh)` includes every chart once under a shared work budget. Use `chart=0` for one mesh chart. A rectangular mesh window requires an explicit chart. The method integrates the length of the tangent cross product, splitting at cell boundaries. Overlapping parameter regions count with multiplicity. These floating-point enclosures use a numerical margin.
 
+Use `method="centered"` on regular rectangles to tighten the default `"range"` enclosure. A midpoint sample and bounds on the Jacobian gradient cancel first-order variation in the mean. Singular or unresolved cells retain the range bound. This trades extra work per cell for faster convergence on smooth geometry.
+
 Set `area_tolerance` to request an absolute interval width. Without it the initial cell enclosures are returned. `max_depth` (8) and `max_elements` (100000) limit refinement. The latter counts initial elements and every evaluated child. A budget too small to cover the initial domain raises `ValueError`. Otherwise inspect `converged`, `reason` and `width`. Even an unfinished check covers the whole requested domain.
 
 For rectangular cells with most variation in one direction, try `subdivision="directional"`. Each pass evaluates both ways of bisecting a cell and keeps the pair with the narrower total interval. All four evaluations count. The default `"quarters"` splits both axes together. [Area experiments](research/connected-cages/area.md)
