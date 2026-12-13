@@ -136,3 +136,13 @@ class CentroidTests(unittest.TestCase):
         r = surface_centroid(s, (0.25, 0.5, 0, 1), tolerance=0.001)
         self.check(r, [x + 0.375, 0.5, 0])
         self.assertTrue(r.converged)
+
+    def test_centroid_discrepancy(self):
+        r = surface_centroid(cylinder(), tolerance=0.01)
+        expected = np.array([2 / np.pi, 2 / np.pi, 0.5])
+        self.assertEqual(r.error_interval(expected)[0], 0)
+        a, b = r.error_interval([0.5, 0.5, 0.5])
+        self.assertTrue(0 < a <= np.sqrt(2) * (2 / np.pi - 0.5) <= b)
+        for invalid in (3, [1, 2], [1, 2, np.nan]):
+            with self.assertRaisesRegex(ValueError, "point"):
+                r.error_interval(invalid)

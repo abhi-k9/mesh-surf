@@ -6,7 +6,7 @@ import numpy as np
 from area import cylinder
 from creases import whole
 
-from mesh_surf import SplinePanel, surface_area
+from mesh_surf import SplinePanel, surface_area, surface_centroid
 
 
 def audit():
@@ -27,6 +27,11 @@ def audit():
             counts.append(r.elements_checked)
             print(name, method, r.elements_checked, format(r.width, ".8g"))
         assert counts[1] < counts[0]
+    for view in (arc, whole(arc)):
+        for policy in ("quarters", "directional"):
+            c = surface_centroid(view, tolerance=0.01, subdivision=policy, max_elements=5000)
+            assert c.converged and c.error_interval([2 / np.pi, 2 / np.pi, 0.5])[0] == 0
+            print("centroid", policy, c.elements_checked, c.width)
     widths = []
     for d in range(2, 6):
         r = surface_area(arc, method="centered", max_depth=d, area_tolerance=1e-12)

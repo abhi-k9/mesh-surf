@@ -495,7 +495,7 @@ On a trim, `subdivision="directional"` tries the three edge bisections of each s
 
 ## Locate the surface centroid
 
-`surface_centroid(surface, bounds, tolerance=0.01)` encloses the area-weighted center of the spline image. Pass the same panel window, mesh chart or trim as for area. `CentroidBounds.lower` and `upper` give read-only XYZ vectors. `width` is the widest coordinate interval in model units. Omit `tolerance` for an initial estimate. Check `converged`, `reason` and `elements_checked` before using a result. If positive area cannot be established the centroid can be unbounded.
+`surface_centroid(surface, bounds, tolerance=0.01)` encloses the area-weighted center of the spline image. Pass the same panel window, mesh chart or trim as for area. `CentroidBounds.lower` and `upper` give read-only XYZ vectors. `width` is the widest coordinate interval in model units. Omit `tolerance` for an initial estimate. Check `converged`, `reason` and `elements_checked` before using a result. If positive area cannot be established the centroid can be unbounded. Use `result.error_interval(point)` for lower and upper Euclidean distances from a candidate XYZ center. A positive lower bound rules out the candidate within numerical precision.
 
 ## Check normal variation before meshing
 
