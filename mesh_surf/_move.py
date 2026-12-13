@@ -96,65 +96,121 @@ def plan_point_move(surface, site, target, *, controls=None, relative=False, sti
     )
 
 
-def _solve(matrix, delta):
-    # Equilibrate rows so weakly coupled but independent constraints survive.
-    scale = np.max(abs(matrix), axis=1, keepdims=True)
-    scale[scale == 0] = 1
-    a = matrix / scale
-    rhs = delta / scale
-    if len(matrix) == 1:
-        return a.T * (rhs / (a[0] @ a[0])), 1
-    motion, _, rank, _ = np.linalg.lstsq(a, rhs, rcond=None)
-    if np.max(abs(a @ motion - rhs)) > 1e-10 * np.max(abs(rhs)):
-        raise RefinementError("incompatible or ill-conditioned point constraints")
-    return motion, int(rank)
+class _Block:
+    """Reusable inverse of one row-scaled constraint matrix."""
+
+    def __init__(self, indices, ids, matrix, cost):
+        self.indices = indices
+        self.ids = ids
+        self.rank = 0
+        if not ids:
+            return
+        self.freedom = 1 / np.sqrt([cost.get(i, 1.0) for i in ids])
+        weighted = matrix * self.freedom
+        self.scale = np.max(abs(weighted), axis=1, keepdims=True)
+        if np.any(self.scale <= 0):
+            raise RefinementError("constraint influence below numerical resolution")
+        a = self.matrix = weighted / self.scale
+        if len(a) == 1:
+            self.inverse = a.T / (a[0] @ a[0])
+            self.rank = 1
+        else:
+            u, s, vh = np.linalg.svd(a, full_matrices=False)
+            r = self.rank = int(np.sum(s > s[0] * max(a.shape) * np.finfo(float).eps))
+            self.inverse = (vh[:r].T / s[:r]) @ u[:, :r].T
+
+    def solve(self, delta, moves):
+        d = delta[self.indices]
+        if not self.ids:
+            if np.any(d):
+                raise RefinementError("no selected control influences a moving point")
+            return
+        rhs = d / self.scale
+        motion = self.inverse @ rhs
+        if np.max(abs(self.matrix @ motion - rhs)) > 1e-10 * np.max(abs(rhs)):
+            raise RefinementError("incompatible or ill-conditioned point constraints")
+        moves.update(zip(self.ids, motion * self.freedom[:, None]))
+
+
+class PointEditor:
+    """Prepare fixed surface sites once for repeated drag previews.
+
+    Each preview starts at the original control positions. Committing a
+    move or editing the surface in another way expires this editor.
+    """
+
+    def __init__(self, surface, sites, *, controls=None, stiffness=None):
+        if not isinstance(surface, (SplineMesh, SplinePanel)):
+            raise TypeError("expected a SplineMesh or SplinePanel")
+        sites = [tuple(site) for site in sites]
+        width = 3 if isinstance(surface, SplineMesh) else 2
+        if not sites or any(len(site) != width or any(np.ndim(x) for x in site) for site in sites):
+            raise ValueError("expected one or more scalar surface sites")
+        rows = [surface.basis(*site) for site in sites]
+        if controls is not None:
+            selected = set(controls)
+            for i in selected:
+                _key(surface, i)
+            rows = [{i: b for i, b in row.items() if i in selected} for row in rows]
+        ids = sorted({i for row in rows for i in row})
+        if not ids:
+            raise RefinementError("no selected control influences the point")
+        cost = {} if stiffness is None else dict(stiffness)
+        for i, value in cost.items():
+            _key(surface, i)
+            cost[i] = float(value)
+            if not np.isfinite(cost[i]) or cost[i] <= 0:
+                raise ValueError("stiffness must be finite and positive")
+        self._surface = surface
+        self._sites = sites
+        self._rows = rows
+        self._ids = ids
+        self._revision = surface._revision
+        self._points = None
+        try:
+            self._blocks = [
+                _Block(indices, block, coeff.T, cost)
+                for indices, block, coeff in matrix_blocks(dict(enumerate(rows)))
+            ]
+        except np.linalg.LinAlgError as exc:
+            raise RefinementError("point constraint factorization failed") from exc
+
+    @property
+    def stale(self):
+        return self._surface._revision is not self._revision
+
+    @property
+    def rank(self):
+        return sum(b.rank for b in self._blocks)
+
+    def plan(self, targets, *, relative=False):
+        """Propose one XYZ target or relative displacement per site."""
+        if self.stale:
+            raise ValueError("stale point editor")
+        targets = np.asarray(targets, dtype=float)
+        if targets.shape != (len(self._sites), 3) or not np.isfinite(targets).all():
+            raise ValueError("expected one finite target 3-vector per site")
+        try:
+            with np.errstate(over="raise", invalid="raise", divide="raise"):
+                if not relative and self._points is None:
+                    self._points = np.array([self._surface.point(*site) for site in self._sites])
+                delta = targets if relative else targets - self._points
+                moves = {}
+                for block in self._blocks:
+                    block.solve(delta, moves)
+                return _preview(
+                    self._surface,
+                    self._ids,
+                    (moves[i] for i in self._ids),
+                    self._rows,
+                    delta,
+                    self.rank,
+                )
+        except FloatingPointError as exc:
+            raise RefinementError("point move exceeds floating-point range") from exc
 
 
 def plan_point_moves(surface, sites, targets, *, controls=None, relative=False, stiffness=None):
     """Simultaneously move several points. A zero relative vector pins a point."""
-    if not isinstance(surface, (SplineMesh, SplinePanel)):
-        raise TypeError("expected a SplineMesh or SplinePanel")
-    sites = [tuple(site) for site in sites]
-    width = 3 if isinstance(surface, SplineMesh) else 2
-    if not sites or any(len(site) != width or any(np.ndim(x) for x in site) for site in sites):
-        raise ValueError("expected one or more scalar surface sites")
-    targets = np.asarray(targets, dtype=float)
-    if targets.shape != (len(sites), 3) or not np.isfinite(targets).all():
-        raise ValueError("expected one finite target 3-vector per site")
-    rows = [surface.basis(*site) for site in sites]
-    if controls is not None:
-        selected = set(controls)
-        for i in selected:
-            _key(surface, i)
-        rows = [{i: b for i, b in row.items() if i in selected} for row in rows]
-    ids = sorted({i for row in rows for i in row})
-    if not ids:
-        raise RefinementError("no selected control influences the point")
-    cost = {} if stiffness is None else dict(stiffness)
-    for i, value in cost.items():
-        _key(surface, i)
-        cost[i] = float(value)
-        if not np.isfinite(cost[i]) or cost[i] <= 0:
-            raise ValueError("stiffness must be finite and positive")
-    try:
-        with np.errstate(over="raise", invalid="raise", divide="raise"):
-            delta = (
-                targets
-                if relative
-                else targets - np.array([surface.point(*site) for site in sites])
-            )
-            moves = {}
-            rank = 0
-            for indices, block, coeff in matrix_blocks(dict(enumerate(rows))):
-                if not block:
-                    if np.any(delta[indices]):
-                        raise RefinementError("no selected control influences a moving point")
-                    continue
-                # Solve for sqrt(cost) times displacement in each independent set.
-                freedom = 1 / np.sqrt([cost.get(i, 1.0) for i in block])
-                motion, r = _solve(coeff.T * freedom, delta[indices])
-                moves.update(zip(block, motion * freedom[:, None]))
-                rank += r
-            return _preview(surface, ids, (moves[i] for i in ids), rows, delta, rank)
-    except (FloatingPointError, np.linalg.LinAlgError) as exc:
-        raise RefinementError("point move exceeds floating-point range") from exc
+    editor = PointEditor(surface, sites, controls=controls, stiffness=stiffness)
+    return editor.plan(targets, relative=relative)
