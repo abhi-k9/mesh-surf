@@ -14,6 +14,7 @@ from ._graph import (
     intersection_graph,
 )
 from ._intersect import Contact, IntersectionReport, SurfaceSite, intersections
+from ._mass import MassProperties, solid_mass_properties
 from ._normal_cone import NormalCone, normal_cone, normal_cones
 from ._paired import TrimSyncIssue
 from ._partition import (
@@ -57,6 +58,7 @@ __all__ = [
     "IntersectionGraph",
     "IntersectionNode",
     "IntersectionReport",
+    "MassProperties",
     "MeshSurface",
     "NormalCone",
     "PartitionIssue",
@@ -103,6 +105,7 @@ __all__ = [
     "query_solid",
     "shell_intersections",
     "singular_intersections",
+    "solid_mass_properties",
     "spatial_bounds",
     "surface_area",
     "surface_centroid",
