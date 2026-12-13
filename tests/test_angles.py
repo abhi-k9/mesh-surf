@@ -6,7 +6,7 @@ from dataclasses import replace
 import numpy as np
 from numpy.testing import assert_allclose
 
-from mesh_surf import assemble_shell, classify_solid
+from mesh_surf import SplinePanel, assemble_shell, classify_solid
 
 if __package__:
     from .test_creases import ridge
@@ -56,3 +56,42 @@ class AngleTests(unittest.TestCase):
         tiny[..., 0] = 1e-14
         self.assertEqual(replace(flat, corner_normals=tiny).max_corner_angle, 1e-14)
         self.assertEqual(replace(flat, corner_normals=-flat.corner_normals).max_corner_angle, np.pi)
+
+    def test_angle_and_chord_together(self):
+        v = whole(bowl(0))
+        original = v.tessellate(chord_tolerance=0.2)
+        self.assertIsNone(original.max_normal_error)
+        for bounded in (False, True):
+            m = v.tessellate(chord_tolerance=0.2, normal_tolerance=0.2, bounded=bounded)
+            self.assertFalse(m.truncated)
+            self.assertFalse(m.normal_errors.flags.writeable)
+            self.assertFalse(m.corner_normals.flags.writeable)
+            self.assertGreater(len(m.triangles), len(original.triangles))
+            self.assertLessEqual(m.max_normal_error, 0.2)
+            self.assertTrue((m.normal_errors >= m.corner_angles.max(axis=1)).all())
+            self.assertLessEqual(m.error_bound if bounded else m.max_error, 0.2)
+        sharp = whole(ridge()).tessellate(normal_tolerance=1e-10, max_depth=0)
+        self.assertFalse(sharp.truncated)
+        self.assertEqual(len(sharp.crease_edges), 1)
+        for bad in (0, -0.2, np.inf, np.nan, True, 4, [0.1]):
+            with self.assertRaisesRegex(ValueError, "normal_tolerance"):
+                v.tessellate(normal_tolerance=bad)
+
+    def test_interior_failure_invisible_at_each_corner(self):
+        s = SplinePanel(
+            [[[i / 4, y, z] for y in (0, 1)] for i, z in enumerate((0, 0, 1, 0, 0))], degree=(4, 1)
+        )
+        view = whole(s)
+        flat = view.tessellate(chord_tolerance=1, normals=True)
+        self.assertEqual(flat.max_corner_angle, 0)
+        for reason, options in (
+            ("depth_limit", {"max_depth": 0}),
+            ("triangle_limit", {"max_triangles": 2}),
+        ):
+            m = view.tessellate(chord_tolerance=1, normal_tolerance=0.3, **options)
+            self.assertEqual(m.reason, reason)
+            self.assertGreater(m.max_normal_error, 0.3)
+            self.assertIsNone(m.corner_normals)
+        passed = view.tessellate(chord_tolerance=1, normal_tolerance=0.3)
+        self.assertFalse(passed.truncated)
+        self.assertLessEqual(passed.max_normal_error, 0.3)

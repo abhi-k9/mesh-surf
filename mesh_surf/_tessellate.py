@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from ._angles import CornerAngles
+from ._angles import CornerAngles, normal_angles
 from ._arrangement import _cross
 from ._creases import conform, crease_edges
 from ._mesh_bounds import mesh_layout
@@ -44,6 +44,12 @@ class TrimMesh(CornerAngles):
     error_bounds: np.ndarray | None = None
     corner_normals: np.ndarray | None = None
     crease_edges: np.ndarray | None = None
+    normal_errors: np.ndarray | None = None
+
+    @property
+    def max_normal_error(self):
+        """Largest sampled normal angle in radians when angular refinement was requested."""
+        return None if self.normal_errors is None else float(self.normal_errors.max())
 
     @property
     def error_bound(self):
@@ -157,9 +163,17 @@ def check_options(bounded, normals, conform_creases=False):
             raise TypeError(f"{name} must be a boolean")
 
 
-def _corner_normals(surface, charts, uv):
+def check_angle(value):
+    if value is None:
+        return None
+    if np.ndim(value) or isinstance(value, (bool, np.bool_)) or not 0 < float(value) <= np.pi:
+        raise ValueError("normal_tolerance must be in (0, pi] radians")
+    return float(value)
+
+
+def _corner_normals(surface, charts, uv, samples=None):
     """Choose each one-sided limit toward the triangle's UV centroid."""
-    result = np.empty((*uv.shape[:2], 3))
+    result = np.empty((len(uv), 3 if samples is None else 7, 3))
     for chart, group in _groups(charts):
         args = () if chart == -1 else (int(chart),)
         for start in range(0, len(group), 2048):
@@ -168,6 +182,19 @@ def _corner_normals(surface, charts, uv):
             # Compare differences directly. A rounded centroid can coincide
             # with a knot on translated or very narrow parameter intervals.
             negative = corners[:, [1, 2, 0]] - corners < corners - corners[:, [2, 0, 1]]
+            if samples is not None:
+                # Midpoints of a constrained edge take the limit on the
+                # side of its opposite corner. A rounded centroid may land
+                # on an extreme coordinate of a very narrow triangle.
+                extra = samples[rows]
+                sides = (
+                    np.concatenate(
+                        (corners[:, [2, 0, 1]], corners.min(axis=1, keepdims=True)), axis=1
+                    )
+                    < extra
+                )
+                corners = np.concatenate((corners, extra), axis=1)
+                negative = np.concatenate((negative, sides), axis=1)
             code = negative[..., 0] * 2 + negative[..., 1]
             for i, side in enumerate(("++", "+-", "-+", "--")):
                 r, k = np.nonzero(code == i)
@@ -187,8 +214,12 @@ def tessellate(
     bounded=False,
     normals=False,
     conform_creases=False,
+    normal_tolerance=None,
 ):
     check_options(bounded, normals, conform_creases)
+    normal_tolerance = check_angle(normal_tolerance)
+    if normal_tolerance is not None:
+        conform_creases = normals = True
     tolerance = _positive(tolerance, "chord_tolerance")
     depth = count(max_depth, "max_depth")
     limit = count(max_triangles, "max_triangles")
@@ -204,6 +235,7 @@ def tessellate(
         bounded=bounded,
         normals=normals,
         conform_creases=conform_creases,
+        normal_tolerance=normal_tolerance,
     )
 
 
@@ -279,6 +311,7 @@ def _refine(
     bounded=False,
     normals=False,
     conform_creases=False,
+    normal_tolerance=None,
 ):
     """Append new vertices while keeping any paired boundary segments intact."""
     origin = surface._origin
@@ -290,6 +323,7 @@ def _refine(
     spans = np.array([u1 - u0, v1 - v0])
     bounds = TessellationBounds(surface, charts) if bounded else None
     upper, kept = None, ()
+    angular, corner_normals = None, None
     reason = None
     for level in range(depth + 1):
         triangles, uv, charts, _ = state
@@ -325,7 +359,17 @@ def _refine(
                 else np.where(fixed[edges].any(axis=1), tolerance, np.inf)
             )
             upper = _enclose(bounds, charts, uv, xyz, error, kept, targets)
-        if worst <= tolerance and (upper is None or upper.max() <= tolerance) and not separate:
+        if normal_tolerance is not None:
+            directions = _corner_normals(surface, charts, uv, samples)
+            angular = normal_angles(vertices[triangles], directions).max(axis=1)
+            angular.setflags(write=False)
+            corner_normals = directions[:, :3]
+        if (
+            worst <= tolerance
+            and (upper is None or upper.max() <= tolerance)
+            and (angular is None or angular.max() <= normal_tolerance)
+            and not separate
+        ):
             break
         # Vertices are never replaced. A finer pass would inherit this error.
         if vertex_error > tolerance:
@@ -339,6 +383,8 @@ def _refine(
             break
 
         failed = _mark_edges(uv, spans, error, upper, tolerance)
+        if angular is not None:
+            failed[angular > normal_tolerance] = True
         split = np.zeros(first.size, dtype=bool)
         split[edges[failed]] = True
         if constraints is not None:
@@ -382,7 +428,14 @@ def _refine(
     boundary = _pairs(triangles, boundary)
     for array in (vertices, *state, boundary):
         array.setflags(write=False)
-    corner_normals = _corner_normals(surface, charts, uv) if normals and reason is None else None
+    if reason is not None:
+        corner_normals = None
+    elif angular is not None:
+        # Release the additional four samples on a successful snapshot.
+        corner_normals = corner_normals.copy()
+        corner_normals.setflags(write=False)
+    elif normals:
+        corner_normals = _corner_normals(surface, charts, uv)
     return TrimMesh(
         vertices,
         *state,
@@ -394,4 +447,5 @@ def _refine(
         upper,
         corner_normals,
         crease_edges(surface, state, _groups(charts)) if conform_creases else None,
+        angular,
     )

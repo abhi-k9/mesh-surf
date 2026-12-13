@@ -34,6 +34,14 @@ def audit():
             f"chord {tolerance:.3g}  {len(m.triangles)} triangles  worst corner {np.degrees(m.max_corner_angle):.4f} degrees"
         )
 
+    for degrees in (15, 8, 5, 2):
+        m = v.tessellate(chord_tolerance=0.2, normal_tolerance=np.deg2rad(degrees))
+        assert not m.truncated and m.max_normal_error <= np.deg2rad(degrees)
+        assert m.max_corner_angle <= m.max_normal_error
+        print(
+            f"target {degrees} degrees  {len(m.triangles)} triangles  measured {np.degrees(m.max_normal_error):.4f} degrees"
+        )
+
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)

@@ -527,6 +527,8 @@ With this option, `mesh.crease_edges` is a read-only `(E, 2)` integer array inde
 
 Use `mesh.corner_angles` for the read-only `(T, 3)` angular differences between the oriented triangle normal and each analytic corner normal. `mesh.max_corner_angle` gives the largest in **radians**. Both are computed on demand on trim meshes, shells and solids. They are `None` without corner normals. A collapsed or numerically singular facet reports infinity. [Quadratic bowl comparison](research/connected-cages/angles.md)
 
+To refine against an angular target, use `trim.tessellate(chord_tolerance=0.01, normal_tolerance=0.1)`. The optional limit in radians must be positive and at most π. It enables crease conformity and corner normals. The tessellator checks both tolerances and records the largest angular discrepancy at three corners, three edge midpoints and the centroid of every triangle in `normal_errors`. `max_normal_error` gives the overall maximum, including on the last pass of a truncated result. Both are `None` without an angular target. This is a sampled angular check even when `bounded=True` is used for position.
+
 ### Check tessellation accuracy and limits
 
 Set `chord_tolerance` on `intersection_graph` to control how finely the cut is traced. Tessellation refines the **existing UV polygons** using a separate model-space `chord_tolerance` (default `0.001`). The tessellator measures `max_error` at triangle corners, edge midpoints, centroids and spline cell probes. It compares the spline in local coordinates with the **actual stored triangles**. The default can miss peaks between probes. Neither mode can recover missing cut detail.

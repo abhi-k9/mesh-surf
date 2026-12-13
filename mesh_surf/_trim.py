@@ -202,6 +202,7 @@ class TrimmedSurface:
         bounded=False,
         normals=False,
         conform_creases=False,
+        normal_tolerance=None,
     ):
         """Refine selected UV polygons by model-space interpolation error.
 
@@ -211,6 +212,8 @@ class TrimmedSurface:
         certify floating-point arithmetic. Check truncated and reason.
         normals=True adds analytic unit normals per corner to complete
         meshes. An undefined corner normal raises ValueError.
+        normal_tolerance sets a sampled angular limit in radians and
+        enables both corner normals and crease constraints.
         conform_creases=True inserts C0 knot segments before refinement.
         """
         self._check()
@@ -223,4 +226,5 @@ class TrimmedSurface:
             bounded=bounded,
             normals=normals,
             conform_creases=conform_creases,
+            normal_tolerance=normal_tolerance,
         )
