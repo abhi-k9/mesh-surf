@@ -390,7 +390,6 @@ def _integral(
     order=0,
     about=None,
     density=1.0,
-    joint=None,
 ):
     if area_tolerance is not None:
         if np.ndim(area_tolerance) or not 0 < float(area_tolerance) < np.inf:
@@ -399,6 +398,30 @@ def _integral(
         area_tolerance = float(area_tolerance)
     depth = count(max_depth, "max_depth")
     limit = count(max_elements, "max_elements")
+    source, elements, labels, evaluate, split = _prepare(
+        surface, bounds, chart, limit, subdivision, method, order
+    )
+    surface = source
+    summary, priority = _area_summary, _area_width
+    if order == 1:
+        summary, priority = partial(_centroid.summarize, surface._origin), _centroid.priority
+    if order == 2:
+        summary, priority = (
+            partial(_inertia_bounds.summarize, surface._origin, about, density),
+            _inertia_bounds.priority,
+        )
+
+    def done(result):
+        return area_tolerance is None or result.width <= area_tolerance
+
+    with np.errstate(all="ignore"):
+        state = _Partition.initial(elements, labels, evaluate, limit)
+        result, _ = _integrate(state, evaluate, depth, limit, split, summary, priority, done)
+        return result
+
+
+def _prepare(surface, bounds, chart, limit, subdivision, method, order):
+    """Construct one native domain and its batched evaluation closure."""
     trimmed = isinstance(surface, TrimmedSurface)
     if subdivision not in ("quarters", "directional"):
         raise ValueError("subdivision must be quarters or directional")
@@ -450,23 +473,4 @@ def _integral(
                 result[rows] = measure(cells[key], boxes[rows], *options)
         return result
 
-    summary, priority = _area_summary, _area_width
-    if order == 1:
-        summary, priority = partial(_centroid.summarize, surface._origin), _centroid.priority
-    if order == 2:
-        summary, priority = (
-            partial(_inertia_bounds.summarize, surface._origin, about, density),
-            _inertia_bounds.priority,
-        )
-    if joint is not None:
-        summary, priority = partial(joint.summarize, surface._origin), joint.priority
-
-    def done(result):
-        if joint is not None:
-            return not result.unmet
-        return area_tolerance is None or result.width <= area_tolerance
-
-    with np.errstate(all="ignore"):
-        state = _Partition.initial(elements, labels, evaluate, limit)
-        result, _ = _integrate(state, evaluate, depth, limit, split, summary, priority, done)
-        return result
+    return surface, elements, labels, evaluate, split
