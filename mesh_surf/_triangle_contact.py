@@ -1,30 +1,9 @@
 """Exact triangle intersections on a common dyadic grid, with rounded output."""
 
 from fractions import Fraction
+from itertools import chain
 
-
-def _lattice(a, b):
-    """Embed the six binary64 positions in a single integer coordinate system."""
-    ratios = [x.as_integer_ratio() for tri in (a, b) for p in tri for x in p]
-    scale = max(d for _, d in ratios)  # all denominators are powers of two
-    coords = [n * (scale // d) for n, d in ratios]
-    points = [tuple(coords[i : i + 3]) for i in range(0, 18, 3)]
-    return points[:3], points[3:], scale
-
-
-def _sub(a, b):
-    return a[0] - b[0], a[1] - b[1], a[2] - b[2]
-
-
-def _cross(a, b):
-    x, y, z = a
-    u, v, w = b
-    return y * w - z * v, z * u - x * w, x * v - y * u
-
-
-def _normal(tri):
-    a, b, c = tri
-    return _cross(_sub(b, a), _sub(c, a))
+from ._dyadic import cross, lattice, normal, subtract
 
 
 def _heights(tri, origin, normal):
@@ -50,7 +29,7 @@ def _coplanar(a, b, normal):
     polygon = a
     for i, end in enumerate(b):
         start = b[i - 1]
-        inward = _cross(normal, _sub(end, start))
+        inward = cross(normal, subtract(end, start))
         heights = _heights(polygon, start, inward)
         if max(heights) < 0:
             return []
@@ -60,7 +39,7 @@ def _coplanar(a, b, normal):
 
 
 def _intersection(a, b):
-    na, nb = _normal(a), _normal(b)
+    na, nb = normal(a), normal(b)
     da, db = _heights(a, b[0], nb), _heights(b, a[0], na)
     if min(da) > 0 or max(da) < 0 or min(db) > 0 or max(db) < 0:
         return None
@@ -71,7 +50,7 @@ def _intersection(a, b):
         return ("overlap" if len(polygon) >= 3 else "touch"), polygon
 
     # The two sections lie on one line. Order both by a nonconstant coordinate.
-    direction = _cross(na, nb)
+    direction = cross(na, nb)
     axis = max(range(3), key=lambda k: abs(direction[k]))
     left = _clip(a, da, section=True)
     right = _clip(b, db, section=True)
@@ -94,9 +73,10 @@ def contact(a, b, shared):
 
     shared contains local corners of A. For independent meshes it is empty.
     """
-    a, b, scale = _lattice(a, b)
+    points, scale = lattice(chain(a, b))
+    a, b = points[:3], points[3:]
     # Two different planes can only meet along the shared line.
-    if len(shared) == 2 and any(_heights(b, a[0], _normal(a))):
+    if len(shared) == 2 and any(_heights(b, a[0], normal(a))):
         return None
     result = _intersection(a, b)
     if result is None:
