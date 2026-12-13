@@ -65,3 +65,16 @@ class CenteredTests(unittest.TestCase):
         self.assertTrue(r.converged)
         self.assertTrue(r.lower <= np.sqrt(5) / 2 + np.arcsinh(2) / 4 <= r.upper)
         self.assertEqual(surface_area(panel, **opts).reason, "parameter_precision")
+
+    def test_mixed_axis_costs(self):
+        b = np.nextafter(1.0, 2.0)
+        knots = ([0, 0, 0, 1, 1, 1], [1, 1, b, 2, 2])
+        panel = SplinePanel(
+            [[[x, y, z] for y in (0, 1, 2)] for x, z in [(0, 0), (0.5, 1), (1, 0)]],
+            degree=(2, 1),
+            knots=knots,
+        )
+        r = surface_area(panel, subdivision="directional", max_elements=4, area_tolerance=0.001)
+        self.assertEqual(r.elements_checked, 4)
+        self.assertEqual(r.reason, "element_limit")
+        self.assertTrue(r.lower <= np.sqrt(5) + np.arcsinh(2) / 2 <= r.upper)
