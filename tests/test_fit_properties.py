@@ -1,0 +1,51 @@
+"""Physical tolerance comparisons during trim meshing."""
+
+import unittest
+
+from mesh_surf import tessellate_to_properties
+
+if __package__:
+    from .test_area import cylinder, plane, whole
+else:
+    from test_area import cylinder, plane, whole
+
+
+class PropertyMeshTests(unittest.TestCase):
+    def test_sheet(self):
+        result = tessellate_to_properties(
+            whole(plane()),
+            mass_tolerance=1e-8,
+            centroid_tolerance=1e-8,
+            inertia_tolerance=1e-8,
+            bounded=True,
+        )
+        self.assertTrue(result.converged)
+        self.assertEqual(result.passes, 1)
+        self.assertTrue(result.check.passed)
+        self.assertLessEqual(result.mesh.error_bound, 0.001)
+
+    def test_curve(self):
+        result = tessellate_to_properties(
+            whole(cylinder()), chord_tolerance=1.0, mass_tolerance=0.05
+        )
+        self.assertTrue(result.converged)
+        self.assertGreater(result.passes, 1)
+        self.assertGreater(len(result.mesh.triangles), 2)
+        self.assertLessEqual(result.check.errors.mass[1], 0.05)
+
+    def test_limits(self):
+        trim = whole(cylinder())
+        for opts, reason in (
+            ({"max_passes": 1}, "pass_limit"),
+            ({"max_elements": 2}, "integration_element_limit"),
+            ({"mesh_depth": 0, "chord_tolerance": 0.001}, "mesh_depth_limit"),
+        ):
+            r = tessellate_to_properties(
+                trim, mass_tolerance=0.05, **{"chord_tolerance": 1.0, **opts}
+            )
+            self.assertFalse(r.converged)
+            self.assertEqual(r.reason, reason)
+        with self.assertRaisesRegex(ValueError, "tolerance"):
+            tessellate_to_properties(trim)
+        with self.assertRaisesRegex(TypeError, "TrimmedSurface"):
+            tessellate_to_properties(plane(), mass_tolerance=0.05)

@@ -1,0 +1,91 @@
+"""Select a trimmed tessellation against geometric mass-property limits."""
+
+from dataclasses import dataclass
+
+from ._properties import FacetCheck, SurfaceIntegration, _error_targets
+from ._spatial import count
+from ._tessellate import TrimMesh
+from ._trace import _positive
+from ._trim import TrimmedSurface
+
+
+@dataclass(frozen=True, eq=False)
+class PropertyMesh:
+    """Latest candidate plus the physical error decision when available."""
+
+    mesh: TrimMesh
+    check: FacetCheck | None
+    chord_tolerance: float
+    passes: int
+    elements_checked: int
+    reason: str | None
+
+    @property
+    def converged(self):
+        return self.reason is None
+
+
+def tessellate_to_properties(
+    trim,
+    *,
+    chord_tolerance=1e-3,
+    mass_tolerance=None,
+    centroid_tolerance=None,
+    inertia_tolerance=None,
+    density=1.0,
+    about=None,
+    max_passes=6,
+    max_triangles=200000,
+    max_elements=100000,
+    integration_depth=8,
+    mesh_depth=10,
+    subdivision="quarters",
+    bounded=False,
+):
+    """Tighten the chord target until all selected physical errors pass.
+
+    Mesh depth is per tessellation pass. The integration budget spans the
+    entire search. A budget failure or inconclusive comparison stops refinement.
+    """
+    if not isinstance(trim, TrimmedSurface):
+        raise TypeError("expected a TrimmedSurface")
+    _error_targets(mass_tolerance, centroid_tolerance, inertia_tolerance)
+    passes = count(max_passes, "max_passes")
+    if not passes:
+        raise ValueError("max_passes must be positive")
+    chord = _positive(chord_tolerance, "chord_tolerance")
+    plan = SurfaceIntegration(trim, subdivision=subdivision)
+    for step in range(1, passes + 1):
+        mesh = trim.tessellate(
+            chord_tolerance=chord,
+            bounded=bounded,
+            conform_creases=True,
+            max_depth=mesh_depth,
+            max_triangles=max_triangles,
+        )
+        check = None
+        if mesh.truncated:
+            reason = "mesh_" + mesh.reason
+        else:
+            check = plan.check_facets(
+                mesh,
+                mass_tolerance=mass_tolerance,
+                centroid_tolerance=centroid_tolerance,
+                inertia_tolerance=inertia_tolerance,
+                about=about,
+                density=density,
+                max_depth=integration_depth,
+                max_elements=max_elements,
+            )
+            if check.passed:
+                reason = None
+            elif not check.decided:
+                reason = "integration_" + check.reason
+            elif step == passes:
+                reason = "pass_limit"
+            elif chord * 0.25 == 0:
+                reason = "chord_precision"
+            else:
+                chord *= 0.25
+                continue
+        return PropertyMesh(mesh, check, chord, step, plan.work.elements_checked, reason)

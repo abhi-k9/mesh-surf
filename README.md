@@ -570,6 +570,10 @@ Use `errors.check(mass_tolerance=0.01, centroid_tolerance=0.001)` to check one o
 
 `plan.check_facets(mesh, mass_tolerance=0.01)` refines the spline integration until the triangular sheet passes all selected physical error limits or exceeds one. It holds the mesh fixed. If the budget expires before a decision, inspect `reason` and resume with a larger cap. In `measure` the tolerances control interval widths, while in `check_facets` they limit discrepancies.
 
+### Choose a mesh by physical error
+
+`tessellate_to_properties(trim, chord_tolerance=0.1, mass_tolerance=0.01)` starts with a crease-conforming tessellation of the retained UV region. Select mass, centroid or inertia limits and supply matching `density` and `about` if needed. When the comparison proves a limit is exceeded, it quarters the chord target and tries again, for at most `max_passes` (default 6). `max_elements` and `integration_depth` limit the shared integration. `mesh_depth` and `max_triangles` constrain tessellation. Check `converged`, `reason` and `check` before using `mesh`. An incomplete mesh has no comparison. Use `bounded=True` to request numerical full-triangle chord bounds as well.
+
 ## Check normal variation before meshing
 
 `normal_cone(surface, bounds, chart=0)` returns a `NormalCone` over `(u0, u1, v0, v1)`. Omit `chart` for a panel and omit `bounds` for the whole native domain. By default the axis follows the center normal. Pass `direction=(0, 0, 1)` for a fixed orientation or if the center normal is undefined. `half_angle` is a numerical upper angle in radians. Infinity means regularity is unresolved. A crease on the perimeter contributes only the inward limit. The query covers the full rectangle, including both sides of any crease strictly inside.
