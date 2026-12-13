@@ -9,7 +9,7 @@ import numpy as np
 from . import _centroid, _inertia_bounds
 from ._bounds import Bounds
 from ._cell_bounds import _PAD, native_cells, overlaps
-from ._centered import centered
+from ._centered import centered, mean_samples
 from ._creases import conform
 from ._normal_bounds import _cross_box
 from ._normal_cone import _window
@@ -59,6 +59,7 @@ def _roots(cells, rect):
 def _measure(cells, boxes, center=None, order=0, tri=None):
     """Bound the area density over each rectangle in its unit coordinates."""
     low, high = boxes.transpose(1, 0, 2)
+    samples = mean_samples(*center, low, high, tri) if center is not None else None
     positions = _centroid.PositionRange(len(boxes)) if order else None
     spans = high - low
     lower = np.full(len(boxes), np.inf)
@@ -80,7 +81,8 @@ def _measure(cells, boxes, center=None, order=0, tri=None):
             )
         if center is not None:
             a, b = centered(
-                *center,
+                samples,
+                rows,
                 low[rows],
                 high[rows],
                 fields,
@@ -89,7 +91,6 @@ def _measure(cells, boxes, center=None, order=0, tri=None):
                 inside,
                 a,
                 b,
-                None if tri is None else tri[rows],
             )
         a, b = np.ldexp(a * scale, exponent), np.ldexp(b * scale, exponent)
         a = np.maximum(0, np.nextafter(a, 0))
@@ -98,7 +99,7 @@ def _measure(cells, boxes, center=None, order=0, tri=None):
         np.maximum.at(upper, rows, b)
     good = (lower >= 0) & (upper >= lower) & np.isfinite(upper)
     area = np.column_stack((np.where(good, lower, 0.0), np.where(good, upper, np.inf)))
-    return positions.enclose(*center, low, high, area, tri, order) if order else area
+    return positions.enclose(samples, low, high, area, tri, order) if order else area
 
 
 def _total(values):

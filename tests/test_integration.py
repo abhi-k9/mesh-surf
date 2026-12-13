@@ -210,3 +210,15 @@ class InertiaTests(unittest.TestCase):
         trim = TrimmedSurface(s, report, keep=report.locate(0, 0))
         result = surface_inertia(trim, tolerance=1e-8)
         self.check(result, facet_mass_properties(trim.tessellate()).inertia)
+
+    def test_one_jet_per_batch(self):
+        from unittest.mock import patch
+
+        for measure in (surface_inertia, surface_centroid):
+            s = plane()
+            view = whole(s)
+            with patch.object(s, "_evaluate", wraps=s._evaluate) as spy:
+                r = measure(view)
+                self.assertTrue(r.converged)
+                self.assertEqual(spy.call_count, 1)
+                self.assertEqual(spy.call_args.args[-1], 1)

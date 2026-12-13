@@ -23,3 +23,5 @@ Weights affect both numerator and denominator of the centroid. At a trial coordi
 ## Local covariance
 
 The area-weighted covariance of each element contributes to its inertia in addition to the displacement of its own centroid. For a linear map L about the UV mean, uniform second moments are the sum of outer products of the two mapped rectangle span vectors divided by 12. On a triangle use the three mapped vertex deviations with the same divisor. The derivative intervals bound the difference between the actual displacement and L. A separate error term bounds reweighting by the varying area density and subtracting the weighted mean. Intersect this estimate with the unconditional displacement bound.
+
+The integration batch evaluates positions and first partials together at the mean sites. All cell intersections index the same samples. This avoids a repeated position evaluation for each centroid or inertia batch. The default range-only area path needs no samples.

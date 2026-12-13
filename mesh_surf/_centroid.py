@@ -7,7 +7,6 @@ import numpy as np
 
 from ._bounds import Bounds
 from ._cell_bounds import _PAD
-from ._centered import mean_site
 from ._covariance import covariance
 
 
@@ -57,10 +56,8 @@ class PositionRange:
         np.minimum.at(self.lo, rows, np.stack((u.lo, v.lo), axis=1))
         np.maximum.at(self.hi, rows, np.stack((u.hi, v.hi), axis=1))
 
-    def enclose(self, surface, key, low, high, area, tri, order):
-        sites, shift = mean_site(low, high, tri)
-        args = () if key == -1 else (int(key),)
-        p = surface._evaluate(*args, *sites.T, "++", 0, local=True)[0]
+    def enclose(self, samples, low, high, area, tri, order):
+        sites, shift, p = samples.sites, samples.shift, samples.point
         delta = np.maximum(sites - low, high - sites)
         speed = Bounds(self.lo, self.hi).max_abs()
         variation = (speed * delta[:, :, None]).sum(axis=1)
