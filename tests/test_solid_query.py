@@ -82,6 +82,19 @@ class SolidQueryTests(unittest.TestCase):
         assert_allclose(r.source_distance_bounds[:, 1], [0.21, 0.46], atol=1e-12)
         self.assertTrue((r.sources == 1).all())
 
+    def test_facet_normals_follow_material_winding_and_selected_bounds(self):
+        s = solid(cube(2), cube(1))
+        hit = self.checked(s, np.array([[0.9, 0, 0], [2.1, 0, 0]]))
+        assert_allclose(hit.facet_normals, [[-1, 0, 0], [1, 0, 0]], atol=1e-14)
+        self.assertIsNone(hit.source_normal_bounds)
+        meshes, joins = box()
+        tagged = [replace(m, normal_bounds=np.full(2, 0.01 * i)) for i, m in enumerate(meshes)]
+        s = classify_solid(assemble_shell(*tagged, joins=joins))
+        r = self.checked(s, np.array([0.5, 0.5, 1.2]))
+        self.assertAlmostEqual(r.source_normal_bounds, 0.01)
+        assert_allclose(r.facet_normals, [0, 0, 1])
+        self.assertEqual(query_solid(s, np.empty((0, 3))).facet_normals.shape, (0, 3))
+
     def test_nested_layers_and_face_ties(self):
         s = solid(cube(5), cube(3), cube(1))
         x = [0, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 6]
