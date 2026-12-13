@@ -5,3 +5,5 @@ At any native site, `move.normal_rotation(*site, side="++")` returns the smaller
 ## Check the entire path at a site
 
 Use `r = move.fold_sample(*site)`. With weights fixed the tangents vary linearly in the drag fraction. Project their cross product onto the original cross product and divide by its squared length. The result starts at one. Compare both endpoints and any interior minimum of this quadratic. `r.ratio` gives the minimum and `r.fraction` locates it. A nonpositive value indicates loss of orientation in the original tangent plane. A ninety-degree turn can also cause this without a surface singularity. A singular starting parametrization has no such ratio.
+
+`move.affected_windows()` covers all potentially affected panel cells or connected chart sectors. Shared IDs contribute every incident chart. The result can include unchanged points, including outer edges of supports. A no-op returns an empty tuple.
