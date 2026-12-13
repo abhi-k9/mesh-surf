@@ -503,16 +503,25 @@ print(trim.contains([0.1, 0.5], 0.5))  # [ True False]
 print(trim.normal(0.1, 0.5))
 assert trim.basis(0.1, 0.5) == bowl.basis(0.1, 0.5)
 
-mesh = trim.tessellate(chord_tolerance=0.002)
+mesh = trim.tessellate(chord_tolerance=0.002, normals=True)
 if mesh.truncated:
     raise RuntimeError(f"{mesh.reason} with sampled error {mesh.max_error:g}")
 triangles_xyz = mesh.vertices[mesh.triangles]
+assert mesh.corner_normals.shape == triangles_xyz.shape
 ```
 
 - Use `(u, v)` on panels or `(chart, u, v)` on meshes. `contains` includes the boundary. `on_boundary` detects cuts and natural boundaries, including a slit with the same region on both sides. Uncut chart seams are interior. `regions.locate` gives all possible region IDs on a cut.
 - Pass one index or an iterable to `keep`. Each region remains a separate face, even if both sides of a cut are selected. The constructor rejects empty, tentative, stale and mismatched partitions. After editing either input, `trim.stale` becomes true. Rebuild the graph, partition and view.
 - `point`, `normal`, `frame`, `derivatives`, `basis`, `diagnostics`, `shape_operator` and `principal_curvatures` accept the original `side=` option. Choose the chart and knot side for one-sided values. A batch containing an excluded point raises `ValueError`. Filter it with `contains` first.
 - `TrimMesh` stores read-only `vertices`, indexed `triangles` and oriented `boundary_edges`. Per-triangle `charts` (−1 on panels), `regions` and `uv` of shape `(triangle_count, 3, 2)` preserve the source addresses. Shared seam positions have one vertex index. Each incident chart retains its own UVs for evaluating normals.
+
+### Keep one-sided normals at creases
+
+Pass `normals=True` to `tessellate` or `synchronize_trims`. On a complete mesh, `corner_normals[i, j]` is the oriented unit normal of the source spline at `uv[i, j]` in `charts[i]`. The read-only XYZ vectors follow **triangle corners**. Shared vertex IDs can have distinct normals on each face. At a knot the evaluation takes the side toward the UV triangle centroid, using the plus side on a tie.
+
+The option samples the source surface after meshing. It does not insert edges along knots or bound angular variation within a triangle. A triangle spanning a crease may still shade across it. The field is `None` by default and on truncated meshes. Undefined normals raise `ValueError` for a single trim. Synchronization reports `undefined_normal` and withholds both meshes. [Examples and checks](research/connected-cages/frames.md#triangle-corners)
+
+### Check tessellation accuracy and limits
 
 Set `chord_tolerance` on `intersection_graph` to control how finely the cut is traced. Tessellation refines the **existing UV polygons** using a separate model-space `chord_tolerance` (default `0.001`). The tessellator measures `max_error` at triangle corners, edge midpoints, centroids and spline cell probes. It compares the spline in local coordinates with the **actual stored triangles**. The default can miss peaks between probes. Neither mode can recover missing cut detail.
 
@@ -576,7 +585,7 @@ lid_regions = surface_regions(plane, graph, side="second")
 (disk,) = lid_regions.locate(0.5, 0.5)
 basin = TrimmedSurface(bowl, regions, keep=inner)
 lid = TrimmedSurface(plane, lid_regions, keep=disk)
-pair = synchronize_trims(basin, lid, gap_tolerance=0.0002, chord_tolerance=0.002)
+pair = synchronize_trims(basin, lid, gap_tolerance=0.0002, chord_tolerance=0.002, normals=True)
 if pair.issues:
     raise RuntimeError(pair.issues)
 
@@ -632,6 +641,7 @@ assert not open_bowl.watertight and len(open_bowl.boundary_loops) == 1
 
 shell = assemble_shell(pair)
 assert shell.watertight, shell.issues
+assert shell.corner_normals.shape == (len(shell.triangles), 3, 3)
 (body,) = shell.components
 assert body.genus == 0 and body.euler_characteristic == 2
 print(body.volume, "mesh volume,", shell.flipped.sum(), "triangles reversed")
@@ -643,6 +653,7 @@ assert checked.watertight and not checked.flipped.any()
 
 - A synchronized pair contributes two sources in graph order. A single `TrimMesh` contributes one. Only sources sharing the **same vertex array** share indices automatically. Independent arrays stay separate even at identical coordinates. Failed pairs and truncated meshes raise `ValueError`.
 - Triangle rows stay in source order. For row `i`, `shell.sources[i]`, `shell.charts[i]`, `shell.regions[i]` and `shell.uv[i]` identify the original surface and its three parameter addresses. Reversals reorder the UVs too. `shell.vertex_maps[k]` maps source `k`'s vertex IDs to the assembled table.
+- If every input includes `corner_normals`, shell assembly carries them forward. Reversing a face reverses the corner order and negates the normals. `classify_solid` applies the same rule to inward-facing cavity boundaries. Mixed inputs with and without normals give `shell.corner_normals = None`.
 - Inspect `boundary_edges` even when `issues` is empty. An open sheet can be a valid manifold. On orientable manifolds each `boundary_loops` entry repeats its starting ID. On invalid topology use `issue.reason`, `issue.vertices` and `issue.faces` to locate the defect.
 - Open components keep their first triangle's orientation. Closed components with reliable volume are oriented independently toward positive volume. **Watertightness is a local mesh check.** Check [interference](#check-shell-interference) separately before interpreting volume. The reported volume is for the triangles and depends on tessellation accuracy.
 

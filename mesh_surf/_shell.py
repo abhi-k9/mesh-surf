@@ -76,6 +76,7 @@ class ShellReport:
     uv: np.ndarray | None = None
     vertex_maps: tuple[np.ndarray, ...] = ()
     max_join_gap: float = 0.0
+    corner_normals: np.ndarray | None = None
 
     @property
     def boundary_loops(self):
@@ -231,6 +232,7 @@ def assemble_shell(*parts, joins=(), tolerance=1e-8):
     using the same vertices array share IDs. Each optional join is a pair
     of (source, vertex_ids) chains in corresponding order. Every vertex
     group must fit the model-space diameter tolerance. No proximity search.
+    If all sources supply corner normals, reorient them with the faces.
     """
     if np.ndim(tolerance) or not isfinite(float(tolerance)) or float(tolerance) < 0:
         raise ValueError("tolerance must be finite and nonnegative")
@@ -257,6 +259,9 @@ def assemble_shell(*parts, joins=(), tolerance=1e-8):
             or mesh.regions.shape != (n,)
         ):
             raise ValueError("invalid trim metadata")
+        normals = mesh.corner_normals
+        if normals is not None and (normals.shape != (n, 3, 3) or not np.isfinite(normals).all()):
+            raise ValueError("invalid trim corner normals")
         faces.append(tri + offsets[key])
         sources.append(np.full(n, i, dtype=np.intp))
     maps = [np.arange(len(m.vertices), dtype=np.intp) + offsets[id(m.vertices)] for m in meshes]
@@ -266,6 +271,11 @@ def assemble_shell(*parts, joins=(), tolerance=1e-8):
     report = _analyze(vertices, triangles)
     uv = np.concatenate([mesh.uv for mesh in meshes])
     uv[report.flipped] = uv[report.flipped, ::-1]
+    normals = None
+    if all(m.corner_normals is not None for m in meshes):
+        normals = np.concatenate([m.corner_normals for m in meshes])
+        normals[report.flipped] = -normals[report.flipped, ::-1]
+        _freeze(normals)
     return replace(
         report,
         sources=_freeze(np.concatenate(sources)),
@@ -274,4 +284,5 @@ def assemble_shell(*parts, joins=(), tolerance=1e-8):
         uv=_freeze(uv),
         vertex_maps=tuple(map(_freeze, maps)),
         max_join_gap=gap,
+        corner_normals=normals,
     )

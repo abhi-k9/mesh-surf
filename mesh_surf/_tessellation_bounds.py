@@ -10,11 +10,6 @@ import numpy as np
 from ._cell_bounds import _PAD, native_cells, overlaps
 
 
-def check_bounded(bounded):
-    if not isinstance(bounded, (bool, np.bool_)):
-        raise TypeError("bounded must be a boolean")
-
-
 def local_points(surface, chart, uv):
     """Evaluate before world rounding, including for the cell probe cache."""
     args = () if chart == -1 else (int(chart),)
