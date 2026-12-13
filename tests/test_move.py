@@ -175,3 +175,18 @@ class MoveTests(unittest.TestCase):
         np.testing.assert_allclose([s.point(*x) for x in sites], old + [0.1, 0, 0], atol=1e-14)
         with self.assertRaisesRegex(ValueError, "stale"):
             editor.plan(old)
+
+    def test_inspect_neighbor_before_commit(self):
+        s = mixed(corner_rule="regular")
+        h = s.insert_edge_point(1, 2)
+        s.set_weight(h, 1.8)
+        p = plan_point_move(s, (4, 0.1, 0.4), [0, 0, 0.1], relative=True)
+        sites = [(f, u, v) for f in range(7) for u, v in ((0, 0), (0.41, 0.02), (0.7, 0.35))]
+        old = np.array([s.point(*x) for x in sites])
+        delta = np.array([p.offset_at(*x) for x in sites])
+        self.assertGreater(np.linalg.norm(delta[4]), 1e-4)
+        self.assertLessEqual(np.linalg.norm(delta, axis=1).max(), p.deviation_bound)
+        p.apply()
+        np.testing.assert_allclose(np.array([s.point(*x) for x in sites]) - old, delta, atol=2e-15)
+        with self.assertRaisesRegex(ValueError, "stale"):
+            p.offset_at(0, 0, 0)

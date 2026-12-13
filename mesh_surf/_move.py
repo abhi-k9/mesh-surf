@@ -26,6 +26,13 @@ class PointMove:
     def stale(self):
         return self._owner._revision is not self._revision
 
+    def offset_at(self, *site):
+        """Predict the displacement at any scalar site before committing."""
+        if self.stale:
+            raise ValueError("stale point move")
+        row = self._owner.basis(*site)
+        return _offset(row, dict(self.motions))
+
     def apply(self, *, max_motion=None, max_residual=None):
         """Commit the checked homogeneous rows and return moved control IDs."""
         if self.stale:
@@ -44,6 +51,10 @@ class PointMove:
         for key, h in self._updates:
             self._owner._update(key, h)
         return tuple(i for i, _ in self.motions)
+
+
+def _offset(row, actual):
+    return sum((b * np.asarray(actual[i]) for i, b in row.items() if i in actual), np.zeros(3))
 
 
 def _key(surface, i):
@@ -71,12 +82,7 @@ def _preview(surface, ids, displacements, rows, requested, rank):
         bound = max(bound, float(np.hypot.reduce(change)))
         updates.append((key, after))
     actual = dict(motions)
-    achieved = np.array(
-        [
-            sum((b * np.asarray(actual[i]) for i, b in row.items() if i in actual), np.zeros(3))
-            for row in rows
-        ]
-    )
+    achieved = np.array([_offset(row, actual) for row in rows])
     residual = float(np.hypot.reduce(achieved - requested, axis=1).max())
     if not np.isfinite(residual) or not np.isfinite(bound):
         raise RefinementError("point move exceeds floating-point range")

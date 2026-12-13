@@ -99,6 +99,8 @@ Both planners take `stiffness={control_id: cost, ...}`. A positive finite cost m
 
 For repeated previews at fixed sites, create `editor = PointEditor(surface, sites, controls=..., stiffness=...)` once. Each `editor.plan(targets, relative=True)` reuses the basis rows and component inverses from the starting cage. Apply one preview at the end of the drag. Rebuild after any edit.
 
+Call `move.offset_at(chart, u, v)` or `move.offset_at(u, v)` on a panel to inspect the predicted XYZ displacement at another site before applying the move. This uses the fixed rational basis and rounded control changes, including any motion transmitted by shared controls.
+
 ### Evaluate a point, tangents and normal together
 
 Call `frame(chart, u, v)` on a connected mesh or `frame(u, v)` on a panel. Trimmed views accept the same arguments as their source. The returned `SurfaceFrame` holds four XYZ arrays with the broadcast shape of the parameters.
