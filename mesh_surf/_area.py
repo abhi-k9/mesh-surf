@@ -28,6 +28,16 @@ class AreaBounds:
     def converged(self):
         return self.reason is None
 
+    def error_interval(self, area):
+        """Bound the absolute difference from a nonnegative numerical area."""
+        if np.ndim(area) or not 0 <= float(area) < np.inf:
+            raise ValueError("area must be finite and nonnegative")
+        area = float(area)
+        low = max(0.0, self.lower - area, area - self.upper)
+        high = max(self.upper - area, area - self.lower)
+        with np.errstate(all="ignore"):
+            return float(np.nextafter(low, 0.0)), float(np.nextafter(high, np.inf))
+
     @property
     def width(self):
         return self.upper - self.lower

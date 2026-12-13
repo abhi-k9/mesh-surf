@@ -6,6 +6,8 @@ The [cell grouping study](cell_groups.md) checks derivative bounds across many k
 
 The [crease study](creases.md) checks that tessellation follows finite C⁰ intervals and retains holes. The [angular study](angles.md) compares facet normals with spline normals, tests paired refinement and identifies [a peak missed between samples](angles.md#a-missed-angular-peak).
 
+The [normal bounds study](normal_bounds.md) covers continuous angular checks on trimmed triangles and native windows. The [area study](area.md) compares parameter integration with the area of the stored facets.
+
 **Recommendation.** Use `SplineMesh` for exploring control layouts, influence, creases and local refinement across irregular topology. Keep `SplinePanel` for a tensor-product start with reversible knot editing. Both use rational basis functions and the same local knot splitting code. The main obstacle to curvature-sensitive CAD is the shape near extraordinary vertices. The [curvature experiment](#curvature-test-and-a-trial-correction) below shows why even very good normal agreement is insufficient.
 
 [Python examples](../../README.md#edit-a-connected-spline-cage) · [Source](../../mesh_surf/spline_mesh.py) · [Previous isolated fan experiment](../unstructured-fans/README.md) · [Panel audit](../kernel-audit/README.md)

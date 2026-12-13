@@ -535,6 +535,22 @@ assert mesh.corner_normals.shape == triangles_xyz.shape
 - `point`, `normal`, `frame`, `derivatives`, `basis`, `diagnostics`, `shape_operator` and `principal_curvatures` accept the original `side=` option. Choose the chart and knot side for one-sided values. A batch containing an excluded point raises `ValueError`. Filter it with `contains` first.
 - `TrimMesh` stores read-only `vertices`, indexed `triangles` and oriented `boundary_edges`. Per-triangle `charts` (−1 on panels), `regions` and `uv` of shape `(triangle_count, 3, 2)` preserve the source addresses. Shared seam positions have one vertex index. Each incident chart retains its own UVs for evaluating normals.
 
+### Compare the stored mesh area with the spline
+
+`facet_areas` gives a read-only area per triangle on a trim mesh, shell or solid. `facet_area` sums these values, including the walls of cavities. Compare a complete mesh with the same retained UV region. The interval below describes the absolute difference from the supplied numerical mesh area. A zero lower endpoint means the check cannot resolve a difference.
+
+```python
+from mesh_surf import surface_area, normal_cone
+
+integral = surface_area(trim, area_tolerance=0.1)
+print(integral.lower, integral.upper, integral.reason)
+print(mesh.facet_area, integral.error_interval(mesh.facet_area))
+
+# Test the normal direction over a retained corner of the original bowl.
+cap = normal_cone(bowl, (0, 0.1, 0, 0.1), direction=(0, 0, 1), max_depth=2)
+assert cap.regular and cap.half_angle < 1.0
+```
+
 ### Keep one-sided normals at creases
 
 Pass `normals=True` to `tessellate` or `synchronize_trims`. On a complete mesh, `corner_normals[i, j]` is the oriented unit normal of the source spline at `uv[i, j]` in `charts[i]`. The read-only XYZ vectors follow **triangle corners**. Shared vertex IDs can have distinct normals on each face. At a knot the evaluation takes the side toward the UV triangle centroid, using the plus side on a tie.

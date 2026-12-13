@@ -9,6 +9,7 @@ from ._arrangement import _cross
 from ._cell_bounds import native_cells
 from ._creases import conform, crease_edges
 from ._diagonals import center_fan, improve
+from ._facet_area import FacetArea
 from ._mesh_bounds import mesh_layout
 from ._normal_bounds import normal_bounds, singular_corners
 from ._spatial import count
@@ -19,7 +20,7 @@ from ._triangulate import TriangulationError, triangulate
 
 
 @dataclass(frozen=True, eq=False)
-class TrimMesh(CornerAngles):
+class TrimMesh(CornerAngles, FacetArea):
     """A tessellation snapshot. Panel triangles use chart -1.
 
     vertices is (V,3) in model space. triangles is (T,3) of vertex indices,
