@@ -8,7 +8,7 @@ from ._blocks import matrix_blocks
 from ._chart_coarsen import compact_motion_bound
 from ._lr import RefinementError
 from ._motion import displacement, fold_sample, preview, windows
-from ._motion_bounds import MotionCheck, check_motion
+from ._motion_bounds import MotionCheck, check_motion, limit_motion
 from .panel import SplinePanel
 from .spline_mesh import SplineMesh
 
@@ -88,6 +88,10 @@ class PointMove:
     ):
         """Enclose the normal turn and projected area on all affected windows."""
         return check_motion(self, max_angle, min_area_ratio, max_depth, max_boxes, max_probes)
+
+    def limit_motion(self, *, steps=8, **options):
+        """Bisect toward a longer checked drag, using check_motion options."""
+        return limit_motion(self, steps, **options)
 
     def position_bound(self):
         """Tighten the global movement bound for compact chart handles."""

@@ -235,3 +235,44 @@ def check_motion(move, max_angle, min_area_ratio, max_depth, max_boxes, max_prob
     return MotionCheck(
         lower, upper, checked, angle, area, tuple(issues), limited, witness, ref(move)
     )
+
+
+@dataclass(frozen=True)
+class LimitedMove:
+    """A checked drag prefix and the closest longer trial left unconfirmed."""
+
+    move: object
+    check: MotionCheck
+    fraction: float
+    rejected_fraction: float | None
+    trials: int
+    boxes_checked: int
+
+    def apply(self, **limits):
+        """Commit just the confirmed prefix."""
+        return self.move.apply(guard=self.check, **limits)
+
+
+def limit_motion(move, steps, **options):
+    steps = count(steps, "steps")
+    full = move.check_motion(**options)
+    total = full.boxes_checked
+    if full.clear:
+        return LimitedMove(move, full, 1.0, None, 1, total)
+    left, right = 0.0, 1.0
+    best = move.scaled(0.0)
+    guard = best.check_motion(**options)
+    trials = 1
+    for _ in range(steps):
+        mid = 0.5 * (left + right)
+        if not left < mid < right:
+            break
+        trial = move.scaled(mid)
+        report = trial.check_motion(**options)
+        total += report.boxes_checked
+        trials += 1
+        if report.clear:
+            best, guard, left = trial, report, mid
+        else:
+            right = mid
+    return LimitedMove(best, guard, left, right, trials, total)

@@ -225,3 +225,16 @@ class MotionTests(unittest.TestCase):
         np.testing.assert_allclose(s.point(1, 1), [0.25, 1, 0])
         with self.assertRaisesRegex(ValueError, "stale"):
             p.scaled(0.2)
+
+    def test_limit_motion(self):
+        s = square()
+        p = plan_point_move(s, (1, 1), [-2, 0, 0], relative=True)
+        r = p.limit_motion(steps=10, min_area_ratio=0.25)
+        self.assertLess(r.fraction, 0.375)
+        self.assertGreaterEqual(r.rejected_fraction, 0.375)
+        self.assertEqual(r.trials, 11)
+        self.assertEqual(r.boxes_checked, 11)
+        self.assertEqual(p.scaled(0.1).limit_motion().trials, 1)
+        self.assertEqual(p.limit_motion(steps=0).fraction, 0)
+        r.apply()
+        self.assertGreater(s.point(1, 1)[0], 0.25)
