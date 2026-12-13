@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 from ._properties import FacetCheck, SurfaceIntegration, _error_targets
 from ._spatial import count
-from ._tessellate import TrimMesh, _refine
+from ._tessellate import TrimMesh, _refine, check_angle
 from ._trace import _positive
 from ._trim import TrimmedSurface
 
@@ -41,6 +41,9 @@ def tessellate_to_properties(
     mesh_depth=10,
     subdivision="quarters",
     bounded=False,
+    normals=False,
+    normal_tolerance=None,
+    bound_normals=False,
 ):
     """Tighten the chord target until all selected physical errors pass.
 
@@ -54,6 +57,7 @@ def tessellate_to_properties(
     if not passes:
         raise ValueError("max_passes must be positive")
     chord = _positive(chord_tolerance, "chord_tolerance")
+    angle = check_angle(normal_tolerance, bound_normals)
     plan = SurfaceIntegration(trim, subdivision=subdivision)
     mesh = None
     depth = count(mesh_depth, "mesh_depth")
@@ -63,6 +67,9 @@ def tessellate_to_properties(
             mesh = trim.tessellate(
                 chord_tolerance=chord,
                 bounded=bounded,
+                normals=normals,
+                normal_tolerance=angle,
+                bound_normals=bound_normals,
                 conform_creases=True,
                 max_depth=depth,
                 max_triangles=limit,
@@ -73,7 +80,16 @@ def tessellate_to_properties(
             trim._check()
             state = mesh.triangles, mesh.uv, mesh.charts, mesh.regions
             mesh = _refine(
-                trim.surface, state, chord, depth, limit, conform_creases=True, bounded=bounded
+                trim.surface,
+                state,
+                chord,
+                depth,
+                limit,
+                conform_creases=True,
+                bounded=bounded,
+                normals=normals or angle is not None,
+                normal_tolerance=angle,
+                bound_normals=bound_normals,
             )
         check = None
         if mesh.truncated:

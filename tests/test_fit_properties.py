@@ -70,3 +70,21 @@ class PropertyMeshTests(unittest.TestCase):
         self.assertEqual(r.reason, "mesh_triangle_limit")
         self.assertTrue(r.mesh.truncated)
         self.assertIsNone(r.check)
+
+    def test_angular_limits(self):
+        trim = whole(cylinder())
+        r = tessellate_to_properties(
+            trim, chord_tolerance=1.0, mass_tolerance=0.05, normal_tolerance=0.3, bound_normals=True
+        )
+        self.assertTrue(r.converged)
+        self.assertLessEqual(r.mesh.normal_bound, 0.3)
+        self.assertIsNotNone(r.mesh.corner_normals)
+        with self.assertRaisesRegex(ValueError, "normal_tolerance"):
+            tessellate_to_properties(trim, mass_tolerance=0.05, bound_normals=True)
+
+    def test_normals_survive_later_passes(self):
+        r = tessellate_to_properties(
+            whole(cylinder()), chord_tolerance=1.0, mass_tolerance=0.05, normals=True
+        )
+        self.assertGreater(r.passes, 1)
+        self.assertEqual(r.mesh.corner_normals.shape, (len(r.mesh.triangles), 3, 3))
