@@ -78,8 +78,25 @@ def windows(surface, updates):
     if isinstance(surface, SplinePanel):
         ids = {i for key, _ in updates for i in surface._layout.incident(key)}
         return tuple(MoveWindow(None, surface.cells[i]) for i in sorted(ids))
-    keys = {key for i, _ in updates for key in surface._incident[i]}
-    return tuple(
-        MoveWindow(f, Cell(*(z for v in CORNERS[k] for z in (0.5 * v, 0.5 * v + 0.5))))
-        for f, k in sorted(keys)
-    )
+    sectors = set()
+    local = {}
+    for i, _ in updates:
+        for f, k in surface._incident[i]:
+            lr = surface._chart_basis(f)
+            if lr is None or i not in lr._by_id:
+                sectors.add((f, k))
+            else:
+                local.setdefault(f, set()).add(i)
+    cover = []
+    for f, k in sorted(sectors):
+        box = Cell(*(z for v in CORNERS[k] for z in (0.5 * v, 0.5 * v + 0.5)))
+        cover.append(MoveWindow(f, box))
+    for f, handles in sorted(local.items()):
+        lr = surface._chart_basis(f)
+        indices = {j for i in handles for j in lr.layout.incident(lr._by_id[i])}
+        for j in sorted(indices):
+            cell = lr.layout.mesh.cells[j]
+            corner = CORNERS.index((int(cell.u0 >= 0.5), int(cell.v0 >= 0.5)))
+            if (f, corner) not in sectors:
+                cover.append(MoveWindow(f, cell))
+    return tuple(cover)
