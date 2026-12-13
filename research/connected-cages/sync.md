@@ -69,7 +69,7 @@ Invalid numeric options, stale views, self queries and incompatible graph inputs
 | --- | --- |
 | `no_shared_edge`, `ambiguous_bank` | Select regions sharing a complete edge, with one bank per surface. |
 | `vertex_gap`, `correction`, `boundary_gap`, `junction_gap` | Check the paired sites, tangent conditioning and tracing tolerance. Retrace more finely if needed. |
-| `position_precision` | The shared vertices rounded to world XYZ fail the endpoint or chord test. Use a local model origin or review the output tolerance. |
+| `position_precision` | A rounded seam fails the endpoint or chord test, or a stored vertex fails the [mesh check](tessellation_precision.md). In the latter case `edge` is `None` and `error` is the largest corner residual. Use a local model origin or review the output tolerance. |
 | `depth_limit`, `segment_limit`, `mesh_limit` | Check the reported residuals and available refinement budget. |
 | `partition`, `topology`, `boundary`, `disconnected`, `junction`, `triangulation` | Inspect the topology and UV precision. A refined polygon or correspondence could not be validated. |
 

@@ -176,6 +176,8 @@ def interior():
         far = ramp(offset, 0, -4096)
         report = surface_regions(arch, intersection_graph(arch, far))
         mesh = TrimmedSurface(arch, report, keep=0).tessellate(chord_tolerance=H / 8, max_depth=0)
+        assert mesh.truncated and mesh.reason == "depth_limit"
+        np.testing.assert_allclose(mesh.max_error / H, 0.5, rtol=0, atol=1e-13)
         print(
             f"Arch {offset:g}  initial mesh error {mesh.max_error / H:g} spacings  analytic 0.5  truncated {mesh.truncated}"
         )

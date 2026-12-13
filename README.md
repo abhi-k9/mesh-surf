@@ -491,7 +491,7 @@ assert trim.basis(0.1, 0.5) == bowl.basis(0.1, 0.5)
 
 mesh = trim.tessellate(chord_tolerance=0.002)
 if mesh.truncated:
-    raise RuntimeError(f"Sampled residual still {mesh.max_error:g}")
+    raise RuntimeError(f"{mesh.reason} with sampled error {mesh.max_error:g}")
 triangles_xyz = mesh.vertices[mesh.triangles]
 ```
 
@@ -500,9 +500,34 @@ triangles_xyz = mesh.vertices[mesh.triangles]
 - `point`, `normal`, `derivatives`, `basis`, `diagnostics`, `shape_operator` and `principal_curvatures` accept the original `side=` option. Choose the chart and knot side for one-sided values. A batch containing an excluded point raises `ValueError`. Filter it with `contains` first.
 - `TrimMesh` stores read-only `vertices`, indexed `triangles` and oriented `boundary_edges`. Per-triangle `charts` (−1 on panels), `regions` and `uv` of shape `(triangle_count, 3, 2)` preserve the source addresses. Shared seam positions have one vertex index. Each incident chart retains its own UVs for evaluating normals.
 
-Set `chord_tolerance` on `intersection_graph` to control how finely the cut is traced. Tessellation refines the **existing UV polygons** using a separate model-space `chord_tolerance` (default `0.001`). `max_error` is sampled. A depth limit of `max_depth=10` or a budget of `max_triangles=200000` can leave `truncated=True`. A budget too small for the initial triangulation raises `ValueError`. Tightening the tessellation tolerance alone cannot recover missing curve detail or certify the error between probes.
+Set `chord_tolerance` on `intersection_graph` to control how finely the cut is traced. Tessellation refines the **existing UV polygons** using a separate model-space `chord_tolerance` (default `0.001`). The tessellator measures `max_error` at triangle corners, edge midpoints, centroids and spline cell probes. It compares the spline in local coordinates with the **actual stored triangles**. A pass cannot certify the error between probes or recover missing cut detail.
 
-[See the topology checks and exact error comparison](research/connected-cages/trim.md)
+Check `truncated` before using a mesh. The last complete pass is available for inspection. A budget too small for the initial triangulation raises `ValueError`.
+
+| `reason` | What to do |
+| --- | --- |
+| `None` | All sampled residuals meet the tolerance. |
+| `depth_limit` or `triangle_limit` | Inspect `max_error` and consider increasing `max_depth` (default 10) or `max_triangles` (default 200000). |
+| `position_precision` | The largest corner residual, `max_vertex_error`, exceeds the tolerance. Further splits retain that vertex. Work closer to the origin or review the requested accuracy. |
+
+For example, a quadratic arch rises half a coordinate spacing above its endpoints. Its controls can be stored exactly at this offset, but the mesh midpoint rounds down.
+
+```python
+import numpy as np
+from mesh_surf import SplinePanel, TrimmedSurface, intersection_graph, surface_regions
+
+offset = 2.0**40
+h = np.spacing(offset)
+net = [[[12 * i, y, z] for y in (0, 24)] for i, z in enumerate((0, 1, 0))]
+arch = SplinePanel(offset + h * np.array(net), degree=(2, 1))
+cutter = SplinePanel([[[u, v, -2] for v in (0, 1)] for u in (0, 1)], degree=1)
+uncut = surface_regions(arch, intersection_graph(arch, cutter))
+far_mesh = TrimmedSurface(arch, uncut, keep=0).tessellate(chord_tolerance=h / 8)
+assert far_mesh.truncated and far_mesh.reason == "position_precision"
+assert far_mesh.max_vertex_error == h / 2
+```
+
+[Topology checks and exact error comparison](research/connected-cages/trim.md) · [Translated arches and missed peaks](research/connected-cages/tessellation_precision.md)
 
 ## Synchronize two trim boundaries
 
@@ -530,7 +555,7 @@ Use two distinct source surfaces with views built from the **same graph object**
 
 - Each `TrimSeam` gives the graph `edge`, ordered `vertices`, paired contact `spans` and the traversal direction of both boundaries. A closed seam repeats its first vertex. Both meshes retain their original winding, per-corner UVs and region IDs. The tessellator samples each side of a diagonal between rim vertices unless the diagonal is itself a seam segment. The [shell assembler](#assemble-and-check-a-shell) can orient the triangles across all seams.
 - `gap_tolerance` (default `0.0001`) checks the separation of the two UV traces in model units. `vertex_gap` measures separation at vertices. `max_gap` includes three interior probes per segment. A straight cut can still have a gap if the two parameterizations run at different speeds.
-- Shared vertices are checked again after rounding to world coordinates. A `position_precision` issue means the stored seam fails a sampled tolerance. Keep the model in a local frame when available world spacing is too coarse.
+- Shared vertices are checked again after rounding to world coordinates. A `position_precision` issue means a rounded seam or a mesh vertex fails a sampled tolerance. If `edge` is `None`, `error` gives the largest corner residual in the affected mesh. Keep the model in a local frame when available world spacing is too coarse.
 - `chord_tolerance` (default `0.001`) controls sampled interpolation error. `max_segments=20000` limits the common edges together. `max_triangles=200000` applies to each mesh. `max_depth=10` applies separately to paired sampling and interior refinement. If synchronization fails, `pair.issues` describes the problem and both meshes are `None`.
 
 These checks are numerical. A successful pair can still have open boundaries, nonmanifold vertices or self-intersections. [See the exact gap calculation and shared rim checks](research/connected-cages/sync.md).
