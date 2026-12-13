@@ -8,6 +8,8 @@ from creases import whole
 from mass import reference
 
 from mesh_surf import (
+    SplinePanel,
+    SurfaceIntegration,
     surface_area,
     surface_centroid,
     surface_inertia,
@@ -15,7 +17,35 @@ from mesh_surf import (
 )
 
 
+def edit_audit():
+    s = SplinePanel([[[i, j, 0.0] for j in range(17)] for i in range(17)], degree=1)
+    plan = SurfaceIntegration(s)
+    initial = plan.measure()
+    control = next(k for k, p in s.control_points.items() if np.array_equal(p, [8, 8, 0]))
+    s.set_control_point(control, [8, 8, 0.2])
+    touched = plan.refresh()
+    refreshed = plan.measure()
+    fresh = surface_properties(s)
+    assert touched == 4 and fresh.elements_checked == initial.elements_checked == 256
+    for k in ("area", "centroid", "inertia"):
+        for end in ("lower", "upper"):
+            np.testing.assert_allclose(
+                getattr(getattr(refreshed, k), end), getattr(getattr(fresh, k), end), atol=1e-10
+            )
+    print("panel edit", touched, "refreshed", fresh.elements_checked, "fresh")
+    plan = SurfaceIntegration(cylinder(), subdivision="directional")
+    first = plan.measure(area_tolerance=0.01, max_elements=61)
+    assert first.reason == "element_limit"
+    second = plan.measure(area_tolerance=0.01, max_elements=150)
+    assert first.elements_checked + plan.work.new_evaluations == second.elements_checked
+    assert second.converged
+    print("resume", first.elements_checked, plan.work.new_evaluations, second.elements_checked)
+    plan.measure(about=[1, 0, 0], density=3)
+    assert plan.work.new_evaluations == 0
+
+
 def audit():
+    edit_audit()
     arc = cylinder()
     exact = reference()
     for name, s in (("panel", arc), ("trim", whole(arc))):

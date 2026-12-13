@@ -543,6 +543,21 @@ On connected cages `refresh` also tracks inserted and retired detail handles, cr
 
 `plan.cells()` returns a detached, read-only partition snapshot with `charts`, `levels`, `area_bounds` and interval-valued corners `uv_lower`, `uv_upper`. A panel uses chart −1. Each rectangle has two opposite corners, each trim triangle three vertices. Sorting by the difference of the area endpoints locates regions with high area uncertainty. The aggregate may be tighter because it retains information from earlier partitions.
 
+### Resume a measurement during editing
+
+```python
+from mesh_surf import SurfaceIntegration
+
+plan = SurfaceIntegration(cage)
+first = plan.measure(area_tolerance=0.02, max_elements=500)
+refined = plan.measure(area_tolerance=0.02, max_elements=10000)
+print(first.reason, refined.area.width, plan.work.new_evaluations)
+cage.set_weight(handle, 1.1)
+updated = plan.refresh()
+after = plan.measure(area_tolerance=0.02)
+print(updated, after.area.width, after.reason)
+```
+
 ## Check normal variation before meshing
 
 `normal_cone(surface, bounds, chart=0)` returns a `NormalCone` over `(u0, u1, v0, v1)`. Omit `chart` for a panel and omit `bounds` for the whole native domain. By default the axis follows the center normal. Pass `direction=(0, 0, 1)` for a fixed orientation or if the center normal is undefined. `half_angle` is a numerical upper angle in radians. Infinity means regularity is unresolved. A crease on the perimeter contributes only the inward limit. The query covers the full rectangle, including both sides of any crease strictly inside.
