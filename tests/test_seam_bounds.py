@@ -7,8 +7,8 @@ import numpy as np
 from numpy.testing import assert_allclose
 
 from mesh_surf import SplinePanel, intersection_graph, synchronize_trims
-from mesh_surf._gap_bounds import GapBounds
 from mesh_surf._paired import measure, samples
+from mesh_surf._seam_bounds import SeamBounds
 
 if __package__:
     from .test_isolation import graph
@@ -22,6 +22,28 @@ else:
     from test_spatial import plane, sheet
     from test_sync import views, wall
     from test_tracing import strip
+
+
+def enclosures(surfaces, charts, paths, tolerance):
+    bounds = SeamBounds(surfaces)
+    values = [
+        samples(s, None if c == -1 else c, path[:, 0], path[:, 1], frame=bounds.frame)
+        for s, c, path in zip(surfaces, charts, paths, strict=True)
+    ]
+    gap, error, start, end = measure(*values)
+    endpoints = np.stack((start, end), axis=1)
+    upper, measured, _ = bounds.enclose(
+        charts, paths, gap, error, endpoints, (tolerance, tolerance)
+    )
+    return upper, measured, endpoints + bounds.frame
+
+
+def quintic_pair():
+    x = (0, 14 / 64, 23 / 64, 41 / 64, 50 / 64, 1)
+    a = SplinePanel([[[u, v, 0] for v in (0, 1)] for u in x], degree=(5, 1))
+    b = SplinePanel([[[u, 0.5, z] for z in (-0.5, 0.5)] for u in x], degree=(5, 1))
+    g = intersection_graph(a, b, chord_tolerance=0.005)
+    return views(a, b, g, (0.2, 0.1), (0.2, 0.7))
 
 
 def cut(k, reverse=False):
@@ -66,7 +88,14 @@ class SeamBoundTests(unittest.TestCase):
         self.assertLessEqual(result.second.error_bound, chord)
         self.assertEqual(result.gap_bound, max(s.gap_bound for s in result.seams))
         self.assertLessEqual(result.gap_bound, gap)
+        self.assertEqual(result.chord_bound, max(s.chord_bound for s in result.seams))
+        self.assertLessEqual(result.max_chord_error, result.chord_bound)
+        self.assertLessEqual(result.chord_bound, chord)
         for seam in result.seams:
+            self.assertIsInstance(seam.chord_bounds, tuple)
+            self.assertEqual(len(seam.chord_bounds), len(seam.vertices) - 1)
+            self.assertEqual(seam.chord_bound, max(seam.chord_bounds))
+            self.assertLessEqual(seam.max_chord_error, seam.chord_bound)
             self.assertIsInstance(seam.gap_bounds, tuple)
             self.assertEqual(len(seam.gap_bounds), len(seam.vertices) - 1)
             self.assertEqual(seam.gap_bound, max(seam.gap_bounds))
@@ -78,6 +107,10 @@ class SeamBoundTests(unittest.TestCase):
         r = synchronize_trims(*pair, gap_tolerance=0.004533, chord_tolerance=0.02)
         self.assertFalse(r.issues)
         (s,) = r.seams
+        self.assertIsNone(s.chord_bounds)
+        self.assertIsNone(s.chord_bound)
+        self.assertIsNone(r.chord_bound)
+        self.assertGreater(r.max_chord_error, 0)
         self.assertIsNone(s.gap_bounds)
         self.assertIsNone(s.gap_bound)
         self.assertIsNone(r.gap_bound)
@@ -142,6 +175,26 @@ class SeamBoundTests(unittest.TestCase):
         self.assertGreater(len(r.seams[0].vertices), 2)
         self.dense(r)
 
+    def test_equal_traces_can_miss_the_straight_chord(self):
+        pair = quintic_pair()
+        target = 0.001677
+        for opts, reason in (
+            ({"max_segments": 8}, "segment_limit"),
+            ({"max_depth": 0}, "depth_limit"),
+        ):
+            r = synchronize_trims(*pair, bounded=True, chord_tolerance=target, **opts)
+            (issue,) = r.issues
+            self.assertEqual(issue.reason, reason)
+            self.assertEqual((issue.edge, issue.chord), (0, 0))
+            self.assertLess(issue.gap, 1e-13)
+            self.assertLess(issue.gap_bound, 0.0001)
+            self.assertLess(issue.error, target)
+            self.assertGreater(issue.chord_bound, 0.001677267)
+            self.assertIsNone(r.chord_bound)
+            self.assertIsNone(r.max_chord_error)
+            self.assertIsNone(r.first)
+            self.assertIsNone(r.second)
+
     def test_fixed_axis_on_knot_and_tangent_jump_between_probes(self):
         a = plane()
         # All cells are affine. Dropping the derivative jump gives zero.
@@ -150,18 +203,16 @@ class SeamBoundTests(unittest.TestCase):
             degree=1,
             knots=([0, 0, 0.125, 0.1875, 0.25, 1, 1], [0, 0, 0.5, 1, 1]),
         )
-        bounds = GapBounds((a, b))
         uv = np.array([[[0.0, y], [1.0, y]] for y in (0.0, 0.5, 1.0)])
-        gap = measure(*(samples(s, None, uv[:, 0], uv[:, 1], frame=bounds.frame) for s in (a, b)))[
-            0
-        ]
-        assert_allclose(gap, 0, atol=1e-15)
-        upper, _, _ = bounds.enclose((-1, -1), (uv, uv), gap, 0.1)
+        upper, measured, _ = enclosures((a, b), (-1, -1), (uv, uv), 0.1)
+        assert_allclose(measured, 0, atol=1e-15)
         self.assertTrue(np.all(upper >= 0.22 - 0.1875))
 
     def dense(self, result):
         for seam in result.seams:
             checks = []
+            errors = []
+            vertices = result.first.vertices[list(seam.vertices)]
             for span in seam.spans:
                 xyz = []
                 for view, side in zip(result.views, ("first", "second"), strict=True):
@@ -172,7 +223,12 @@ class SeamBoundTests(unittest.TestCase):
                     path = (1 - t) * uv[:-1, None] + t * uv[1:, None]
                     args = () if chart is None else (chart,)
                     xyz.append(view.surface.point(*args, *path.transpose(2, 0, 1)))
+                ids = slice(len(checks), len(checks) + len(span))
+                edge = vertices[ids]
+                line = (1 - t) * edge[:-1, None] + t * edge[1:, None]
+                errors.extend(np.linalg.norm(np.stack(xyz) - line, axis=-1).max(axis=(0, 2)))
                 checks.extend(np.linalg.norm(xyz[0] - xyz[1], axis=2).max(axis=1))
+            self.assertTrue(np.all(np.asarray(errors) <= seam.chord_bounds))
             self.assertTrue(np.all(np.asarray(checks) <= seam.gap_bounds))
 
     def test_closed_multi_chart_seam_and_branch(self):
@@ -224,15 +280,19 @@ class SeamBoundTests(unittest.TestCase):
         rng = np.random.default_rng(638)
         uv = rng.uniform(0.1, 0.9, size=(1031, 2, 2))
         uv[:, 1] = uv[:, 0] + 0.3 * (uv[:, 1] - uv[:, 0])
-        bounds = GapBounds((a, b))
-        gap = measure(*(samples(s, 0, uv[:, 0], uv[:, 1], frame=bounds.frame) for s in (a, b)))[0]
-        upper, measured, _ = bounds.enclose((0, 0), (uv, uv), gap, 0.005)
+        upper, measured, endpoints = enclosures((a, b), (0, 0), (uv, uv), 0.005)
         t = np.linspace(0, 1, 45)[None, :, None]
         path = (1 - t) * uv[:, :1] + t * uv[:, 1:]
         args = (0, *path.transpose(2, 0, 1))
-        dense = np.linalg.norm(a.point(*args) - b.point(*args), axis=2)
+        x, y = a.point(*args), b.point(*args)
+        dense = np.linalg.norm(x - y, axis=2)
+        line = (1 - t) * endpoints[:, :1] + t * endpoints[:, 1:]
+        for points in (x, y):
+            self.assertTrue(
+                (upper[:, 1] >= np.linalg.norm(points - line, axis=2).max(axis=1)).all()
+            )
         self.assertTrue(np.isfinite(upper).all())
-        self.assertTrue((upper >= dense.max(axis=1)).all())
+        self.assertTrue((upper[:, 0] >= dense.max(axis=1)).all())
         self.assertTrue((upper >= measured).all())
 
     def test_translated_native_parameters_need_the_endpoint_enclosure(self):
@@ -246,17 +306,10 @@ class SeamBoundTests(unittest.TestCase):
         )
         spans = np.array([[[0.0, 0.5], [0.5, 0.5]]])
         other = np.array([[[start, 0.5], [start + 0.25, 0.5]]])
-        bounds = GapBounds((a, b))
-        gap = measure(
-            *(
-                samples(s, None, path[:, 0], path[:, 1], frame=bounds.frame)
-                for s, path in ((a, spans), (b, other))
-            )
-        )[0]
-        upper, _, _ = bounds.enclose((-1, -1), (spans, other), gap, 0.2)
+        upper, _, _ = enclosures((a, b), (-1, -1), (spans, other), 0.2)
         # x(s)=3s/(1+2s) and x_plane=2s.
         s = (np.sqrt(1.5) - 1) / 2
-        self.assertGreaterEqual(upper[0], 3 * s / (1 + 2 * s) - 2 * s)
+        self.assertGreaterEqual(upper[0, 0], 3 * s / (1 + 2 * s) - 2 * s)
 
     def test_insufficient_precision_withholds_both_meshes(self):
         r = synchronize_trims(*cut(1), gap_tolerance=1e-14, bounded=True)

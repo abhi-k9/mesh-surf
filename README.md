@@ -590,6 +590,7 @@ checked_pair = synchronize_trims(
 if checked_pair.issues:
     raise RuntimeError(checked_pair.issues)
 assert checked_pair.max_gap <= checked_pair.gap_bound <= 0.0002
+assert checked_pair.max_chord_error <= checked_pair.chord_bound <= 0.002
 for seam in checked_pair.seams:
     i = seam.gap_bounds.index(seam.gap_bound)
     print(seam.edge, seam.vertices[i:i + 2], seam.gap_bound)
@@ -598,7 +599,7 @@ for seam in checked_pair.seams:
 - `gap_bound` is the largest numerical upper bound across the pair or one seam. Each `seam.gap_bounds[i]` covers the segment from `vertices[i]` to `vertices[i+1]` in graph order. These bounds are `None` in sampled mode. `max_gap` always describes measured values.
 - The check compares positions at matching fractions of the two UV traces, before welding. It can add shared vertices and repartition the selected faces. It uses floating-point derivative intervals with a roundoff allowance. It cannot establish the accuracy of the original intersection graph.
 - When a budget prevents refinement, `issue.gap` may be below the target while `issue.gap_bound` is above it. Inspect `issue.edge` and `issue.chord` when available. A failed pair withholds both meshes.
-- A small trace gap can coexist with a large deviation from the common straight edge. If a protected edge prevents either mesh from meeting its chord tolerance, try a finer intersection graph.
+- Two traces can agree everywhere while bending away from their shared straight edge. `chord_bound` limits the deviation of **either** trace from the stored edge, including rounding at its endpoints. `seam.chord_bounds` follows the same indexing as `seam.gap_bounds`. Bounded synchronization splits the shared edge if either test requires it, before meshing the faces. Compare `max_chord_error` with `chord_bound` on a successful pair or `issue.error` with `issue.chord_bound` on a failed segment.
 
 [Examples with analytic seam gaps, costs and limitations](research/connected-cages/seam_bounds.md)
 

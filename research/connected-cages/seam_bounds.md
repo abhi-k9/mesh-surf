@@ -1,6 +1,6 @@
 # Bounding gaps along paired trim traces
 
-[API example](../../README.md#bound-the-gap-along-a-seam) · [Trace bounds](../../mesh_surf/_gap_bounds.py) · [Paired refinement](../../mesh_surf/_paired.py) · [Tests](../../tests/test_seam_bounds.py) · [Reproduction script](seam_bounds.py)
+[API example](../../README.md#bound-the-gap-along-a-seam) · [Trace bounds](../../mesh_surf/_seam_bounds.py) · [Paired refinement](../../mesh_surf/_paired.py) · [Tests](../../tests/test_seam_bounds.py) · [Reproduction script](seam_bounds.py)
 
 Two faces can meet along a straight line and traverse it at different speeds. Interpolating their respective UV addresses gives two positions $A(t)$ and $B(t)$ for the same fraction $t$ of a shared segment. The quantity of interest before welding is
 
@@ -88,9 +88,21 @@ The following medians cover five full synchronizations of two existing views at 
 | 0.004533 | 7.45 ms | 28.76 ms | 11 sampled, 12 bounded |
 | 0.00025 | 44.74 ms | 81.44 ms | 43 in both modes |
 
+## When the gap vanishes
+
+The same two traces can agree at every parameter and still miss their straight edge. Let $L(t)$ interpolate the **stored** endpoints and bound
+
+$
+D=\max_{0\le t\le1}\max(\lVert A(t)-L(t)\rVert_2,\lVert B(t)-L(t)\rVert_2).
+$
+
+Subtracting $L$ preserves derivative widths and second derivatives. Take the componentwise maximum of the two trace widths and likewise for the absolute second derivative bounds. This gives a common remainder for both traces. The larger residual at each probe bounds either endpoint value in the interpolation inequality above. Both tests share derivative restrictions and extra probes. A failure of either test requests one paired split. The final check uses the selected banks and the shared junction positions after rounding to world coordinates.
+
+Give both faces the quintic coordinate $s+f(s)$ above. The eight original graph chords have a measured peak of 0.00165657 at the standard sites. The stationary points give 0.00167726705. Even 33 sites miss a tolerance violation at 0.001677. With the segment budget fixed at eight the limiting chord reports `error` of 0.00167687539 and `chord_bound` of 0.00167824622. Its `gap_bound` is only 0.00000219.
+
 ## Next step
 
-Bound the deviation of each trace from the proposed straight mesh edge **before protecting it**. The gap between traces can vanish while their common parameterization runs at variable speed. Give both faces the quintic coordinate $s+f(s)$ above and use the original eight graph chords. The largest sampled chord error is 0.00165657 and the continuous maximum is 0.00167727. At a chord tolerance of 0.001665 the sampled edge test misses the peak. The bounded face stage correctly withholds the meshes with `mesh_limit`, but interior splits cannot move a protected edge. Use the trace remainder against the common linear chord during paired refinement so that both faces can request a shared split before the edge is fixed.
+At a chord tolerance of 0.001665 paired refinement splits both end segments. The face tessellator can still stall on a long interior diagonal. Its midpoint passes but the neighboring triangle repeatedly fails. Check the interior split rule independently of the seam test.
 
 ## Reproduce
 

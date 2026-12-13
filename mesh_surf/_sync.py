@@ -6,7 +6,6 @@ from itertools import pairwise
 
 import numpy as np
 
-from ._gap_bounds import GapBounds
 from ._intersect import Contact
 from ._paired import (
     SyncFailure,
@@ -17,6 +16,7 @@ from ._paired import (
     samples,
 )
 from ._partition import surface_regions
+from ._seam_bounds import SeamBounds
 from ._spatial import common_frame, count
 from ._tessellate import (
     Constraints,
@@ -40,7 +40,8 @@ class TrimSeam:
     The last vertex repeats the first on a closed edge. The two flags say
     whether each face walks the boundary in graph order. max_gap includes
     probes between consecutive vertices. vertex_gap checks the vertices alone.
-    gap_bounds, when requested, has one upper bound per consecutive vertex pair.
+    max_chord_error measures both traces against the stored straight edges.
+    gap_bounds and chord_bounds, when requested, cover each consecutive pair.
     """
 
     edge: int
@@ -51,6 +52,13 @@ class TrimSeam:
     max_gap: float
     vertex_gap: float
     gap_bounds: tuple[float, ...] | None = None
+    chord_bounds: tuple[float, ...] | None = None
+    max_chord_error: float = 0.0
+
+    @property
+    def chord_bound(self):
+        """Largest full-segment bound on deviation from the stored edges."""
+        return None if self.chord_bounds is None else max(self.chord_bounds)
 
     @property
     def gap_bound(self):
@@ -84,6 +92,18 @@ class TrimSyncReport:
         if not self.seams or any(s.gap_bounds is None for s in self.seams):
             return None
         return max(s.gap_bound for s in self.seams)
+
+    @property
+    def max_chord_error(self):
+        """Largest measured deviation from a stored edge, or None on failure."""
+        return max((s.max_chord_error for s in self.seams), default=None)
+
+    @property
+    def chord_bound(self):
+        """Largest seam chord bound, or None on failure or in sampled mode."""
+        if not self.seams or any(s.chord_bounds is None for s in self.seams):
+            return None
+        return max(s.chord_bound for s in self.seams)
 
 
 def _banks(view):
@@ -190,15 +210,20 @@ def _sites(surface, table, rows, edge, frame):
     return _Bank(indices, values, forward, charts, uv)
 
 
-def _bank_bounds(bounds, first, second, gap, tolerance):
+def _bank_bounds(bounds, first, second, gap, error, endpoints, limits):
     """Recheck the actual selected chart pair, including opposite seam banks."""
     charts = np.column_stack((first.charts, second.charts))
     keys, groups = np.unique(charts, axis=0, return_inverse=True)
-    result = np.empty(len(gap))
-    measured = np.empty(len(gap))
+    result = np.empty((len(gap), 2))
+    measured = np.empty_like(result)
     for i, rows in _groups(groups.ravel()):
         result[rows], measured[rows], _ = bounds.enclose(
-            keys[i], (first.uv[rows], second.uv[rows]), gap[rows], tolerance
+            keys[i],
+            (first.uv[rows], second.uv[rows]),
+            gap[rows],
+            error[rows],
+            endpoints[rows],
+            limits,
         )
     return result, measured
 
@@ -219,21 +244,10 @@ def _match(views, states, graph, shared, banks, limits, bounds):
         left, right = first.indices, second.indices
         a, b = first.values, second.values
         gap, error, start, end = measure(a, b)
-        upper, measured = None, gap.max(axis=1)
-        if bounds is not None:
-            upper, measured = _bank_bounds(bounds, first, second, gap, gap_tol)
-        tested = measured if upper is None else upper
-        bad = np.flatnonzero((tested > gap_tol) | (error.max(axis=1) > chord_tol))
+        bad = np.flatnonzero((gap.max(axis=1) > gap_tol) | (error.max(axis=1) > chord_tol))
         if len(bad):
             i = int(bad[0])
-            raise SyncFailure(
-                "boundary_gap",
-                edge,
-                i,
-                float(measured[i]),
-                float(error[i].max()),
-                None if upper is None else float(upper[i]),
-            )
+            raise SyncFailure("boundary_gap", edge, i, float(gap[i].max()), float(error[i].max()))
         # At junctions and chart transitions each incident segment must
         # propose the same partner. Never merge vertices by proximity.
         endpoints = np.empty((len(left), 2, 3))
@@ -255,7 +269,6 @@ def _match(views, states, graph, shared, banks, limits, bounds):
                         i,
                         float(gap[i, k * 4]),
                         float(shift),
-                        None if upper is None else float(upper[i]),
                     )
         # Mesh vertices must be stored in world coordinates. Recheck those
         # actual endpoints against the local traces, including at junctions.
@@ -270,10 +283,19 @@ def _match(views, states, graph, shared, banks, limits, bounds):
                 "position_precision",
                 edge,
                 i,
-                float(measured[i]),
+                float(gap[i].max()),
                 float(actual[i].max()),
-                None if upper is None else float(upper[i]),
             )
+        upper = None
+        measured = np.column_stack((gap.max(axis=1), actual.max(axis=1)))
+        if bounds is not None:
+            upper, measured = _bank_bounds(bounds, first, second, gap, actual, rounded, limits[:2])
+            bad = np.flatnonzero((upper > limits[:2]).any(axis=1))
+            if len(bad):
+                i = int(bad[0])
+                raise SyncFailure(
+                    "boundary_gap", edge, i, *map(float, measured[i]), *map(float, upper[i])
+                )
         protected[0].extend(left)
         protected[1].extend(right)
         ids = (*map(int, left[:, 0]), int(left[-1, 1]))
@@ -284,9 +306,11 @@ def _match(views, states, graph, shared, banks, limits, bounds):
                 graph.edges[edge].spans,
                 first.forward,
                 second.forward,
-                float(measured.max()),
+                float(measured[:, 0].max()),
                 float(gap[:, ::4].max()),
-                None if upper is None else tuple(map(float, upper)),
+                None if upper is None else tuple(map(float, upper[:, 0])),
+                None if upper is None else tuple(map(float, upper[:, 1])),
+                float(measured[:, 1].max()),
             )
         )
     world = tuple({i: xyz + frame for i, xyz in side.items()} for side in targets)
@@ -328,8 +352,9 @@ def synchronize_trims(
     Each must expose a single bank of every common edge. gap_tolerance tests
     the two UV traces at vertices and quarter points. chord_tolerance tests
     both meshes in model units. With bounded=True require numerical upper
-    bounds on each paired trace gap and on both sets of UV triangles.
-    max_gap remains sampled in both modes. Inspect gap_bound for the bound.
+    bounds on each paired trace gap, both deviations from the shared chord
+    and both sets of UV triangles. max_gap and max_chord_error are sampled.
+    Inspect gap_bound and chord_bound for numerical bounds.
     max_segments is shared across common edges and max_triangles applies
     to each mesh. max_depth applies separately to boundary and interior
     refinement. Both meshes sample unpaired diagonals connecting two seam
@@ -368,7 +393,7 @@ def synchronize_trims(
             raise SyncFailure("no_shared_edge")
         banks = [_ordered(bank, graph, shared) for bank in original]
         surfaces = first.surface, second.surface
-        bounds = GapBounds(surfaces) if bounded else None
+        bounds = SeamBounds(surfaces) if bounded else None
         graph = refine_graph(surfaces, graph, shared, limits, budget, bounds)
         if graph is not first._report._graph:
             views = tuple(_rebuild(v, graph) for v in views)

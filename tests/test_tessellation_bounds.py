@@ -200,7 +200,9 @@ class TessellationBoundTests(unittest.TestCase):
         self.assertIsNone(report.second)
         (issue,) = report.issues
         self.assertEqual(issue.reason, "bound_precision")
-        self.assertGreater(issue.error, 1e-15)
+        self.assertEqual(issue.edge, 0)
+        self.assertLessEqual(issue.error, 1e-15)
+        self.assertGreater(issue.chord_bound, 1e-15)
         with self.assertRaisesRegex(TypeError, "bounded"):
             synchronize_trims(*pair, bounded="false")
 
