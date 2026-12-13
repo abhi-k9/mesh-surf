@@ -1,5 +1,7 @@
 """Mean Jacobian bounds from first-order Taylor cancellation."""
 
+from typing import NamedTuple
+
 import numpy as np
 
 from ._bounds import _unit_box
@@ -11,20 +13,32 @@ def _cross(a, b):
     return a[:, i] * b[:, j] - a[:, j] * b[:, i]
 
 
-def mean_site(low, high, tri):
+class MeanSamples(NamedTuple):
+    sites: np.ndarray
+    shift: np.ndarray
+    point: np.ndarray
+    du: np.ndarray
+    dv: np.ndarray
+
+
+def mean_samples(surface, key, low, high, tri):
+    """Evaluate position and both tangents just once per element."""
     shift = 8 * np.spacing(np.maximum(abs(low), abs(high)))
     if tri is None:
         sites = low * 0.5 + high * 0.5
     else:
         # Each corner may itself be an interval after a midpoint cut.
-        sites = (tri[:, :, 0] * 0.5 + tri[:, :, 1] * 0.5).mean(axis=1)
+        vertices = tri[:, :, 0] * 0.5 + tri[:, :, 1] * 0.5
+        sites = (vertices / 3).sum(axis=1)
         shift += (tri[:, :, 1] - tri[:, :, 0]).max(axis=1)
-    return sites, shift
+    sites = np.clip(sites, low, high)
+    args = () if key == -1 else (int(key),)
+    return MeanSamples(sites, shift, *surface._evaluate(*args, *sites.T, "++", 1, local=True))
 
 
-def centered(surface, key, low, high, fields, box, factors, inside, lower, upper, tri):
+def centered(samples, rows, low, high, fields, box, factors, inside, lower, upper):
     """Tighten the mean on a single regular cell, in scaled tangent units."""
-    sites, shift = mean_site(low, high, tri)
+    sites, shift = samples.sites[rows], samples.shift[rows]
     valid = inside & (box.min_abs() > 0).any(axis=1) & ((sites > low) & (sites < high)).all(axis=1)
     if not valid.any():
         return lower, upper
@@ -43,8 +57,8 @@ def centered(surface, key, low, high, fields, box, factors, inside, lower, upper
         # same bound holds by Cauchy-Schwarz.
         width = high[:, k] - low[:, k]
         error += (g.hi - g.lo) * width / 8 + g.max_abs() * shift[:, k]
-    args = () if key == -1 else (int(key),)
-    _, du, dv = surface._evaluate(*args, *sites[valid].T, "++", 1, local=True)
+    indices = rows[valid]
+    du, dv = samples.du[indices], samples.dv[indices]
     estimate = np.full(len(low), np.nan)
     estimate[valid] = np.hypot.reduce(np.cross(du / su[valid], dv / sv[valid]), axis=1)
     radius = error * (1 + _PAD) + _PAD * 8
