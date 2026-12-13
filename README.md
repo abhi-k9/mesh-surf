@@ -562,6 +562,8 @@ print(updated, after.area.width, after.reason)
 
 `result.inertia.principal()` gives ascending moment intervals. An `isolated` flag means that interval is separated from both adjacent intervals where present. Overlap leaves separation unresolved. These are moments about the chosen reference point. Omit `about` for centroidal principal moments.
 
+Use `principal_tolerance` in `surface_properties` or `plan.measure` to refine until the widest interval in `result.principal` meets that width. Repeated eigenvalues can meet a width target without resolving a unique axis.
+
 ## Check normal variation before meshing
 
 `normal_cone(surface, bounds, chart=0)` returns a `NormalCone` over `(u0, u1, v0, v1)`. Omit `chart` for a panel and omit `bounds` for the whole native domain. By default the axis follows the center normal. Pass `direction=(0, 0, 1)` for a fixed orientation or if the center normal is undefined. `half_angle` is a numerical upper angle in radians. Infinity means regularity is unresolved. A crease on the perimeter contributes only the inward limit. The query covers the full rectangle, including both sides of any crease strictly inside.

@@ -216,3 +216,18 @@ class PropertyTests(unittest.TestCase):
         self.assertTrue(r.isolated.all())
         self.assertTrue(np.all((r.lower <= [2, 8, 10]) & (r.upper >= [2, 8, 10])))
         self.assertFalse(r.lower.flags.writeable)
+
+    def test_refine_to_principal_width(self):
+        plan = SurfaceIntegration(cylinder())
+        budget = plan.measure(principal_tolerance=0.025, max_elements=5)
+        self.assertEqual(budget.unmet, ("principal",))
+        self.assertEqual(budget.principal.reason, "element_limit")
+        p = plan.measure(principal_tolerance=0.025)
+        self.assertTrue(p.converged)
+        self.assertLessEqual(p.principal.width, 0.025)
+        m = np.pi / 2
+        x = m / 2 - 1 / m
+        y = 1 / m - 0.5
+        exact = np.sort([x + m / 12 - y, x + m / 12 + y, 2 * x])
+        self.assertTrue(np.all((p.principal.lower <= exact) & (exact <= p.principal.upper)))
+        self.assertTrue(surface_properties(plane(), principal_tolerance=1e-8).converged)
