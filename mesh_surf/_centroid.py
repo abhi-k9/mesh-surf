@@ -56,7 +56,7 @@ class PositionRange:
         np.minimum.at(self.lo, rows, np.stack((u.lo, v.lo), axis=1))
         np.maximum.at(self.hi, rows, np.stack((u.hi, v.hi), axis=1))
 
-    def enclose(self, surface, key, low, high, area, tri):
+    def enclose(self, surface, key, low, high, area, tri, order):
         sites, shift = mean_site(low, high, tri)
         args = () if key == -1 else (int(key),)
         p = surface._evaluate(*args, *sites.T, "++", 0, local=True)[0]
@@ -75,7 +75,12 @@ class PositionRange:
             abs(p) + variation
         )
         radius = np.where(np.isfinite(radius), radius, np.inf)
-        return np.column_stack((area, p - radius, p + radius))
+        result = np.column_stack((area, p - radius, p + radius))
+        if order == 2:
+            from ._inertia_bounds import covariance
+
+            result = np.column_stack((result, covariance(variation)))
+        return result
 
 
 def priority(values):

@@ -1,6 +1,6 @@
 """Editable mesh and locally refined spline surfaces."""
 
-from ._area import AreaBounds, surface_area, surface_centroid
+from ._area import AreaBounds, surface_area, surface_centroid, surface_inertia
 from ._bezier import SurfaceFrame
 from ._bounded_projection import BoundedProjection, project_trimmed_bounded
 from ._centroid import CentroidBounds
@@ -13,6 +13,7 @@ from ._graph import (
     IntersectionNode,
     intersection_graph,
 )
+from ._inertia_bounds import InertiaBounds
 from ._intersect import Contact, IntersectionReport, SurfaceSite, intersections
 from ._mass import (
     MassProperties,
@@ -59,6 +60,7 @@ __all__ = [
     "CoincidentRegion",
     "Contact",
     "EdgeEnd",
+    "InertiaBounds",
     "IntersectionCurve",
     "IntersectionEdge",
     "IntersectionGraph",
@@ -118,6 +120,7 @@ __all__ = [
     "spatial_bounds",
     "surface_area",
     "surface_centroid",
+    "surface_inertia",
     "surface_regions",
     "synchronize_trims",
     "trace_intersections",
