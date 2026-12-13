@@ -6,17 +6,25 @@ from dataclasses import replace
 import numpy as np
 from numpy.testing import assert_allclose
 
-from mesh_surf import SplinePanel, assemble_shell, classify_solid
+from mesh_surf import (
+    SplinePanel,
+    assemble_shell,
+    classify_solid,
+    intersection_graph,
+    synchronize_trims,
+)
 
 if __package__:
     from .test_creases import ridge
     from .test_shell import box
     from .test_spatial import bowl
+    from .test_sync import views, wall
     from .test_trim import whole
 else:
     from test_creases import ridge
     from test_shell import box
     from test_spatial import bowl
+    from test_sync import views, wall
     from test_trim import whole
 
 
@@ -95,3 +103,35 @@ class AngleTests(unittest.TestCase):
         passed = view.tessellate(chord_tolerance=1, normal_tolerance=0.3)
         self.assertFalse(passed.truncated)
         self.assertLessEqual(passed.max_normal_error, 0.3)
+
+    def test_normal_rotation_refines_the_shared_chord_before_faces(self):
+        curved = SplinePanel(
+            [[[u / 2, y, z] for y in (0, 1)] for u, z in enumerate((0.2, -0.2, 0.2))], degree=(2, 1)
+        )
+        cutter = wall()
+        graph = intersection_graph(curved, cutter, chord_tolerance=0.02)
+        pair = views(curved, cutter, graph, (0.1, 0.1), (0.1, 0.1))
+        options = {"normal_tolerance": 0.15, "gap_tolerance": 0.01, "chord_tolerance": 0.05}
+        initial = len(graph.edges[0].spans[0])
+        for bounded in (False, True):
+            report = synchronize_trims(*pair, bounded=bounded, **options)
+            self.assertFalse(report.issues)
+            self.assertGreater(len(report.seams[0].vertices), initial)
+            self.assertIs(report.first.vertices, report.second.vertices)
+            for face in (report.first, report.second):
+                self.assertLessEqual(face.max_normal_error, 0.15)
+                self.assertLessEqual(face.max_corner_angle, 0.15)
+                if bounded:
+                    self.assertLessEqual(face.error_bound, 0.05)
+            self.assertFalse(assemble_shell(report).issues)
+        self.assertEqual(len(graph.edges[0].spans[0]), initial)
+        for reason, kwargs in (
+            ("segment_limit", {"max_segments": initial - 1}),
+            ("mesh_limit", {"max_triangles": 30}),
+        ):
+            bad = synchronize_trims(*pair, **options, **kwargs)
+            self.assertEqual(bad.issues[0].reason, reason)
+            self.assertIsNone(bad.second)
+            self.assertIsNone(bad.first)
+        with self.assertRaisesRegex(ValueError, "normal_tolerance"):
+            synchronize_trims(*pair, normal_tolerance=-1)
