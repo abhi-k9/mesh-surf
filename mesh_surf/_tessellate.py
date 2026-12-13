@@ -1,0 +1,235 @@
+"""Indexed conforming refinement with separate UV addresses at each triangle corner."""
+
+from dataclasses import dataclass
+
+import numpy as np
+
+from ._arrangement import _cross
+from ._mesh_bounds import mesh_layout
+from ._spatial import count
+from ._trace import _positive
+from ._triangulate import triangulate
+
+
+@dataclass(frozen=True, eq=False)
+class TrimMesh:
+    """A sampled snapshot. Panel triangles use chart -1.
+
+    vertices is (V,3) in model space. triangles is (T,3) of vertex indices,
+    uv is (T,3,2) in native parameters, and charts and regions are (T,).
+    Oriented boundary_edges index vertices with the kept face on the left.
+    max_error is the largest final sampled residual in model units.
+    truncated means a depth or triangle budget prevented the next split.
+    """
+
+    vertices: np.ndarray
+    triangles: np.ndarray
+    uv: np.ndarray
+    charts: np.ndarray
+    regions: np.ndarray
+    boundary_edges: np.ndarray
+    max_error: float
+    truncated: bool
+
+
+def _coarse(selected, limit):
+    """Identify only endpoints joined by an uncut interval in the partition."""
+    triangles, uv, charts, regions = [], [], [], []
+    size = 0
+    for region_id, region in selected:
+        parents = {}
+        ids = {}
+
+        def root(a, parents=parents):
+            while a in parents:
+                a = parents[a]
+            return a
+
+        for a, b in region._joins:
+            a, b = root(a), root(b)
+            if a != b:
+                parents[max(a, b)] = min(a, b)
+        for j, piece in enumerate(region.pieces):
+            local = triangulate(piece)
+            if len(triangles) + len(local) > limit:
+                raise ValueError("max_triangles is too small for the trim boundary")
+            for tri in local:
+                indices = [ids.setdefault(root((j, p)), size + len(ids)) for p in tri]
+                triangles.append(indices)
+                uv.append(tri)
+                charts.append(-1 if piece.chart is None else piece.chart)
+                regions.append(region_id)
+        size += len(ids)
+    return tuple(map(np.asarray, (triangles, uv, charts, regions)))
+
+
+def _groups(charts):
+    """Group triangle indices once, avoiding a full table scan per chart."""
+    order = np.argsort(charts, kind="stable")
+    for rows in np.split(order, np.flatnonzero(np.diff(charts[order])) + 1):
+        yield charts[rows[0]], rows
+
+
+def _sample(surface, charts, uv):
+    points = np.empty((*uv.shape[:-1], 3))
+    for chart, rows in _groups(charts):
+        args = () if chart == -1 else (int(chart),)
+        x, y = np.moveaxis(uv[rows], -1, 0)
+        points[rows] = surface.point(*args, x, y)
+    return points
+
+
+def _probes(surface, charts):
+    """Cache the positions of knot corners and cell centers once per chart."""
+    probes = {}
+    for chart in np.unique(charts):
+        cells = (
+            surface.cells
+            if chart == -1
+            else (cell for k in range(4) for cell, _ in mesh_layout(surface, (chart, k))[1])
+        )
+        sites = set()
+        for a, b, c, d in cells:
+            sites.update(((a, c), (b, c), (b, d), (a, d), (a + (b - a) * 0.5, c + (d - c) * 0.5)))
+        uv = np.array(sorted(sites))
+        args = () if chart == -1 else (int(chart),)
+        probes[chart] = uv, surface.point(*args, *uv.T)
+    return probes
+
+
+def _probe_errors(probes, charts, uv, xyz):
+    """Catch small edits between the ordinary triangle samples.
+
+    Restrict probes to triangle boxes before doing barycentric tests. A cell
+    in a trimmed-away hole must never force refinement of its neighbors.
+    """
+    result = np.zeros(len(uv))
+    low, high = uv.min(axis=1), uv.max(axis=1)
+    for chart, rows in _groups(charts):
+        sites, points = probes[chart]
+        step = max(1, 262144 // len(rows))
+        u, v = low[rows].T
+        s, t = high[rows].T
+        for first in range(0, len(sites), step):
+            x, y = sites[first : first + step].T[:, :, None]
+            i, j = np.nonzero((u <= x) & (x <= s) & (v <= y) & (y <= t))
+            i, j = i + first, rows[j]
+            a, b, c = uv[j].transpose(1, 2, 0)
+            p = sites[i].T
+            det = _cross(a, b, c)
+            if np.any(det <= 0):
+                raise ValueError("trim triangles collapse at parameter precision")
+            w = np.stack((_cross(b, c, p), _cross(c, a, p), _cross(a, b, p)), axis=1) / det[:, None]
+            inside = (w >= 0).all(axis=1)
+            i, j = i[inside], j[inside]
+            # Work relative to a corner to avoid amplifying a model translation.
+            weights = w[inside]
+            weights /= weights.sum(axis=1, keepdims=True)
+            corner = xyz[j, 0]
+            approx = corner + np.einsum("ij,ijk->ik", weights[:, 1:], xyz[j, 1:] - corner[:, None])
+            np.maximum.at(result, j, np.hypot.reduce(points[i] - approx, axis=1))
+    return result
+
+
+def _edges(triangles):
+    a, b = triangles.ravel(), triangles[:, [1, 2, 0]].ravel()
+    key = np.minimum(a, b).astype(np.int64) * (int(a.max()) + 1) + np.maximum(a, b)
+    _, first, edges, counts = np.unique(
+        key, return_index=True, return_inverse=True, return_counts=True
+    )
+    forward = np.bincount(edges, weights=a < b)
+    if (counts > 2).any() or (a == b).any() or np.any(forward[counts == 2] != 1):
+        raise ValueError("nonmanifold trim triangulation")
+    boundary = first[counts == 1]
+    return edges.reshape(-1, 3), first, np.column_stack((a[boundary], b[boundary]))
+
+
+def _templates():
+    # Local sites 0,1,2 are the corners. 3,4,5 bisect AB, BC and CA.
+    # A marked edge is split on *both* incident triangles in the same pass.
+    patterns = {0: [[0, 1, 2]], 7: [[0, 3, 5], [3, 1, 4], [5, 4, 2], [3, 4, 5]]}
+    for i in range(3):
+        a, b, c = i, (i + 1) % 3, (i + 2) % 3
+        p, q = a + 3, b + 3
+        patterns[1 << a] = [[a, p, c], [p, b, c]]
+        mask = (1 << a) | (1 << b)
+        patterns[mask] = [[p, b, q], [a, p, q], [a, q, c]]
+        patterns[mask + 8] = [[p, b, q], [a, p, c], [p, q, c]]
+    return patterns
+
+
+_TEMPLATES = _templates()
+
+
+def _split(state, mid, mid_ids, marked, xyz):
+    triangles, uv, charts, regions = state
+    ids = np.concatenate((triangles, mid_ids), axis=1)
+    sites = np.concatenate((uv, mid), axis=1)
+    patterns = marked @ [1, 2, 4]
+    # With two marked edges, bisect the longer one to the opposite vertex.
+    # This chooses the shorter of the two diagonals of the remaining quad.
+    lengths = np.hypot.reduce(xyz - xyz[:, [1, 2, 0]], axis=2)
+    for i, mask in enumerate((3, 6, 5)):
+        patterns[(patterns == mask) & (lengths[:, i] > lengths[:, (i + 1) % 3])] += 8
+    blocks = []
+    for mask, template in _TEMPLATES.items():
+        rows = np.flatnonzero(patterns == mask)
+        if rows.size:
+            corners = np.ravel(template)
+            blocks.append(
+                (
+                    ids[rows][:, corners].reshape(-1, 3),
+                    sites[rows][:, corners].reshape(-1, 3, 2),
+                    np.repeat(charts[rows], len(template)),
+                    np.repeat(regions[rows], len(template)),
+                )
+            )
+    return tuple(np.concatenate(parts) for parts in zip(*blocks))
+
+
+def tessellate(surface, selected, tolerance, max_depth, max_triangles):
+    tolerance = _positive(tolerance, "chord_tolerance")
+    depth = count(max_depth, "max_depth")
+    limit = count(max_triangles, "max_triangles")
+    state = _coarse(selected, limit)
+    triangles, uv, charts, _ = state
+    vertices = np.empty((int(triangles.max()) + 1, 3))
+    vertices[triangles] = _sample(surface, charts, uv)
+    probes = _probes(surface, charts)
+    for level in range(depth + 1):
+        triangles, uv, charts, _ = state
+        edges, first, boundary = _edges(triangles)
+        xyz = vertices[triangles]
+        mid = uv * 0.5 + uv[:, [1, 2, 0]] * 0.5
+        samples = np.concatenate((mid, uv.mean(axis=1, keepdims=True)), axis=1)
+        linear = np.concatenate(
+            (xyz * 0.5 + xyz[:, [1, 2, 0]] * 0.5, xyz.mean(axis=1, keepdims=True)), axis=1
+        )
+        exact = _sample(surface, charts, samples)
+        error = np.hypot.reduce(exact - linear, axis=2)
+        error[:, 3] = np.maximum(error[:, 3], _probe_errors(probes, charts, uv, xyz))
+        worst = float(error.max())
+        if not np.isfinite(worst):
+            raise ValueError("nonfinite tessellation residual")
+        if worst <= tolerance or level == depth:
+            break
+
+        # A high interior residual can expose a bulge invisible along all edges.
+        failed = error[:, :3] > tolerance
+        failed[(error[:, 3] > tolerance) & ~failed.any(axis=1)] = True
+        split = np.zeros(first.size, dtype=bool)
+        split[edges[failed]] = True
+        marked = split[edges]
+        if len(triangles) + marked.sum() > limit:
+            break
+        mid_ids = (len(vertices) - 1 + np.cumsum(split))[edges]
+        new = exact[:, :3].reshape(-1, 3)[first[split]]
+        vertices = np.concatenate((vertices, new))
+        state = _split(state, mid, mid_ids, marked, xyz)
+
+    a, b, c = uv.transpose(1, 2, 0)
+    if not np.all(_cross(a, b, c) > 0):
+        raise ValueError("trim triangles collapse at parameter precision")
+    for array in (vertices, *state, boundary):
+        array.setflags(write=False)
+    return TrimMesh(vertices, *state, boundary, worst, worst > tolerance)

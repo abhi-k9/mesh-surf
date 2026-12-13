@@ -13,7 +13,7 @@ from ._detail import Detail, Window, fields_for
 from ._diagnostics import diagnostics
 from ._fan import CORNERS, extract, quadrangulate
 from ._lr import RefinementError
-from ._mesh import Topology, edge, valid_id
+from ._mesh import Revision, Topology, edge, valid_id
 from ._patch import unit_normal
 from ._regions import check_chart
 
@@ -36,6 +36,7 @@ class SplineMesh:
     def __init__(self, vertices, faces, *, weights=None, corner_rule="cubic"):
         if corner_rule not in ("cubic", "regular", "g2"):
             raise ValueError("corner_rule must be 'cubic', 'regular' or 'g2'")
+        self._revision = Revision()
         self._corner_rule = corner_rule
         p = np.asarray(vertices, dtype=float)
         if p.ndim != 2 or p.shape[1] != 3 or not np.isfinite(p).all():
@@ -122,6 +123,7 @@ class SplineMesh:
         if not np.isfinite(h).all():
             raise ValueError("control coordinates exceed floating-point range")
         self._values[i] = h
+        self._revision = self._revision.advance()
         if i < self._base.size:
             for key in self._incident[i]:
                 self._nets.pop(key, None)
@@ -324,6 +326,7 @@ class SplineMesh:
         i = self._next
         self._values[i] = self._values[detail.handles[-1]].copy()
         detail.handles.append(i)
+        self._revision = self._revision.advance()
         self._incident[i] = list(detail.windows)
         self._next += 1
         return i
@@ -376,6 +379,8 @@ class SplineMesh:
         candidate, created = lr.insert(
             axis, value, start, end, continuity, self._values, self._next, seed
         )
+        if candidate is detail.lr:
+            return ChartEdit((), ())
         retired = tuple(sorted(previous - set(candidate.ids.values())))
         if not previous:
             self._details[site] = detail
@@ -389,6 +394,7 @@ class SplineMesh:
         self._next += len(created)
         detail.handles = list(candidate.ids.values())
         detail.lr = candidate
+        self._revision = self._revision.advance()
         return ChartEdit(tuple(created), retired)
 
     def _edge(self, a, b):
@@ -482,3 +488,4 @@ class SplineMesh:
         for key in detail.windows:
             self._in_cell[key].remove(detail)
         del self._details[site], self._values[i], self._incident[i]
+        self._revision = self._revision.advance()

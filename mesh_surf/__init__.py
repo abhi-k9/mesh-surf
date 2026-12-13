@@ -23,7 +23,9 @@ from ._regions import RegionCheck, RegionIssue
 from ._singular import SingularReport, singular_intersections
 from ._spatial import SurfaceBox, spatial_bounds
 from ._tangency import SingularPoint
+from ._tessellate import TrimMesh
 from ._trace import IntersectionCurve, TraceIssue, TraceReport, trace_intersections
+from ._trim import TrimmedSurface
 from .panel import RefinementError, SplinePanel
 from .spline_mesh import SplineMesh
 from .surface import MeshSurface
@@ -56,6 +58,8 @@ __all__ = [
     "SurfaceSite",
     "TraceIssue",
     "TraceReport",
+    "TrimMesh",
+    "TrimmedSurface",
     "intersection_graph",
     "intersections",
     "singular_intersections",

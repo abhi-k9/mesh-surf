@@ -65,6 +65,7 @@ class SurfaceRegion:
 
     pieces: tuple[RegionPiece, ...]
     loops: tuple[BoundaryLoop, ...]
+    _joins: tuple = field(default=(), repr=False, compare=False)
 
     @property
     def outer(self):
@@ -94,6 +95,7 @@ class SurfaceRegionReport:
     regions: tuple[SurfaceRegion, ...]
     issues: tuple[PartitionIssue, ...]
     _seams: tuple = field(default=(), repr=False)
+    _sources: tuple = field(default=(), repr=False, compare=False)
 
     def locate(self, u, v, *, chart=None):
         """All owning regions, including the neighbors on a cut or a seam."""
@@ -242,6 +244,15 @@ def _assemble(atlas):
             neighbors[e.face].append(e.twin.face)
     groups = list(_components(neighbors))
     owner = {p: i for i, group in enumerate(groups) for p in group}
+    # Each direction of an uncut seam supplies one endpoint correspondence.
+    # Retain piece-local identities so the two banks of a slit stay distinct.
+    local = {p: j for group in groups for j, p in enumerate(group)}
+    joins = [[] for _ in groups]
+    for e in edges:
+        if e.seam:
+            a = local[e.face], e.a.uv
+            b = local[e.twin.face], e.twin.b.uv
+            joins[owner[e.face]].append((a, b))
     boundaries = [[] for _ in groups]
     for e in edges:
         e.face = owner[e.face]
@@ -261,7 +272,7 @@ def _assemble(atlas):
         if disk and sum(loop.kind == "outer" for loop in loops) != 1:
             raise InvalidCut("containment", pieces[indices[0]].chart)
         loops.sort(key=lambda loop: loop.kind == "hole")
-        yield SurfaceRegion(tuple(pieces[j] for j in indices), tuple(loops))
+        yield SurfaceRegion(tuple(pieces[j] for j in indices), tuple(loops), tuple(joins[i]))
 
 
 def surface_regions(surface, graph, *, side="first", tolerance=1e-8):
@@ -278,6 +289,14 @@ def surface_regions(surface, graph, *, side="first", tolerance=1e-8):
         raise ValueError("side must be 'first', 'second' or 'both'")
     tolerance = _positive(tolerance, "tolerance")
     atlas = Atlas(surface)
+    if any(r.stale for r in graph._sources):
+        raise ValueError("graph sites no longer match the inputs after an edit")
+    if graph._sources:
+        first, second = graph._sources
+        if (side != "second" and surface._revision is not first) or (
+            side != "first" and surface._revision is not second
+        ):
+            raise ValueError("surface must be the original input on the selected graph side")
     issues = []
     for name, report in (("search", graph.search), ("singular", graph.singular)):
         if report.truncated:
@@ -298,4 +317,5 @@ def surface_regions(surface, graph, *, side="first", tolerance=1e-8):
     except InvalidCut as exc:
         issues.append(PartitionIssue(exc.reason, exc.chart, exc.edge))
         result = ()
-    return SurfaceRegionReport(result, tuple(issues), atlas.seams)
+    sources = (surface._revision, *graph._sources)
+    return SurfaceRegionReport(result, tuple(issues), atlas.seams, sources)
