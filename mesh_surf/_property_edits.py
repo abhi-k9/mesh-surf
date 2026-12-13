@@ -15,21 +15,23 @@ def snapshot(source):
         # Edits replace homogeneous vectors. A shallow snapshot detects
         # every changed handle even across multiple revisions.
         return source._layout, source._values.copy()
-    return source._next, source._values.copy()
+    return {i: tuple(source._incident[i]) for i in source._values}, source._values.copy()
+
+
+def needs_recut(source, saved):
+    # A compact edit can switch a profile on or off without changing IDs.
+    return isinstance(source, SplineMesh) or saved[0] is not source._layout
 
 
 def changed_rows(source, saved, state):
     if isinstance(source, SplineMesh):
-        if source._next != saved[0] or source._values.keys() != saved[1].keys():
-            raise ValueError("rebuild integration after a layout change")
-        # Donors are shared by every incident window of a detail. The
-        # extraction incidences cover those windows, including both seams.
-        touched = {
-            key
-            for i, h in saved[1].items()
-            if source._values[i] is not h
-            for key in source._incident[i]
-        }
+        # Include retired IDs from the last snapshot. Insertions can change
+        # the profile spans even when they preserve the image.
+        touched = set()
+        for i in saved[1].keys() | source._values.keys():
+            if source._values.get(i) is not saved[1].get(i):
+                touched.update(saved[0].get(i, ()))
+                touched.update(source._incident.get(i, ()))
         affected = np.zeros(len(state.labels), dtype=bool)
         low, high = state.elements.transpose(1, 0, 2)
         for chart, k in touched:
