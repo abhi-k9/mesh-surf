@@ -186,7 +186,9 @@ def _area_width(values):
     return values[:, 1] - values[:, 0]
 
 
-def _integrate(elements, labels, evaluate, tolerance, depth, limit, split, summary, priority):
+def _integrate(
+    elements, labels, evaluate, tolerance, depth, limit, split, summary, priority, joint=None
+):
     trials = 6 if split is _bisect_triangles else 4
     n = len(elements)
     if n > limit:
@@ -198,7 +200,10 @@ def _integrate(elements, labels, evaluate, tolerance, depth, limit, split, summa
     blocked = False
     while True:
         best = summary(values, checked, best)
-        if tolerance is None or best.width <= tolerance:
+        if joint is not None:
+            if not best.unmet:
+                return best
+        elif tolerance is None or best.width <= tolerance:
             return best
         pending = np.flatnonzero(levels < depth)
         if elements.ndim == 3:
@@ -330,14 +335,7 @@ def surface_inertia(
     subdivision="quarters",
 ):
     """Bound thin-sheet inertia about the area centroid or a supplied model point."""
-    if np.ndim(density) or isinstance(density, (bool, np.bool_)) or not 0 < float(density) < np.inf:
-        raise ValueError("density must be positive and finite")
-    if about is not None:
-        if np.iscomplexobj(about):
-            raise ValueError("about must be real")
-        about = np.asarray(about, dtype=float)
-        if about.shape != (3,) or not np.isfinite(about).all():
-            raise ValueError("about must be a finite XYZ vector")
+    about, density = _inertia_options(about, density)
     return _integral(
         surface,
         bounds,
@@ -349,8 +347,20 @@ def surface_inertia(
         "centered",
         order=2,
         about=about,
-        density=float(density),
+        density=density,
     )
+
+
+def _inertia_options(about, density):
+    if np.ndim(density) or isinstance(density, (bool, np.bool_)) or not 0 < float(density) < np.inf:
+        raise ValueError("density must be positive and finite")
+    if about is not None:
+        if np.iscomplexobj(about):
+            raise ValueError("about must be real")
+        about = np.asarray(about, dtype=float)
+        if about.shape != (3,) or not np.isfinite(about).all():
+            raise ValueError("about must be a finite XYZ vector")
+    return about, float(density)
 
 
 def _integral(
@@ -366,6 +376,7 @@ def _integral(
     order=0,
     about=None,
     density=1.0,
+    joint=None,
 ):
     if area_tolerance is not None:
         if np.ndim(area_tolerance) or not 0 < float(area_tolerance) < np.inf:
@@ -433,6 +444,8 @@ def _integral(
             partial(_inertia_bounds.summarize, surface._origin, about, density),
             _inertia_bounds.priority,
         )
+    if joint is not None:
+        summary, priority = partial(joint.summarize, surface._origin), joint.priority
     with np.errstate(all="ignore"):
         return _integrate(
             elements,
@@ -444,4 +457,5 @@ def _integral(
             split,
             summary,
             priority,
+            joint,
         )

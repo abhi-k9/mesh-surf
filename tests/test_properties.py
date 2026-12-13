@@ -1,0 +1,52 @@
+"""Shared adaptive integration on spline domains."""
+
+import unittest
+from unittest.mock import patch
+
+import numpy as np
+
+from mesh_surf import surface_properties
+
+if __package__:
+    from .test_area import cylinder, plane, whole
+else:
+    from test_area import cylinder, plane, whole
+
+
+class PropertyTests(unittest.TestCase):
+    def test_one_batch(self):
+        s = plane()
+        view = whole(s)
+        with patch.object(s, "_evaluate", wraps=s._evaluate) as spy:
+            p = surface_properties(
+                view,
+                density=12,
+                area_tolerance=1e-8,
+                centroid_tolerance=1e-8,
+                inertia_tolerance=1e-8,
+            )
+        self.assertTrue(p.converged)
+        self.assertEqual(p.elements_checked, 2)
+        self.assertEqual(spy.call_count, 1)
+        for r, expected in zip(
+            (p.area, p.centroid, p.inertia), (1.0, [0.5, 0.5, 0], np.diag([1, 1, 2])), strict=True
+        ):
+            self.assertEqual(r.error_interval(expected)[0], 0)
+            self.assertEqual(r.elements_checked, 2)
+
+    def test_independent_targets(self):
+        s = cylinder()
+        p = surface_properties(
+            s, area_tolerance=0.1, inertia_tolerance=0.02, centroid_tolerance=0.02
+        )
+        self.assertTrue(p.converged)
+        self.assertLessEqual(p.inertia.width, 0.02)
+        self.assertLessEqual(p.area.width, 0.1)
+        self.assertLessEqual(p.centroid.width, 0.02)
+        r = surface_properties(s, area_tolerance=0.1, centroid_tolerance=1e-8, max_elements=85)
+        self.assertEqual(r.unmet, ("centroid",))
+        self.assertTrue(r.area.converged)
+        self.assertEqual(r.centroid.reason, "element_limit")
+        for invalid in (0, -1, np.inf, [1], True):
+            with self.assertRaisesRegex(ValueError, "inertia_tolerance"):
+                surface_properties(s, inertia_tolerance=invalid)

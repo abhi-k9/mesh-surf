@@ -34,6 +34,7 @@ from ._partition import (
     surface_regions,
 )
 from ._project_trim import TrimProjection, project_trimmed
+from ._properties import SurfaceProperties, surface_properties
 from ._regions import RegionCheck, RegionIssue
 from ._shell import ShellComponent, ShellReport, assemble_shell, check_shell
 from ._shell_intersect import ShellContact, ShellIntersectionReport, shell_intersections
@@ -91,6 +92,7 @@ __all__ = [
     "SurfaceBox",
     "SurfaceDiagnostics",
     "SurfaceFrame",
+    "SurfaceProperties",
     "SurfaceRegion",
     "SurfaceRegionReport",
     "SurfaceSite",
@@ -121,6 +123,7 @@ __all__ = [
     "surface_area",
     "surface_centroid",
     "surface_inertia",
+    "surface_properties",
     "surface_regions",
     "synchronize_trims",
     "trace_intersections",
