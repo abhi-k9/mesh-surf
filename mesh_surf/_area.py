@@ -65,8 +65,6 @@ def _measure(cells, boxes, center=None, centroid=False, tri=None):
     upper = np.full(len(boxes), -np.inf)
     for rows, _, inside, fields in overlaps(cells, low, high, first_only=center is None):
         du, dv = fields[1:3]
-        if centroid:
-            positions.add(rows, du, dv)
         box = _cross_box(du, dv)
         # Combine exponents last. The product of tangent scales may
         # overflow even when the cross product length is representable.
@@ -76,6 +74,10 @@ def _measure(cells, boxes, center=None, centroid=False, tri=None):
         exponent = exponents.sum(axis=1)
         a = np.hypot.reduce(box.min_abs(), axis=1)
         b = np.hypot.reduce(box.max_abs(), axis=1)
+        if centroid:
+            positions.add(
+                rows, du, dv, np.ldexp(a * scale, exponent), np.ldexp(b * scale, exponent)
+            )
         if center is not None:
             a, b = centered(
                 *center,

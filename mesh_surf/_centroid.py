@@ -7,6 +7,7 @@ import numpy as np
 
 from ._bounds import Bounds
 from ._cell_bounds import _PAD
+from ._centered import mean_site
 
 
 @dataclass(frozen=True, eq=False)
@@ -33,18 +34,33 @@ class PositionRange:
     def __init__(self, n):
         self.lo = np.full((n, 2, 3), np.inf)
         self.hi = -self.lo
+        self.minimum = np.full(n, np.inf)
+        self.maximum = np.zeros(n)
 
-    def add(self, rows, u, v):
+    def add(self, rows, u, v, a, b):
+        np.minimum.at(self.minimum, rows, a)
+        np.maximum.at(self.maximum, rows, b)
         np.minimum.at(self.lo, rows, np.stack((u.lo, v.lo), axis=1))
         np.maximum.at(self.hi, rows, np.stack((u.hi, v.hi), axis=1))
 
     def enclose(self, surface, key, low, high, area, tri):
-        sites = low * 0.5 + high * 0.5
+        sites, shift = mean_site(low, high, tri)
         args = () if key == -1 else (int(key),)
         p = surface._evaluate(*args, *sites.T, "++", 0, local=True)[0]
         delta = np.maximum(sites - low, high - sites)
-        variation = (Bounds(self.lo, self.hi).max_abs() * delta[:, :, None]).sum(axis=1)
-        radius = variation + _PAD * (abs(p) + variation)
+        speed = Bounds(self.lo, self.hi).max_abs()
+        variation = (speed * delta[:, :, None]).sum(axis=1)
+        # Split J into its lower bound plus a nonnegative remainder.
+        # The constant part enjoys the same cancellation as the area.
+        mean = ((self.hi - self.lo) * (high - low)[:, :, None] / 8 + speed * shift[:, :, None]).sum(
+            axis=1
+        )
+        deviation = (speed * ((high - low) / 4 + shift)[:, :, None]).sum(axis=1)
+        a, b = self.minimum[:, None], self.maximum[:, None]
+        first = (a / area[:, :1]) * mean + ((b - a) / area[:, :1]) * deviation
+        radius = np.where((first >= 0) & (first < variation), first, variation) + 8 * _PAD * (
+            abs(p) + variation
+        )
         radius = np.where(np.isfinite(radius), radius, np.inf)
         return np.column_stack((area, p - radius, p + radius))
 

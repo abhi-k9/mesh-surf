@@ -11,8 +11,7 @@ def _cross(a, b):
     return a[:, i] * b[:, j] - a[:, j] * b[:, i]
 
 
-def centered(surface, key, low, high, fields, box, factors, inside, lower, upper, tri):
-    """Tighten the mean on a single regular cell, in scaled tangent units."""
+def mean_site(low, high, tri):
     shift = 8 * np.spacing(np.maximum(abs(low), abs(high)))
     if tri is None:
         sites = low * 0.5 + high * 0.5
@@ -20,6 +19,12 @@ def centered(surface, key, low, high, fields, box, factors, inside, lower, upper
         # Each corner may itself be an interval after a midpoint cut.
         sites = (tri[:, :, 0] * 0.5 + tri[:, :, 1] * 0.5).mean(axis=1)
         shift += (tri[:, :, 1] - tri[:, :, 0]).max(axis=1)
+    return sites, shift
+
+
+def centered(surface, key, low, high, fields, box, factors, inside, lower, upper, tri):
+    """Tighten the mean on a single regular cell, in scaled tangent units."""
+    sites, shift = mean_site(low, high, tri)
     valid = inside & (box.min_abs() > 0).any(axis=1) & ((sites > low) & (sites < high)).all(axis=1)
     if not valid.any():
         return lower, upper
