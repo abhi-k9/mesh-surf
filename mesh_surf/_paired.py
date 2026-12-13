@@ -36,6 +36,7 @@ class TrimSyncIssue:
     normal_chart: int | None = None
     normal_region: int | None = None
     normal_triangle: tuple[tuple[float, float], ...] | None = None
+    normal_bound: float | None = None
 
 
 class SyncFailure(Exception):

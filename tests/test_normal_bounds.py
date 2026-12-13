@@ -4,7 +4,7 @@ import unittest
 
 import numpy as np
 
-from mesh_surf import SplinePanel
+from mesh_surf import SplinePanel, intersection_graph, synchronize_trims
 from mesh_surf._bounds import Bounds
 from mesh_surf._cell_bounds import native_cells, overlaps
 from mesh_surf._normal_bounds import _cone
@@ -13,17 +13,27 @@ if __package__:
     from .test_chart_batches import edited
     from .test_creases import ridge
     from .test_panel import cylinder
+    from .test_spatial import bowl, plane
+    from .test_sync import views
     from .test_trim import whole
 else:
     from test_chart_batches import edited
     from test_creases import ridge
     from test_panel import cylinder
+    from test_spatial import bowl, plane
+    from test_sync import views
     from test_trim import whole
 
 
 def peak():
     z = (0, 0, 1 / 270, -1 / 360, 1 / 270, 0, 0)
     return SplinePanel([[[i / 6, v, h] for v in (0, 1)] for i, h in enumerate(z)], degree=(6, 1))
+
+
+def cap():
+    a, b = bowl(-0.04), plane()
+    center = 0.33, 0.67
+    return views(a, b, intersection_graph(a, b, chord_tolerance=0.005), center, center)
 
 
 class NormalBoundTests(unittest.TestCase):
@@ -91,3 +101,23 @@ class NormalBoundTests(unittest.TestCase):
                 for f, g in zip(a[-1], b[-1][:3], strict=True):
                     np.testing.assert_allclose(f.lo, g.lo, atol=1e-13)
                     np.testing.assert_allclose(f.hi, g.hi, atol=1e-13)
+
+    def test_sync_requires_each_face_to_pass(self):
+        pair = cap()
+        options = {
+            "chord_tolerance": 0.05,
+            "gap_tolerance": 0.01,
+            "normal_tolerance": 0.2,
+            "bound_normals": True,
+            "bounded": True,
+        }
+        report = synchronize_trims(*pair, **options)
+        self.assertFalse(report.issues)
+        self.assertAlmostEqual(
+            report.normal_bound, max(report.first.normal_bound, report.second.normal_bound)
+        )
+        self.assertLessEqual(report.normal_bound, 0.2)
+        bad = synchronize_trims(*pair, **options, max_depth=0)
+        self.assertIsNone(bad.normal_bound)
+        self.assertIsNone(bad.second)
+        self.assertGreater(bad.issues[0].normal_bound, 0.2)

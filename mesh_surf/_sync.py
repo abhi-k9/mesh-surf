@@ -84,6 +84,14 @@ class TrimSyncReport:
     issues: tuple[TrimSyncIssue, ...]
 
     @property
+    def normal_bound(self):
+        """Largest full-triangle angular bound on either face, when available."""
+        if self.first is None or self.second is None:
+            return None
+        a, b = self.first.normal_bound, self.second.normal_bound
+        return None if a is None or b is None else max(a, b)
+
+    @property
     def max_gap(self):
         """Largest sampled separation over completed seams, or None on failure."""
         return max((s.max_gap for s in self.seams), default=None)
@@ -363,7 +371,14 @@ def _mesh_failure(mesh, side):
             "normal_region": int(mesh.regions[row]),
             "normal_triangle": tuple(map(tuple, mesh.uv[row].tolist())),
         }
-    return SyncFailure(reason, error=error, side=side, mesh_reason=mesh.reason, **details)
+    return SyncFailure(
+        reason,
+        error=error,
+        side=side,
+        mesh_reason=mesh.reason,
+        normal_bound=mesh.normal_bound,
+        **details,
+    )
 
 
 def synchronize_trims(
@@ -379,6 +394,7 @@ def synchronize_trims(
     normals=False,
     conform_creases=False,
     normal_tolerance=None,
+    bound_normals=False,
 ):
     """Synchronize all graph edges common to two selected trim boundaries.
 
@@ -402,6 +418,7 @@ def synchronize_trims(
     normal_tolerance requests sampled angular refinement of both meshes
     in radians. Screen the paired chords for changes in surface normal
     before fixing their endpoints, then check all triangle samples.
+    bound_normals=True also requires full-triangle angular enclosures.
     Seam gaps are measured before rounding the world vertices. An issue
     of position_precision means a rounded seam or mesh vertex failed a check.
     bound_precision means the numerical allowance prevents a bounded pass.
@@ -421,7 +438,7 @@ def synchronize_trims(
     ) or first.surface is second.surface:
         raise ValueError("use the first and second sides of two distinct surfaces in graph order")
     check_options(bounded, normals, conform_creases)
-    normal_tolerance = check_angle(normal_tolerance)
+    normal_tolerance = check_angle(normal_tolerance, bound_normals)
     if normal_tolerance is not None:
         conform_creases = normals = True
     gap = _positive(gap_tolerance, "gap_tolerance")
@@ -473,6 +490,7 @@ def synchronize_trims(
                 normals=normals,
                 conform_creases=conform_creases,
                 normal_tolerance=normal_tolerance,
+                bound_normals=bound_normals,
             )
             if mesh.truncated:
                 raise _mesh_failure(mesh, view._report._side)
