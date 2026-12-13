@@ -539,6 +539,8 @@ To refine against an angular target, use `trim.tessellate(chord_tolerance=0.01, 
 
 With `normal_tolerance` set, pass `bound_normals=True` to `trim.tessellate` for a [numerical angular bound](research/connected-cages/normal_bounds.md) over every UV triangle. `normal_bounds` is read-only and `normal_bound` is its maximum in radians. Inconclusive regularity or a collapsed facet gives infinity. Check `truncated` and `reason` before using the result. This option is independent of `bounded`, which controls positional error. The enclosures include a numerical margin and use ordinary floating-point arithmetic.
 
+At a singular cubic chart corner the evaluator may supply a limiting normal even though both first partials vanish. The first-derivative bound cannot establish regularity there. `bound_normals=True` stops with `reason="singular_parameter"` when the retained triangles include such a corner. Increasing the depth cannot remove the zero. A native cone covering the corner returns an infinite angle.
+
 Use `mesh.normal_angle_bounds([0, 0, 1])` to check surface orientation against a fixed direction. The last axis contains the smallest and largest possible angles in radians, including the full facet error. An interval entirely below π/2 means the facet's source normals face that direction. A straddling interval is inconclusive. The method also works on shell, solid and point query results and returns `None` without angular bounds.
 
 ### Check tessellation accuracy and limits

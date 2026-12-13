@@ -4,7 +4,19 @@ import numpy as np
 
 from ._bounds import Bounds
 from ._cell_bounds import _PAD, overlaps
+from ._fan import CORNERS
 from ._patch import normal_field
+
+
+def singular_corners(surface, chart, sites):
+    """Flag boxes or triangles containing a known zero-rank chart corner."""
+    mask = np.zeros(len(sites), dtype=bool)
+    if chart is not None and chart != -1:
+        for k, corner in enumerate(CORNERS):
+            if (chart, k) in surface._singular:
+                # A chart extreme must be attained in both coordinates.
+                mask |= ((sites == corner).all(axis=2)).any(axis=1)
+    return mask
 
 
 def _cross_box(du, dv):

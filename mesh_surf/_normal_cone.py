@@ -6,7 +6,7 @@ import numpy as np
 
 from ._angles import unit_direction
 from ._cell_bounds import native_cells
-from ._normal_bounds import _enclose
+from ._normal_bounds import _enclose, singular_corners
 from ._spatial import count, selection
 from .panel import SplinePanel
 
@@ -45,6 +45,15 @@ def _window(surface, bounds, chart):
         if not domain[i] <= rect[i] < rect[i + 1] <= domain[i + 1]:
             raise ValueError("bounds must have positive spans inside the native domain")
     return selected, rect
+
+
+def _singular(surface, chart, boxes):
+    # Complete the four corner addresses from each low/high pair.
+    return singular_corners(
+        surface,
+        chart,
+        np.concatenate((boxes, np.stack((boxes[:, 0:2, 0], boxes[:, ::-1, 1]), axis=2)), axis=1),
+    )
 
 
 def _refine_cone(cells, axis, low, high, depth, budget, target):
@@ -104,6 +113,8 @@ def normal_cone(
         args = () if chart is None else (chart,)
         direction = surface.normal(*args, *(low * 0.5 + high * 0.5))
     axis = unit_direction(direction)
+    if _singular(surface, chart, np.array([[low, high]]))[0]:
+        return NormalCone(chart, tuple(rect.tolist()), tuple(axis.tolist()), np.inf)
     cells = native_cells(surface, selected, surface._origin, second_order=False)
     key = -1 if chart is None else chart
     with np.errstate(all="ignore"):
@@ -145,6 +156,7 @@ def normal_cones(surface, windows, *, chart=None, direction=None):
             axes = np.broadcast_to(fixed, (len(boxes), 3))
         with np.errstate(all="ignore"):
             angles = _enclose(cells, boxes, axes)
+        angles[_singular(surface, chart, boxes)] = np.inf
         result.extend(
             NormalCone(chart, tuple(box.tolist()), tuple(axis.tolist()), float(a))
             for box, axis, a in zip(rects[rows], axes, angles, strict=True)
