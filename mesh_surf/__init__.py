@@ -10,6 +10,15 @@ from ._graph import (
     intersection_graph,
 )
 from ._intersect import Contact, IntersectionReport, SurfaceSite, intersections
+from ._partition import (
+    BoundaryLoop,
+    BoundarySpan,
+    PartitionIssue,
+    RegionPiece,
+    SurfaceRegion,
+    SurfaceRegionReport,
+    surface_regions,
+)
 from ._regions import RegionCheck, RegionIssue
 from ._singular import SingularReport, singular_intersections
 from ._spatial import SurfaceBox, spatial_bounds
@@ -20,6 +29,8 @@ from .spline_mesh import SplineMesh
 from .surface import MeshSurface
 
 __all__ = [
+    "BoundaryLoop",
+    "BoundarySpan",
     "CoincidentRegion",
     "Contact",
     "EdgeEnd",
@@ -29,15 +40,19 @@ __all__ = [
     "IntersectionNode",
     "IntersectionReport",
     "MeshSurface",
+    "PartitionIssue",
     "RefinementError",
     "RegionCheck",
     "RegionIssue",
+    "RegionPiece",
     "SingularPoint",
     "SingularReport",
     "SplineMesh",
     "SplinePanel",
     "SurfaceBox",
     "SurfaceDiagnostics",
+    "SurfaceRegion",
+    "SurfaceRegionReport",
     "SurfaceSite",
     "TraceIssue",
     "TraceReport",
@@ -45,5 +60,6 @@ __all__ = [
     "intersections",
     "singular_intersections",
     "spatial_bounds",
+    "surface_regions",
     "trace_intersections",
 ]
