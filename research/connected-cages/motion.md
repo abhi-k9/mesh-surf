@@ -23,3 +23,5 @@ For tangent fields U and V and displacement partials A and B, the oriented area 
 Use `max_depth` to quarter only unresolved rectangles. Each child inherits its parent's independent bounds. `boxes_checked` counts initial and child tests across all charts, capped by `max_boxes` (4096 by default). The default depth is zero. If the initial cover exceeds the cap the result stays unresolved with zero checks. Look for `budget_exhausted` before increasing the work limit.
 
 An in-plane quarter turn of a square gives projected ratio 1 − 2t + 2t². The middle Bernstein coefficient is zero but the actual minimum is 1/2. The implementation also minimizes a quadratic built from the two interval coefficient lower bounds. Both time factors are nonnegative on the path, so the stronger lower bound is safe up to numerical roundoff.
+
+Set `max_probes=20` to seek a measured violation in unresolved rectangles. `witness` gives the chart, UV pair, inward side, path fraction, reason and value. The probes check the projected minimum and the endpoint angle. A missing witness leaves an unresolved bound unresolved.

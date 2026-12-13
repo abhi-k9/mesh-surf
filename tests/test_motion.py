@@ -181,3 +181,15 @@ class MotionTests(unittest.TestCase):
         self.assertAlmostEqual(r.area_lower, 0.5)
         self.assertAlmostEqual(r.angle_upper, 0)
         self.assertFalse(p.check_motion(min_area_ratio=0.51).clear)
+
+    def test_witnesses_are_reproducible(self):
+        s = square()
+        p = plan_point_move(s, (1, 1), [-1.5, 0, 0], relative=True)
+        self.assertIsNone(p.check_motion(max_probes=1).witness)
+        w = p.check_motion(max_probes=5).witness
+        self.assertEqual(w.reason, "area")
+        self.assertEqual(w.value, p.fold_sample(*w.uv, side=w.side).ratio)
+        q = plan_point_move(s, (1, 1), [0, 0, 1], relative=True)
+        w = q.check_motion(max_angle=0.1, max_probes=5).witness
+        self.assertEqual(w.reason, "angle")
+        self.assertEqual(w.value, q.normal_rotation(*w.uv, side=w.side))
