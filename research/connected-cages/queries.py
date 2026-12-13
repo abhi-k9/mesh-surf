@@ -20,7 +20,7 @@ from mesh_surf import (
 )
 
 
-def bowl_errors():
+def bowl_cases():
     """Compare to exact exterior projections on a capped convex paraboloid."""
     center = np.array([0.48, 0.53])
     k, radius = 1.75, 0.32
@@ -39,12 +39,17 @@ def bowl_errors():
         r = query_solid(solid, queries)
         assert (r.location == "exterior").all() and (r.sources == 0).all()
         assert (r.charts == -1).all()
+        yield tol, len(solid.triangles), result.views, queries, exact, r
+
+
+def bowl_errors():
+    for tol, size, views, _, exact, r in bowl_cases():
         spline = views[0].surface.point(*r.uv.T)
         error = abs(r.signed_distance - 0.025).max()
         gap = np.linalg.norm(spline - r.closest, axis=1).max()
         site = np.linalg.norm(spline - exact, axis=1).max()
         assert error < tol and gap < tol
-        yield tol, len(solid.triangles), error, gap, site
+        yield tol, size, error, gap, site
 
 
 def dot(x, y):
