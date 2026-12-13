@@ -184,3 +184,15 @@ def solid_mass_properties(solid, *, density=1.0, body=None):
     for region, rho in zip(solid.bodies, densities, strict=True):
         combined += _body_moments(solid, region) * rho
     return _properties(combined)
+
+
+def combine_mass_properties(*parts):
+    """Sum physical contributions in a common frame, including any overlaps."""
+    if not parts:
+        raise ValueError("at least one part is required")
+    total = np.full(10, Fraction(0), dtype=object)
+    for part in parts:
+        if not isinstance(part, MassProperties):
+            raise TypeError("expected MassProperties for every part")
+        total += part._integrals
+    return _properties(total)

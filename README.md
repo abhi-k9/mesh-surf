@@ -830,6 +830,8 @@ print(part.centroid, part.inertia)
 
 `part.principal()` gives ascending centroidal `moments` and corresponding unit `axes` as right-handed columns. Check `isolated` before using an axis for alignment. Repeated or closely spaced moments allow an arbitrary basis within their eigenspace. `relative_gap` defaults to 1e-10 of the largest moment with a machine precision floor. The eigensolver uses the rounded tensor.
 
+Use `combine_mass_properties(*parts)` for separately computed parts in a common model frame. This adds every contribution, including overlaps. For a geometric union, resolve intersections before measuring. Subassemblies retain their unrounded moment sums.
+
 ## Query points and signed distances
 
 Use `query_solid(solid, points)` after `classify_solid`. The report reuses its search tree across calls. For example, sample the three cubes above along their common X axis.
