@@ -1,6 +1,6 @@
 """Model-space area enclosures for rational spline images."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from math import fsum
 
 import numpy as np
@@ -162,7 +162,20 @@ def _triangle_measure(cells, tri, center=None):
     return _measure(cells, np.stack((lo, hi), axis=1), center, tri) * fraction
 
 
-def _integrate(elements, labels, evaluate, tolerance, depth, limit, split):
+def _area_summary(values, checked, previous):
+    lo, hi = _total(values)
+    if previous is not None:
+        lo, hi = max(previous.lower, lo), min(previous.upper, hi)
+    if hi < lo:
+        raise ArithmeticError("inconsistent numerical area bounds")
+    return AreaBounds(lo, hi, checked)
+
+
+def _area_width(values):
+    return values[:, 1] - values[:, 0]
+
+
+def _integrate(elements, labels, evaluate, tolerance, depth, limit, split, summary, priority):
     trials = 6 if split is _bisect_triangles else 4
     n = len(elements)
     if n > limit:
@@ -170,15 +183,12 @@ def _integrate(elements, labels, evaluate, tolerance, depth, limit, split):
     values = evaluate(elements, labels)
     levels = np.zeros(n, dtype=int)
     checked = n
-    best = (0.0, np.inf)
+    best = None
     blocked = False
     while True:
-        lo, hi = _total(values)
-        best = max(best[0], lo), min(best[1], hi)
-        if best[1] < best[0]:
-            raise ArithmeticError("inconsistent numerical area bounds")
-        if tolerance is None or best[1] - best[0] <= tolerance:
-            return AreaBounds(*best, checked)
+        best = summary(values, checked, best)
+        if tolerance is None or best.width <= tolerance:
+            return best
         pending = np.flatnonzero(levels < depth)
         if elements.ndim == 3:
             a, b = elements[pending].transpose(1, 0, 2)
@@ -191,15 +201,27 @@ def _integrate(elements, labels, evaluate, tolerance, depth, limit, split):
                 # All remaining rectangles have just one usable direction.
                 trials = 2
         if not len(pending):
-            return AreaBounds(*best, checked, "parameter_precision" if blocked else "depth_limit")
-        capacity = (limit - checked) // trials
+            return replace(best, reason="parameter_precision" if blocked else "depth_limit")
+        capacity = (limit - checked) // (2 if split is _halves else trials)
         if capacity < 1:
-            return AreaBounds(*best, checked, "element_limit")
-        widths = values[pending, 1] - values[pending, 0]
+            return replace(best, reason="element_limit")
+        widths = priority(values[pending])
         # Prefer the largest contributions to global uncertainty.
         chosen = np.flatnonzero(widths >= widths.max() * 0.25)
         if len(chosen) > capacity:
             chosen = chosen[np.argsort(-widths[chosen], kind="stable")[:capacity]]
+        if split is _halves and available[ok][chosen].sum() * 2 > limit - checked:
+            chosen = chosen[np.argsort(-widths[chosen], kind="stable")]
+            costs = 2 * available[ok][chosen]
+            fits = costs.cumsum() <= limit - checked
+            if not fits.any():
+                # The remaining budget may fit another, one-axis element.
+                small = np.flatnonzero(available[ok] == 1)
+                if not len(small):
+                    return replace(best, reason="element_limit")
+                chosen = small[[widths[small].argmax()]]
+            else:
+                chosen = chosen[fits]
         rows = pending[chosen]
         children = split(elements[rows])
         if split is _halves and trials == 2:
@@ -213,7 +235,8 @@ def _integrate(elements, labels, evaluate, tolerance, depth, limit, split):
             usable = (
                 (children[:, 0] < children[:, 1]).all(axis=1).reshape(-1, 2).all(axis=1).repeat(2)
             )
-            estimates = np.tile([0.0, np.inf], (len(children), 1))
+            estimates = np.full((len(children), values.shape[1]), np.inf)
+            estimates[~usable, 0] = 0.0
             estimates[usable] = evaluate(children[usable], owners[usable])
             checked += int(usable.sum())
         else:
@@ -222,7 +245,7 @@ def _integrate(elements, labels, evaluate, tolerance, depth, limit, split):
         repeat = 4
         if split in (_halves, _bisect_triangles):
             # Charge all trial cuts, retaining just the tighter partition.
-            widths = (estimates[:, 1] - estimates[:, 0]).reshape(-1, trials // 2, 2).sum(axis=2)
+            widths = priority(estimates).reshape(-1, trials // 2, 2).sum(axis=2)
             choice = widths.argmin(axis=1)
             equal = (widths == widths[:, :1]).all(axis=1)
             choice[equal] = levels[rows[equal]] % (trials // 2)
@@ -254,6 +277,12 @@ def surface_area(
     Integrates the absolute Jacobian. Overlapping parameter regions count
     with multiplicity. No tessellation or direction of projection is needed.
     """
+    return _integral(
+        surface, bounds, chart, area_tolerance, max_depth, max_elements, subdivision, method
+    )
+
+
+def _integral(surface, bounds, chart, area_tolerance, max_depth, max_elements, subdivision, method):
     if area_tolerance is not None:
         if np.ndim(area_tolerance) or not 0 < float(area_tolerance) < np.inf:
             raise ValueError("area_tolerance must be positive and finite")
@@ -312,4 +341,14 @@ def surface_area(
         return result
 
     with np.errstate(all="ignore"):
-        return _integrate(elements, labels, evaluate, area_tolerance, depth, limit, split)
+        return _integrate(
+            elements,
+            labels,
+            evaluate,
+            area_tolerance,
+            depth,
+            limit,
+            split,
+            _area_summary,
+            _area_width,
+        )
