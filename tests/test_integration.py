@@ -222,3 +222,19 @@ class InertiaTests(unittest.TestCase):
                 self.assertTrue(r.converged)
                 self.assertEqual(spy.call_count, 1)
                 self.assertEqual(spy.call_args.args[-1], 1)
+
+    def test_compensating_area_and_density_scales(self):
+        for span, density in [(1e-100, 1e200), (1e100, 1e-200)]:
+            s = plane(a=(span, 0, 0), b=(0, span, 0))
+            expected = np.diag([1.0, 1.0, 2.0]) * (span**2 / 12)
+            r = surface_inertia(s, density=density)
+            self.check(r, expected)
+            self.assertLess(r.width, 1e-10 * span**2)
+
+    def test_extreme_parameter_units(self):
+        for h in (1e-170, 1e170):
+            knots = [0.0, 0.0, h, h]
+            s = SplinePanel(
+                [[[i, j, 0] for j in (0, 1)] for i in (0, 1)], degree=1, knots=(knots, knots)
+            )
+            self.check(surface_inertia(s), np.diag([1.0, 1.0, 2.0]) / 12)

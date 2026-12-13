@@ -56,23 +56,49 @@ def _terms(values, reference):
     return area * (Bounds(values[:, 8:14], values[:, 14:]) + _outer(offset))
 
 
+def _normalized(values, reference):
+    # Normalize area and length independently before any outer products.
+    # The last twelve columns store covariance, in squared length units.
+    area = int(np.frexp(values[:, 1].max())[1])
+    radius = max(np.abs(values[:, 2:8]).max(), np.sqrt(np.abs(values[:, 8:]).max()))
+    if reference is not None:
+        radius = max(radius, np.abs(reference).max())
+    length = int(np.frexp(radius)[1])
+    shifts = np.repeat([area, length, 2 * length], [2, 6, 12])
+    scaled = np.ldexp(values, -shifts)
+    if np.any((scaled == 0) & (values != 0)):
+        raise OverflowError("incompatible scales in surface moments")
+    site = None if reference is None else np.ldexp(reference, -length)
+    return scaled, site, area + 2 * length
+
+
 def priority(values):
-    q = _terms(values, 0.0)
-    widths = (q.hi - q.lo).max(axis=1)
-    return np.where(np.isfinite(widths), widths, np.inf)
+    finite = np.isfinite(values).all(axis=1)
+    result = np.full(len(values), np.inf)
+    if finite.any():
+        try:
+            scaled, _, _ = _normalized(values[finite], None)
+        except OverflowError:
+            return result
+        q = _terms(scaled, 0.0)
+        result[finite] = (q.hi - q.lo).max(axis=1)
+    return result
 
 
-def _tensor(q, density):
+def _tensor(q, density, exponent):
     lo, hi = np.empty((3, 3)), np.empty((3, 3))
     lo[_I, _J] = lo[_J, _I] = -q.hi
     hi[_I, _J] = hi[_J, _I] = -q.lo
     for t, x in ((lo, q.lo), (hi, q.hi)):
         a, b, c = x[_DIAG]
         np.fill_diagonal(t, np.maximum(0, [b + c, a + c, a + b]))
-    return lo * density, hi * density
+    fraction, shift = np.frexp(density)
+    power = exponent + int(shift)
+    return np.ldexp(lo * fraction, power), np.ldexp(hi * fraction, power)
 
 
 def _sum(values, reference, density):
+    values, reference, exponent = _normalized(values, reference)
     if reference is None:
         c = _centroid.summarize(np.zeros(3), values[:, :8], 0, None)
         reference = 0.5 * c.lower + 0.5 * c.upper
@@ -82,9 +108,11 @@ def _sum(values, reference, density):
         correction = 0.0
     terms = _terms(values, reference)
     pad = _PAD * np.array(list(map(fsum, terms.max_abs().T)))
+    # Include gradual underflow in the scaled products and sums.
+    pad += np.nextafter(0.0, 1.0) * (len(values) + 8)
     lower = np.array(list(map(fsum, terms.lo.T))) - pad
     upper = np.array(list(map(fsum, terms.hi.T))) + pad
-    return _tensor(Bounds(lower, upper) - correction, density)
+    return _tensor(Bounds(lower, upper) - correction, density, exponent)
 
 
 def summarize(origin, about, density, values, checked, previous):

@@ -499,6 +499,32 @@ On a trim, `subdivision="directional"` tries the three edge bisections of each s
 
 `surface_inertia(surface, density=1.0, tolerance=0.01)` integrates the thin-sheet inertia tensor on the spline image. Supply a positive mass per unit area. The default reference is the area centroid. Set `about=[x,y,z]` for another point. The same window, trim, subdivision and work controls apply. `InertiaBounds.lower` and `upper` are symmetric arrays of entrywise bounds, with `width` the largest entry width in mass times squared model length. They do not order tensors by positive definiteness. Unresolved moments can give infinite intervals. `result.error_interval(tensor)` bounds the Frobenius norm of the difference from a candidate tensor. Use matching axes, reference point and density.
 
+For example, measure a weighted cage after editing a shared crease. Each tolerance is an absolute width in the units of that quantity.
+
+```python
+from mesh_surf import SplineMesh, surface_area, surface_centroid, surface_inertia
+
+cage = SplineMesh(
+    [(0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0), (2, 0, 0.7)],
+    [(0, 1, 2, 3), (1, 4, 2)],
+    weights=[1, 0.8, 1.3, 0.75, 1],
+    corner_rule="g2",
+)
+handle = cage.set_crease(1, 2)
+cage.set_control_point(handle, cage.control_points[handle] + [0, 0, 0.05])
+cage.set_weight(handle, 1.2)
+for result in (
+    surface_area(cage, method="centered", area_tolerance=0.05),
+    surface_centroid(cage, tolerance=0.05),
+    surface_inertia(cage, tolerance=0.05),
+):
+    if not result.converged:
+        raise RuntimeError(result.reason)
+    print(result.lower, result.upper)
+```
+
+These numerical bounds require representable local derivatives, element areas and covariances. The [mixed-cage study](research/connected-cages/integration.md) checks all three quantities against independent quadrature.
+
 ## Check normal variation before meshing
 
 `normal_cone(surface, bounds, chart=0)` returns a `NormalCone` over `(u0, u1, v0, v1)`. Omit `chart` for a panel and omit `bounds` for the whole native domain. By default the axis follows the center normal. Pass `direction=(0, 0, 1)` for a fixed orientation or if the center normal is undefined. `half_angle` is a numerical upper angle in radians. Infinity means regularity is unresolved. A crease on the perimeter contributes only the inward limit. The query covers the full rectangle, including both sides of any crease strictly inside.
