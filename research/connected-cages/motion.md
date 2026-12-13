@@ -9,3 +9,5 @@ Use `r = move.fold_sample(*site)`. With weights fixed the tangents vary linearly
 `move.affected_windows()` covers all potentially affected panel cells or connected chart sectors. Shared IDs contribute every incident chart. The result can include unchanged points, including outer edges of supports. A no-op returns an empty tuple.
 
 Compact chart handles contribute just their incident knot cells. This excludes the extraordinary corners when only central controls move. A larger affected base sector already covers the local cells inside it.
+
+At fixed weights the entire displacement field uses the original rational basis. `move.offset_derivatives(*site)` evaluates this field and its first and second partials directly. Its `point` component is the XYZ displacement. This avoids subtracting nearly equal world positions.

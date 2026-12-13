@@ -84,3 +84,17 @@ class MotionTests(unittest.TestCase):
             self.assertTrue(0.25 <= a < b <= 0.75 and 0.25 <= c < d <= 0.75)
         q = plan_point_move(s, (4, 0.48, 0.53), [0, 0, 0.1], relative=True)
         self.assertEqual(sum(w.chart == 4 for w in q.affected_windows()), 4)
+
+    def test_displacement_derivatives(self):
+        s = mixed(corner_rule="regular")
+        ids = s.insert_segment(4, "u", 0.47, continuity=0).created
+        h = s.insert_edge_point(1, 2)
+        s.set_weight(h, 1.4)
+        s.set_weight(ids[3], 1.6)
+        p = plan_point_move(s, (4, 0.47, 0.5), [0, 0, 0.05], relative=True)
+        args = (4, np.linspace(0, 1, 30), 0.47)
+        old = s.derivatives(*args)
+        delta = p.offset_derivatives(*args)
+        p.apply()
+        for a, b, c in zip(s.derivatives(*args), old, delta):
+            np.testing.assert_allclose(a - b, c, atol=3e-12)
