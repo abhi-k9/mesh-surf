@@ -1,6 +1,6 @@
 """Volume moments of a classified triangle boundary."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from fractions import Fraction
 from math import isfinite
 
@@ -19,6 +19,32 @@ class MassProperties:
     mass: float
     centroid: np.ndarray
     inertia: np.ndarray
+    _integrals: np.ndarray = field(repr=False)
+
+    def inertia_about(self, point):
+        """Tensor about a model-space reference point in the original axes."""
+        return _tensor(_inertia(self._integrals, _vector(point, "point")))
+
+    def axis_moment(self, direction, *, point=None):
+        """Moment about a line through point, defaulting to the true centroid."""
+        axis = _vector(direction, "direction")
+        length2 = axis @ axis
+        if not length2:
+            raise ValueError("direction must be nonzero")
+        origin = None if point is None else _vector(point, "point")
+        moment = float((axis @ _inertia(self._integrals, origin) @ axis) / length2)
+        if moment <= 0:
+            raise ArithmeticError("nonpositive or unrepresentable axis moment")
+        return moment
+
+
+def _vector(value, name):
+    if np.iscomplexobj(value):
+        raise ValueError(f"{name} must be real")
+    v = np.asarray(value, dtype=float)
+    if v.shape != (3,) or not np.isfinite(v).all():
+        raise ValueError(f"{name} must be a finite XYZ vector")
+    return np.array([Fraction(float(x)) for x in v], dtype=object)
 
 
 def _density(value):
@@ -60,19 +86,36 @@ def _tetrahedra(vertices, triangles):
     return total
 
 
+def _inertia(integrals, origin=None):
+    m = integrals[0]
+    center = integrals[1:4] / m
+    q = np.empty((3, 3), dtype=object)
+    for (i, j), raw in zip(_PAIRS, integrals[4:], strict=True):
+        q[i, j] = q[j, i] = raw - m * center[i] * center[j]
+    if origin is not None:
+        offset = center - origin
+        q += m * np.outer(offset, offset)
+    return np.eye(3, dtype=int) * q.trace() - q
+
+
+def _tensor(inertia):
+    tensor = np.asarray(inertia, dtype=float)
+    if (tensor.diagonal() <= 0).any():
+        raise ArithmeticError("nonpositive or unrepresentable inertia")
+    return _freeze(tensor)
+
+
 def _properties(integrals):
     m = integrals[0]
     if float(m) <= 0:
         raise ArithmeticError("nonpositive or unrepresentable mass")
     center = integrals[1:4] / m
-    q = np.empty((3, 3), dtype=object)
-    for (i, j), raw in zip(_PAIRS, integrals[4:], strict=True):
-        q[i, j] = q[j, i] = raw - m * center[i] * center[j]
-    inertia = np.eye(3, dtype=int) * q.trace() - q
-    tensor = np.asarray(inertia, dtype=float)
-    if (tensor.diagonal() <= 0).any():
-        raise ArithmeticError("nonpositive or unrepresentable inertia")
-    return MassProperties(float(m), _freeze(np.asarray(center, dtype=float)), _freeze(tensor))
+    return MassProperties(
+        float(m),
+        _freeze(np.asarray(center, dtype=float)),
+        _tensor(_inertia(integrals)),
+        _freeze(integrals),
+    )
 
 
 def _body_moments(solid, body):
