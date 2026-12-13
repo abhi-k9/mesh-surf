@@ -575,9 +575,32 @@ Use two distinct source surfaces with views built from the **same graph object**
 - Each `TrimSeam` gives the graph `edge`, ordered `vertices`, paired contact `spans` and the traversal direction of both boundaries. A closed seam repeats its first vertex. Both meshes retain their original winding, per-corner UVs and region IDs. The tessellator samples each side of a diagonal between rim vertices unless the diagonal is itself a seam segment. The [shell assembler](#assemble-and-check-a-shell) can orient the triangles across all seams.
 - `gap_tolerance` (default `0.0001`) checks the separation of the two UV traces in model units. `vertex_gap` measures separation at vertices. `max_gap` includes three interior probes per segment. A straight cut can still have a gap if the two parameterizations run at different speeds.
 - Shared vertices are checked again after rounding to world coordinates. A `position_precision` issue means a rounded seam or a mesh vertex fails a sampled tolerance. If `edge` is `None`, `error` gives the largest corner residual in the affected mesh. Keep the model in a local frame when available world spacing is too coarse.
-- `chord_tolerance` (default `0.001`) controls interpolation error. Pass `bounded=True` to require [full-triangle bounds](#bound-the-error-between-probes) on both meshes. The check for `gap_tolerance` along the paired traces remains sampled. `max_segments=20000` limits the common edges together. `max_triangles=200000` applies to each mesh. `max_depth=10` applies separately to paired sampling and interior refinement. If synchronization fails, `pair.issues` describes the problem and both meshes are `None`.
+- `chord_tolerance` (default `0.001`) controls interpolation error. Pass `bounded=True` to require [full-triangle bounds](#bound-the-error-between-probes) on both meshes. This also checks the gap bound against `gap_tolerance` over every paired segment. `max_segments=20000` limits the common edges together. `max_triangles=200000` applies to each mesh. `max_depth=10` applies separately to paired sampling and interior refinement. If synchronization fails, `pair.issues` describes the problem and both meshes are `None`.
 
 These checks are numerical. A successful pair can still have open boundaries, nonmanifold vertices or self-intersections. [See the exact gap calculation and shared rim checks](research/connected-cages/sync.md).
+
+### Bound the gap along a seam
+
+The default synchronization checks the endpoints and three interior sites on each segment. Even a straight cut can exceed the target between those sites. To check the full segment, use `bounded=True` with the same bowl and lid.
+
+```python
+checked_pair = synchronize_trims(
+    basin, lid, gap_tolerance=0.0002, chord_tolerance=0.002, bounded=True
+)
+if checked_pair.issues:
+    raise RuntimeError(checked_pair.issues)
+assert checked_pair.max_gap <= checked_pair.gap_bound <= 0.0002
+for seam in checked_pair.seams:
+    i = seam.gap_bounds.index(seam.gap_bound)
+    print(seam.edge, seam.vertices[i:i + 2], seam.gap_bound)
+```
+
+- `gap_bound` is the largest numerical upper bound across the pair or one seam. Each `seam.gap_bounds[i]` covers the segment from `vertices[i]` to `vertices[i+1]` in graph order. These bounds are `None` in sampled mode. `max_gap` always describes measured values.
+- The check compares positions at matching fractions of the two UV traces, before welding. It can add shared vertices and repartition the selected faces. It uses floating-point derivative intervals with a roundoff allowance. It cannot establish the accuracy of the original intersection graph.
+- When a budget prevents refinement, `issue.gap` may be below the target while `issue.gap_bound` is above it. Inspect `issue.edge` and `issue.chord` when available. A failed pair withholds both meshes.
+- A small trace gap can coexist with a large deviation from the common straight edge. If a protected edge prevents either mesh from meeting its chord tolerance, try a finer intersection graph.
+
+[Examples with analytic seam gaps, costs and limitations](research/connected-cages/seam_bounds.md)
 
 ## Assemble and check a shell
 

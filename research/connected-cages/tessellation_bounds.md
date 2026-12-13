@@ -8,7 +8,7 @@ $$
 E_T=\max_{p\in T} \lVert S(p)-L(p)\rVert_2
 $$
 
-for every triangle. This measures positional error at corresponding parameters. A user can inspect `error_bounds` in triangle order, its maximum `error_bound`, and the sampled `max_error` on the same mesh. Inspect `truncated` before relying on the result. The calculation covers the retained polygons. Accuracy of the cut that produced those polygons, welding gaps, normals and topology need separate checks.
+for every triangle. This measures positional error at corresponding parameters. A user can inspect `error_bounds` in triangle order, its maximum `error_bound`, and the sampled `max_error` on the same mesh. Inspect `truncated` before relying on the result. The calculation covers the retained polygons. Accuracy of the cut that produced those polygons, [seam gaps](seam_bounds.md), normals and topology need separate checks.
 
 ![A degree-five strip vanishes at all probes of the first mesh. The second plot compares continuous residuals on the lower boundary of the refined mesh with the numerical upper bound of each incident triangle.](tessellation_bounds.png)
 
@@ -103,9 +103,9 @@ These are medians of five calls per existing view using Python 3.12 and NumPy 2.
 | Local control edit | 0.003 | Sampled | 334 | 0.002922 | — | 36.38 ms |
 | Local control edit | 0.003 | Bounded | 1,324 | 0.002360 | 0.002704 | 393.96 ms |
 
-## Next step
+## Follow-up on paired seam traces
 
-Bound the gap along paired seam traces. In the [rational straight cut](sync.md) with weight ratio 3, set `gap_tolerance=0.004533`, `chord_tolerance=0.02` and `bounded=True`. Both face meshes pass. The 11 common segments have a sampled trace gap of 0.00452958539 and an analytic maximum of 0.00453612455. The smaller gap target is exceeded between probes. Enclose the difference of the two parameterized traces on each shared segment, refine uncertain spans together and report the remaining gap bound separately from the face interpolation bounds.
+In the [rational straight cut](sync.md) with weight ratio 3, use `gap_tolerance=0.004533` and `chord_tolerance=0.02`. The 11 original segments have a sampled trace gap of 0.00452958539 and an analytic maximum of 0.00453612455. Both face meshes can pass even though the smaller gap target is exceeded. The [seam bounds study](seam_bounds.md) shows how `bounded=True` now checks both quantities and refines this seam to 12 segments.
 
 ## Reproduce
 
