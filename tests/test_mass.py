@@ -58,3 +58,13 @@ class MassTests(unittest.TestCase):
         p = solid_mass_properties(solid(cube(a), cube(b)))
         expected = float(Fraction(16, 3) * (Fraction(a) ** 5 - Fraction(b) ** 5))
         assert_array_equal(p.inertia, expected * np.eye(3))
+
+    def test_body_selection(self):
+        s = solid(cube(5), cube(3), cube(0.5, (1, 0, 0)))
+        for i, b in enumerate(s.bodies):
+            p = solid_mass_properties(s, body=np.int64(i))
+            self.assertEqual(p.mass, b.volume)
+            assert_array_equal(p.centroid, [int(b.outer == 2), 0, 0])
+        for bad in (True, -1, 2, 0.5):
+            with self.assertRaisesRegex(ValueError, "body"):
+                solid_mass_properties(s, body=bad)
