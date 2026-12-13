@@ -35,6 +35,7 @@ from ._partition import (
 )
 from ._project_trim import TrimProjection, project_trimmed
 from ._properties import (
+    FacetCheck,
     FacetDiscrepancy,
     IntegrationCells,
     IntegrationWork,
@@ -69,6 +70,7 @@ __all__ = [
     "CoincidentRegion",
     "Contact",
     "EdgeEnd",
+    "FacetCheck",
     "FacetDiscrepancy",
     "InertiaBounds",
     "IntegrationCells",

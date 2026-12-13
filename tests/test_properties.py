@@ -252,3 +252,19 @@ class PropertyTests(unittest.TestCase):
         self.assertTrue(0 < d.mass[0] <= np.pi - 2 * np.sqrt(2) <= d.mass[1])
         self.assertGreater(d.centroid[0], 0.15)
         self.assertGreater(d.inertia[0], 0.1)
+
+    def test_three_way_decision(self):
+        from mesh_surf import FacetDiscrepancy
+
+        errors = FacetDiscrepancy((0.01, 0.02), (0.1, 0.2), (0.0, 0.5))
+        p = errors.check(mass_tolerance=0.02)
+        self.assertTrue(p.decided and p.passed)
+        f = errors.check(mass_tolerance=0.005, centroid_tolerance=0.1)
+        self.assertTrue(f.decided)
+        self.assertEqual(f.exceeded, ("mass",))
+        self.assertEqual(f.unresolved, ("centroid",))
+        self.assertFalse(errors.check(centroid_tolerance=0.1).decided)
+        self.assertFalse(errors.check(inertia_tolerance=0.1).passed)
+        for opts in ({}, {"mass_tolerance": np.nan}):
+            with self.assertRaisesRegex(ValueError, "tolerance"):
+                errors.check(**opts)

@@ -30,6 +30,47 @@ class FacetDiscrepancy:
     centroid: tuple[float, float]
     inertia: tuple[float, float]
 
+    def check(self, *, mass_tolerance=None, centroid_tolerance=None, inertia_tolerance=None):
+        """Classify physical error limits using both endpoints of each enclosure."""
+        targets = _error_targets(mass_tolerance, centroid_tolerance, inertia_tolerance)
+        return self._check(targets)
+
+    def _check(self, targets):
+        exceeded = []
+        unresolved = []
+        for name, threshold in targets.items():
+            lower, upper = getattr(self, name)
+            if lower > threshold:
+                exceeded.append(name)
+            elif upper > threshold:
+                unresolved.append(name)
+        return FacetCheck(self, tuple(exceeded), tuple(unresolved))
+
+
+@dataclass(frozen=True)
+class FacetCheck:
+    """A pass needs every requested upper error bound within tolerance."""
+
+    errors: FacetDiscrepancy
+    exceeded: tuple[str, ...]
+    unresolved: tuple[str, ...]
+
+    @property
+    def passed(self):
+        return not self.exceeded and not self.unresolved
+
+    @property
+    def decided(self):
+        return bool(self.exceeded) or not self.unresolved
+
+
+def _error_targets(mass, centroid, inertia):
+    options = {"mass": mass, "centroid": centroid, "inertia": inertia}
+    targets = {k: _target(v, k) for k, v in options.items() if v is not None}
+    if not targets:
+        raise ValueError("provide at least one error tolerance")
+    return targets
+
 
 @dataclass(frozen=True, eq=False)
 class SurfaceProperties:
