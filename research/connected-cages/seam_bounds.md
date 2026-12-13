@@ -100,9 +100,17 @@ Subtracting $L$ preserves derivative widths and second derivatives. Take the com
 
 Give both faces the quintic coordinate $s+f(s)$ above. The eight original graph chords have a measured peak of 0.00165657 at the standard sites. The stationary points give 0.00167726705. Even 33 sites miss a tolerance violation at 0.001677. With the segment budget fixed at eight the limiting chord reports `error` of 0.00167687539 and `chord_bound` of 0.00167824622. Its `gap_bound` is only 0.00000219.
 
+## An interior diagonal that survives every pass
+
+At a chord tolerance of 0.001665 paired refinement splits both end segments. One face contains a diagonal from $(1,0)$ to $(0.5,0.5)$. Its midpoint has zero residual. On the adjacent triangle a shorter edge fails. Splitting that edge alone makes a new triangle with the same diagonal and a failing shorter edge on the other side. After ten passes the measured error is still 0.0028931.
+
+When only one edge fails in an obtuse triangle, also mark the edge opposite the obtuse angle. Detect the angle by a negative dot product of the two outgoing sides after dividing UV differences by the full native axis spans. This keeps the decision independent of parameter units. Both incident triangles use the same split. The existing constraints still take priority over additional marks, so the faces cannot change their shared boundary independently.
+
+Both faces now finish in four passes with 219 triangles each and ten shared segments. The highest bound is 0.00156637. The largest continuous error is 0.00112624. To check each triangle, hold $u$ fixed. The residual is affine along that slice and its norm attains a maximum on the boundary. The audit finds stationary points of the quintic minus the stored line on each edge and allows for transverse endpoint rounding.
+
 ## Next step
 
-At a chord tolerance of 0.001665 paired refinement splits both end segments. The face tessellator can still stall on a long interior diagonal. Its midpoint passes but the neighboring triangle repeatedly fails. Check the interior split rule independently of the seam test.
+At a looser target of 0.002, the eight original segments already satisfy the seam check. The adjacent triangle bound can remain at 0.00238946 even when its height tends to zero. Tighten the triangle estimate without adding vertices to an already shared edge.
 
 ## Reproduce
 
