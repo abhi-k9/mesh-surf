@@ -6,7 +6,7 @@ Python and NumPy tools for editing approximating surface cages. Install from the
 | --- | --- | --- |
 | `SplineMesh` | Connected manifold quads and triangles, including closed cages | Experimental shared rational basis, shape-preserving insertion, tapered creases, chart-local knots and analytic derivatives |
 | `SplinePanel` | One logically rectangular quad chart, with arbitrary 3D vertex positions | Flat LR B-spline basis, positive rational weights, exact local insertion, segment continuity, first and second derivatives, influence weights and hull queries |
-| [`TrimmedSurface`](#evaluate-and-tessellate-a-trim) | Selected regions of a spline mesh or panel | Read-only view with native basis weights, differential queries and adaptive triangulation |
+| [`TrimmedSurface`](#evaluate-and-tessellate-a-trim) | Selected regions of a spline mesh or panel | Read-only view with native basis weights, differential queries, adaptive triangulation and [closest points](#project-points-onto-trimmed-splines) |
 | `MeshSurface` | Oriented manifold triangles and quads, including closed meshes | Catmull–Clark subdivision, creases, first-level detail handles, points and normals |
 
 ## Edit a connected spline cage
@@ -645,6 +645,32 @@ np.testing.assert_allclose(reconstructed, hit.closest, atol=1e-14)
 - With `assemble_shell`, `sources`, `charts`, `regions` and `uv` identify the source of the chosen triangle. A panel uses chart `-1`. These four fields are `None` for a raw `check_shell` mesh. The UV interpolates triangle corners and gives a starting point for projection onto the original spline. Evaluating the spline there can move the point.
 
 [See the query validation and projection accuracy](research/connected-cages/queries.md)
+
+## Project points onto trimmed splines
+
+Use `project_trimmed(views, points)` for an unsigned closest-point estimate on the original splines. It accepts a single `TrimmedSurface` or several views, including open sheets. A solid query can supply extra starting UVs. This example uses the [synchronized bowl and lid](#synchronize-two-trim-boundaries) in assembly order.
+
+```python
+from mesh_surf import classify_solid, project_trimmed, query_solid
+
+body = classify_solid(assemble_shell(pair))
+probes = np.array([[0.54, 0.56, -0.1], [0.5, 0.5, 0.05]])
+seed = query_solid(body, probes)
+result = project_trimmed(pair.views, probes, seed=seed, tolerance=1e-12)
+if not result.converged.all():
+    raise RuntimeError(result.residual)
+assert result.sources.tolist() == [0, 1]
+for i, source in enumerate(result.sources):
+    face = pair.views[source]  # Both faces are panels here.
+    np.testing.assert_allclose(face.point(*result.uv[i]), result.closest[i], atol=1e-13)
+```
+
+- Pass finite points with shape `(..., 3)`. The read-only `TrimProjection` arrays preserve the leading dimensions. `closest` gives XYZ and `distance` is unsigned in model units. `sources`, `charts` (−1 on panels), `regions` and `uv` give native addresses. `on_boundary` flags natural boundaries and cuts. An uncut chart seam can be an interior crease.
+- Use `pair.views` after synchronization. An optional `seed` must come from the same points and the same views in assembly order. The solver checks addresses and considers all selected faces, so the closest source may change. Rebuild stale trims after edits.
+- `residual` measures the remaining feasible correction in the linearized surface, in model units. `converged` checks this against `tolerance` (default `1e-10`). `iterations` counts accepted steps for the winning start, up to `max_iterations` (default 24). A failed solve still returns an estimate. Check the flag before using it.
+- The default search subdivides cells with widely varying tangents up to three times. Set `depth` to 0–4 to request uniform subdivision instead. Larger values cost more and can expose competing minima. This search supplies no global guarantee. It uses the retained UV polygons, so accuracy at cuts still depends on how finely the intersection was traced.
+
+[Compare analytic projections, competing minima and trim accuracy](research/connected-cages/projection.md)
 
 ## Try a folded sheet with Catmull–Clark subdivision
 

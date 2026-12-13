@@ -20,6 +20,7 @@ from ._partition import (
     SurfaceRegionReport,
     surface_regions,
 )
+from ._project_trim import TrimProjection, project_trimmed
 from ._regions import RegionCheck, RegionIssue
 from ._shell import ShellComponent, ShellReport, assemble_shell, check_shell
 from ._shell_intersect import ShellContact, ShellIntersectionReport, shell_intersections
@@ -75,6 +76,7 @@ __all__ = [
     "TraceIssue",
     "TraceReport",
     "TrimMesh",
+    "TrimProjection",
     "TrimSeam",
     "TrimSyncIssue",
     "TrimSyncReport",
@@ -84,6 +86,7 @@ __all__ = [
     "classify_solid",
     "intersection_graph",
     "intersections",
+    "project_trimmed",
     "query_solid",
     "shell_intersections",
     "singular_intersections",

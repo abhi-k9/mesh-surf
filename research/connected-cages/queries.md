@@ -67,9 +67,9 @@ One run with Python 3.12.14 and NumPy 2.3.5, using the same 3,000 uniformly dist
 
 The retained tree and labels take space linear in triangle count. The traversal avoids storing a point-by-triangle matrix. Overlapping boxes and many equal distances can still require visiting every triangle for a point.
 
-## Next step
+## Refining the source address
 
-Refine the recovered UV directly on the original trimmed spline. Minimize squared distance using analytic tangents and a step constrained to the retained region. Compare candidates on trim curves, corners and neighboring charts, including both sides of creases. Report convergence and the residual, and test the result against the analytic bowl and known boundary minima. A converged local solve alone cannot certify a global minimum.
+The [projection study](projection.md) uses the same bowl sites and refines these UVs on the selected splines. It also compares a traced hole with an ideal circular boundary and tests how often an iterative solve finds the wrong minimum.
 
 ## Reproduce
 
