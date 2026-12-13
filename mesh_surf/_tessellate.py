@@ -7,7 +7,7 @@ import numpy as np
 from ._angles import CornerAngles, normal_angles
 from ._arrangement import _cross
 from ._creases import conform, crease_edges
-from ._diagonals import improve
+from ._diagonals import center_fan, improve
 from ._mesh_bounds import mesh_layout
 from ._spatial import count
 from ._tessellation_bounds import TessellationBounds, local_points
@@ -316,6 +316,9 @@ def _refine(
 ):
     """Append new vertices while keeping any paired boundary segments intact."""
     origin = surface._origin
+    if normal_tolerance is not None and constraints is not None:
+        features = crease_edges(surface, state, _groups(state[2]))
+        state = center_fan(state, constraints.targets, features, limit)
     vertices, vertex_error = _initial_vertices(surface, state, constraints)
     separate = constraints is not None
     _, _, charts, _ = state
