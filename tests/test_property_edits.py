@@ -117,3 +117,21 @@ class EditTests(unittest.TestCase):
         fresh = surface_properties(s)
         self.assertAlmostEqual(r.area.width, fresh.area.width)
         np.testing.assert_allclose(r.centroid.lower, fresh.centroid.lower, atol=1e-12)
+
+    def test_native_snapshot_scope(self):
+        from unittest.mock import patch
+
+        from mesh_surf import _area
+
+        s = mixed()
+        h = s.insert_face_point(1)
+        plan = SurfaceIntegration(s)
+        plan.measure()
+        s.set_control_point(h, [1, 0, 0.5])
+        with patch.object(_area, "native_cells", wraps=_area.native_cells) as rebuild:
+            plan.refresh()
+        self.assertEqual(rebuild.call_count, 1)
+        self.assertEqual(set(rebuild.call_args.args[1]), set(s.control_charts(h)))
+        self.assertLess(len(s.control_charts(h)), 7)
+        p = plan.measure(area_tolerance=0.4)
+        self.assertTrue(p.converged)
