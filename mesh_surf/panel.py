@@ -19,6 +19,7 @@ from ._lr import (
     minimum_order,
     tensor_basis,
 )
+from ._mesh import Revision
 from ._patch import unit_normal
 from ._quad_grid import control_grid
 from ._regions import check_panel
@@ -64,7 +65,7 @@ class SegmentEdit:
     affected_cells: tuple
     deviation_bound: float
     _owner: object = field(repr=False, compare=False)
-    _revision: int = field(repr=False, compare=False)
+    _revision: Revision = field(repr=False, compare=False)
     _state: tuple = field(repr=False, compare=False)
     _required_tolerance: float = field(repr=False, compare=False)
 
@@ -115,7 +116,7 @@ class SplinePanel:
         layout = Layout(KnotMesh.tensor(ku, kv), factors, self._degrees)
         self._next_id = 0
         self._ids = {}
-        self._revision = 0
+        self._revision = Revision()
         self._install(layout, dict(zip(factors, homogeneous.reshape(-1, 4))))
 
     @classmethod
@@ -158,7 +159,7 @@ class SplinePanel:
         self._ids = ids
         self._keys = {i: k for k, i in ids.items()}
         self._cells = retained
-        self._revision += 1
+        self._revision = self._revision.advance()
 
     @property
     def degree(self):
@@ -216,7 +217,7 @@ class SplinePanel:
         self._values[key] = h
         for cell in self._layout.incident(key):
             self._cells.pop(cell, None)
-        self._revision += 1
+        self._revision = self._revision.advance()
 
     def set_control_point(self, control, position):
         key = self._key(control)

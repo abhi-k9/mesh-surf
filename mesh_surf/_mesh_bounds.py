@@ -72,11 +72,10 @@ def _pieces(root, lr, changes):
     return boxes
 
 
-def mesh_pieces(mesh, key, orders):
-    """Start with the actual half-cell and knot spans. Keep chart derivatives."""
+def mesh_layout(mesh, key):
+    """Share the actual knot spans and edited profile scales with sampling."""
     corner = CORNERS[key[1]]
     root = Cell(*(z for v in corner for z in (v * 0.5, v * 0.5 + 0.5)))
-    base = mesh._net(key)
     lr_detail = None
     changes = []
     for detail in mesh._in_cell.get(key, ()):
@@ -84,11 +83,19 @@ def mesh_pieces(mesh, key, orders):
             lr_detail = detail
             continue
         changes.extend(detail.changes(key, mesh._values))
+    lr = lr_detail.lr if lr_detail else None
+    return root, _pieces(root, lr, changes), lr_detail, changes
+
+
+def mesh_pieces(mesh, key, orders):
+    """Start with the actual half-cell and knot spans. Keep chart derivatives."""
+    root, boxes, lr_detail, changes = mesh_layout(mesh, key)
+    base = mesh._net(key)
     cells = []
     nets = {ij: [] for ij in orders}
     lr = lr_detail.lr if lr_detail else None
     origin = lr_detail.blend(mesh._values) if lr_detail else None
-    for cell, idx in _pieces(root, lr, changes):
+    for cell, idx in boxes:
         cells.append(cell)
         for ij in orders:
             nets[ij].append(_subnet(base[ij], root, cell))

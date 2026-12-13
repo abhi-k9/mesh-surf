@@ -6,6 +6,16 @@ from operator import index
 import numpy as np
 
 
+class Revision:
+    """One edit generation. Results can observe edits without retaining the cage."""
+
+    stale = False
+
+    def advance(self):
+        self.stale = True
+        return Revision()
+
+
 def edge(a, b):
     return (a, b) if a < b else (b, a)
 

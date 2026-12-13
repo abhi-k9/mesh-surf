@@ -1,7 +1,7 @@
 """Incidence and continuation of regular arcs between surface junctions."""
 
 from collections import defaultdict
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from itertools import pairwise
 
 import numpy as np
@@ -53,6 +53,7 @@ class IntersectionGraph:
     issues: tuple[TraceIssue, ...]
     search: IntersectionReport
     singular: SingularReport
+    _sources: tuple = field(default=(), repr=False, compare=False)
 
     def paths(self):
         """Partition edges into maximal smooth traversals, open ones first.
@@ -188,7 +189,7 @@ class _Builder:
             b = a if curve.closed else self._endpoint(curve.end_reason, curve.spans[-1][-1])
             self._add(a, b, curve.spans)
 
-    def result(self, search, singular):
+    def result(self, search, singular, sources):
         nodes = []
         for i, (kind, a) in enumerate(self.nodes):
             ends = tuple(self.ends[i])
@@ -202,7 +203,7 @@ class _Builder:
                         pairs.append((left, right))
             nodes.append(IntersectionNode(kind, a.contact, ends, tuple(pairs)))
         return IntersectionGraph(
-            tuple(nodes), tuple(self.edges), tuple(self.issues), search, singular
+            tuple(nodes), tuple(self.edges), tuple(self.issues), search, singular, sources
         )
 
 
@@ -236,4 +237,4 @@ def intersection_graph(
     builder = _Builder((first, other), limits, singular)
     builder.branches()
     builder.regular(search.contacts, singular.regions)
-    return builder.result(search, singular)
+    return builder.result(search, singular, tuple(s._revision for s in surfaces))

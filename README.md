@@ -6,6 +6,7 @@ Python and NumPy tools for editing approximating surface cages. Install from the
 | --- | --- | --- |
 | `SplineMesh` | Connected manifold quads and triangles, including closed cages | Experimental shared rational basis, shape-preserving insertion, tapered creases, chart-local knots and analytic derivatives |
 | `SplinePanel` | One logically rectangular quad chart, with arbitrary 3D vertex positions | Flat LR B-spline basis, positive rational weights, exact local insertion, segment continuity, first and second derivatives, influence weights and hull queries |
+| [`TrimmedSurface`](#evaluate-and-tessellate-a-trim) | Selected regions of a spline mesh or panel | Read-only view with native basis weights, differential queries and adaptive triangulation |
 | `MeshSurface` | Oriented manifold triangles and quads, including closed meshes | Catmull–Clark subdivision, creases, first-level detail handles, points and normals |
 
 ## Edit a connected spline cage
@@ -429,7 +430,7 @@ else:
 on_floor = surface_regions(floor, g, side="second")
 ```
 
-- Use `side="first"` (default) or `"second"` in the order passed to `intersection_graph`. Use `side="both"` to cut along both parameter traces of a self-intersection. Rebuild the graph after edits. The default `tolerance=1e-8` checks stored sites against the current surface in model units.
+- Use `side="first"` (default) or `"second"` in the order passed to `intersection_graph`. Use `side="both"` to cut along both parameter traces of a self-intersection. Pass the original surface object for that side. Editing either input invalidates the graph for partitioning. The default `tolerance=1e-8` checks stored sites against the current surface in model units.
 - `result.locate(u, v, chart=chart_id)` returns the indices of all regions containing a mesh site. Omit `chart` on panels. A site on a cut can belong to several regions.
 - Each region has `pieces` with a counterclockwise `outer` ring and clockwise `holes` in each chart. `uv_area` sums polygon areas in native UV units. Surface stretching changes the corresponding 3D area.
 - `region.loops` follows the actual boundaries across charts, keeping the region to the left. On a disk, `region.outer` and `region.holes` distinguish the outer loop and holes. On closed cages and other topologies, loops have kind `"boundary"` and the API leaves the choice of outside open. `loop.simple` is false when both sides of a cut occur on one walk.
@@ -438,6 +439,45 @@ on_floor = surface_regions(floor, g, side="second")
 **Check `result.issues` before using the partition.** Unresolved searches can leave tentative regions. Truncation, trace failures, shared areas and invalid cut layouts can prevent extraction. The polygons approximate the traced geometry and leave the spline unchanged.
 
 [See nested holes, a figure eight and a four-chart cut](research/connected-cages/regions.md)
+
+## Evaluate and tessellate a trim
+
+`TrimmedSurface` restricts evaluation to selected regions of the original spline. The control IDs, rational weights, UV coordinates and derivatives stay the same. This example cuts a circular hole in a quadratic bowl and keeps the part containing the lower left corner.
+
+```python
+from mesh_surf import SplinePanel, TrimmedSurface, intersection_graph, surface_regions
+
+# Quadratic Bernstein coefficients of (t - 0.5)**2
+q = [0.25, -0.25, 0.25]
+bowl = SplinePanel(
+    [[[i / 2, j / 2, x + y - 0.25**2] for j, y in enumerate(q)]
+     for i, x in enumerate(q)], degree=2,
+)
+plane = SplinePanel([[[u, v, 0] for v in (0, 1)] for u in (0, 1)], degree=1)
+graph = intersection_graph(bowl, plane, chord_tolerance=0.0005)
+regions = surface_regions(bowl, graph)
+if regions.issues:
+    raise RuntimeError(regions.issues)
+(outside,) = regions.locate(0, 0)
+trim = TrimmedSurface(bowl, regions, keep=outside)
+print(trim.contains([0.1, 0.5], 0.5))  # [ True False]
+print(trim.normal(0.1, 0.5))
+assert trim.basis(0.1, 0.5) == bowl.basis(0.1, 0.5)
+
+mesh = trim.tessellate(chord_tolerance=0.002)
+if mesh.truncated:
+    raise RuntimeError(f"Sampled residual still {mesh.max_error:g}")
+triangles_xyz = mesh.vertices[mesh.triangles]
+```
+
+- Use `(u, v)` on panels or `(chart, u, v)` on meshes. `contains` includes the boundary. `on_boundary` detects cuts and natural boundaries, including a slit with the same region on both sides. Uncut chart seams are interior. `regions.locate` gives all possible region IDs on a cut.
+- Pass one index or an iterable to `keep`. Each region remains a separate face, even if both sides of a cut are selected. The constructor rejects empty, tentative, stale and mismatched partitions. After editing either input, `trim.stale` becomes true. Rebuild the graph, partition and view.
+- `point`, `normal`, `derivatives`, `basis`, `diagnostics`, `shape_operator` and `principal_curvatures` accept the original `side=` option. Choose the chart and knot side for one-sided values. A batch containing an excluded point raises `ValueError`. Filter it with `contains` first.
+- `TrimMesh` stores read-only `vertices`, indexed `triangles` and oriented `boundary_edges`. Per-triangle `charts` (−1 on panels), `regions` and `uv` of shape `(triangle_count, 3, 2)` preserve the source addresses. Shared seam positions have one vertex index. Each incident chart retains its own UVs for evaluating normals.
+
+Set `chord_tolerance` on `intersection_graph` to control how finely the cut is traced. Tessellation refines the **existing UV polygons** using a separate model-space `chord_tolerance` (default `0.001`). `max_error` is sampled. A depth limit of `max_depth=10` or a budget of `max_triangles=200000` can leave `truncated=True`. A budget too small for the initial triangulation raises `ValueError`. Tightening the tessellation tolerance alone cannot recover missing curve detail or certify the error between probes.
+
+[See the topology checks and exact error comparison](research/connected-cages/trim.md)
 
 ## Try a folded sheet with Catmull–Clark subdivision
 
