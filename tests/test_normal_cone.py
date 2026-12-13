@@ -11,11 +11,15 @@ if __package__:
     from .test_creases import ridge
     from .test_panel import cylinder
     from .test_spatial import sheet
+    from .test_spline_mesh import cube
+    from .test_trim import whole
 else:
     from test_chart_batches import edited
     from test_creases import ridge
     from test_panel import cylinder
     from test_spatial import sheet
+    from test_spline_mesh import cube
+    from test_trim import whole
 
 
 class ConeTests(unittest.TestCase):
@@ -94,3 +98,16 @@ class ConeTests(unittest.TestCase):
         for side in ("++", "-+"):
             angle = np.arccos(np.clip(mesh.normal(2, u, v, side=side) @ c.axis, -1, 1))
             self.assertLessEqual(angle.max(), c.half_angle)
+
+    def test_zero_rank_chart_corner_stops_unproductive_refinement(self):
+        s = cube()
+        m = whole(s).tessellate(normal_tolerance=2.0, bound_normals=True, chord_tolerance=1.0)
+        self.assertEqual(m.reason, "singular_parameter")
+        self.assertEqual(len(m.triangles), 12)
+        self.assertTrue(np.isinf(m.normal_bound))
+        corners = normal_cones(s, [[0, 0.2, 0.8, 1], [0.8, 1, 0, 0.2]], chart=0)
+        self.assertTrue(all(not c.regular for c in corners))
+        c = normal_cone(s, chart=0, max_depth=8)
+        self.assertEqual(c.boxes_checked, 1)
+        self.assertFalse(c.regular)
+        self.assertTrue(normal_cone(cube(corner_rule="g2"), chart=0, max_depth=2).regular)

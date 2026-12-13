@@ -10,7 +10,7 @@ from ._cell_bounds import native_cells
 from ._creases import conform, crease_edges
 from ._diagonals import center_fan, improve
 from ._mesh_bounds import mesh_layout
-from ._normal_bounds import normal_bounds
+from ._normal_bounds import normal_bounds, singular_corners
 from ._spatial import count
 from ._tessellation_bounds import TessellationBounds, local_points
 from ._trace import _positive
@@ -414,6 +414,17 @@ def _refine(
             angular, corner_normals = angle_rows[:2]
             if bound_normals:
                 angular_upper = angle_rows[2]
+                if level == 0 and charts[0] != -1 and surface._singular:
+                    singular = np.zeros(len(uv), dtype=bool)
+                    for chart, group in _groups(charts):
+                        singular[group] = singular_corners(surface, chart, uv[group])
+                    if singular.any():
+                        # Every descendant mesh must retain these corners.
+                        angular_upper = angular_upper.copy()
+                        angular_upper[singular] = np.inf
+                        angular_upper.setflags(write=False)
+                        reason = "singular_parameter"
+                        break
             tested_angle = angle_rows[-1] if bound_normals else angular
         if (
             worst <= tolerance
