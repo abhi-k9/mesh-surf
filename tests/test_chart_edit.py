@@ -140,3 +140,26 @@ class ChartEditTests(unittest.TestCase):
             s.edit_segment(0, "u", 0.5, continuity=3)
         with self.assertRaises(RefinementError):
             s.edit_segment(*line, continuity=3)
+
+    def test_collapse_then_reactivate(self):
+        for factory, f in ((cube, 0), (mixed, 4)):
+            s = factory()
+            if factory is cube:
+                h = s.insert_face_point(0)
+                s.set_control_point(h, [0.4, 0.5, 0.7])
+                s.set_weight(h, 1.3)
+            with self.assertRaisesRegex(RefinementError, "active"):
+                s.plan_chart_collapse(f)
+            t = np.linspace(0, 1, 41)
+            old = s.derivatives(f, t, t)
+            s.insert_segment(f, "u", 0.45)
+            s.insert_segment(f, "v", 0.55)
+            plan = s.plan_chart_collapse(f)
+            self.assertIsNone(plan.actual)
+            self.assertEqual(set(plan.retired), set(s.chart_knots(f)))
+            (center,) = plan.apply().created
+            self.assertEqual(s.chart_knots(f), {})
+            for a, b in zip(old, s.derivatives(f, t, t)):
+                np.testing.assert_allclose(a, b, atol=3e-12)
+            self.assertIn(center, s.basis(f, 0.5, 0.5))
+            self.assertEqual(s.insert_segment(f, "u", 0.4).retired, (center,))

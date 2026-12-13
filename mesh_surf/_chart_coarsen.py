@@ -39,17 +39,28 @@ def fit_chart(old, mesh, line, values, next_id):
     return ChartBasis(layout, scales, ids), created
 
 
+def fit_center(detail, values, next_id):
+    """Invert the expansion of one central profile in a single fit."""
+    old = detail.lr
+    target = {k: old.scales[k] * values[i] for k, i in old.ids.items()}
+    _, h = next(_fit_blocks({next_id: old.scales}, target))
+    return {next_id: h}
+
+
 def chart_error(detail, candidate, created, values, controls):
     """Enclose the rational difference on the whole chart in the old basis."""
     old = detail.lr
     cage = np.array([values[i] for i in controls])
     hull = cage[:, :3] / cage[:, 3:]
-    data = {
-        k: candidate.scales[k] * created.get(i, values.get(i)) for k, i in candidate.ids.items()
-    }
-    fine = old.layout.mesh.split(data)
     before = np.array([values[i] for i in old.ids.values()])
-    after = np.array([fine[k] / old.scales[k] for k in old.ids])
+    if candidate is None:
+        after = np.broadcast_to(next(iter(created.values())), before.shape)
+    else:
+        data = {
+            k: candidate.scales[k] * created.get(i, values.get(i)) for k, i in candidate.ids.items()
+        }
+        fine = old.layout.mesh.split(data)
+        after = np.array([fine[k] / old.scales[k] for k in old.ids])
     delta = after - before
     # The rational difference is a convex combination with the NEW weights
     # of (delta_xyz - X_old * delta_w) / w_new. Other controls contribute zero.

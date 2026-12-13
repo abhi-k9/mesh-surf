@@ -8,7 +8,7 @@ import numpy as np
 
 from ._bezier import Derivatives, SurfaceFrame, bernstein, rational_jet
 from ._chart import ChartBasis
-from ._chart_coarsen import chart_error, fit_chart
+from ._chart_coarsen import chart_error, fit_center, fit_chart
 from ._chart_edit import ChartEditPlan
 from ._corner import add_transformed, detail_coordinates
 from ._curvature import principal_curvatures, shape_operator
@@ -484,6 +484,21 @@ class SplineMesh:
             f, line, line, tuple(created), retired, bound, self, self._revision, state, required
         )
 
+    def plan_chart_collapse(self, chart):
+        """Fit one central handle in place of the active cubic detail."""
+        f = valid_id(chart, len(self._topology.faces), "chart")
+        site = ("face" if self._base is self._topology else "chart", f)
+        detail = self._details.get(site)
+        if detail is None or detail.lr is None:
+            raise RefinementError("collapse requires an active compact chart")
+        created = fit_center(detail, self._values, self._next)
+        bound, required = chart_error(detail, None, created, self._values, self._chart_controls(f))
+        retired = tuple(sorted(detail.handles))
+        state = (site, detail, None, created, retired)
+        return ChartEditPlan(
+            f, None, None, tuple(created), retired, bound, self, self._revision, state, required
+        )
+
     def _apply_chart(self, site, detail, candidate, created, retired):
         if site not in self._details:
             self._details[site] = detail
@@ -495,7 +510,7 @@ class SplineMesh:
         for i in created:
             self._incident[i] = list(detail.windows)
         self._next += len(created)
-        detail.handles = list(candidate.ids.values())
+        detail.handles = list(created) if candidate is None else list(candidate.ids.values())
         detail.lr = candidate
         self._revision = self._revision.advance()
 
