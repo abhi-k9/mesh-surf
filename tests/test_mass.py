@@ -96,3 +96,20 @@ class MassTests(unittest.TestCase):
                 p.axis_moment(bad)
         with self.assertRaisesRegex(ValueError, "point"):
             p.inertia_about([1, 2])
+
+    def test_principal_axes(self):
+        xyz, tri = cube(1)
+        rot = np.array([[0.6, 0.8, 0], [-0.8, 0.6, 0], [0, 0, 1]])
+        p = solid_mass_properties(solid(((xyz * [1, 2, 3]) @ rot, tri)))
+        frame = p.principal()
+        self.assertTrue(frame.isolated.all())
+        np.testing.assert_allclose(frame.moments, [80, 160, 208])
+        self.assertAlmostEqual(np.linalg.det(frame.axes), 1)
+        np.testing.assert_allclose(
+            (frame.axes * frame.moments) @ frame.axes.T, p.inertia, atol=1e-12
+        )
+        self.assertFalse(frame.axes.flags.writeable)
+        self.assertFalse(solid_mass_properties(solid(cube(1))).principal().isolated.any())
+        self.assertFalse(p.principal(relative_gap=0.5).isolated.any())
+        with self.assertRaisesRegex(ValueError, "relative_gap"):
+            p.principal(relative_gap=-1)

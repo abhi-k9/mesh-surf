@@ -828,6 +828,8 @@ print(part.centroid, part.inertia)
 
 `part.inertia_about(point)` shifts the tensor to an XYZ point in the same axes. `part.axis_moment(direction, point=point)` returns the scalar moment about the line through that point. Omit `point` for the centroidal line. The direction can have any nonzero length. Both methods reuse unrounded moments.
 
+`part.principal()` gives ascending centroidal `moments` and corresponding unit `axes` as right-handed columns. Check `isolated` before using an axis for alignment. Repeated or closely spaced moments allow an arbitrary basis within their eigenspace. `relative_gap` defaults to 1e-10 of the largest moment with a machine precision floor. The eigensolver uses the rounded tensor.
+
 ## Query points and signed distances
 
 Use `query_solid(solid, points)` after `classify_solid`. The report reuses its search tree across calls. For example, sample the three cubes above along their common X axis.
