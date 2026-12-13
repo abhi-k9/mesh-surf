@@ -103,6 +103,8 @@ Call `move.offset_at(chart, u, v)` or `move.offset_at(u, v)` on a panel to inspe
 
 Use `editor.plan_normal(distances, side="++")` for a signed distance along each starting unit normal. A zero distance pins the site without evaluating its normal. At an interior knot choose the desired one-sided derivative. At a cage crease select the chart on the desired side.
 
+`move.deviation_bound` is the largest control displacement. For a tighter limit on surface motion, call `move.position_bound()` or pass `max_deviation` to `apply`. This checks the cells of affected compact grids when only their handles move. Panels and moves involving other controls retain the control bound. These limits cover position only.
+
 The [direct editing study](research/connected-cages/drag.md) compares the prepared solver with a separate least-squares solve and measures the response between pins.
 
 ### Evaluate a point, tangents and normal together
