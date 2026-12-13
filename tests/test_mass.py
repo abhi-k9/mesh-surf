@@ -39,7 +39,7 @@ class MassTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "classified"):
             solid_mass_properties(classify_solid(shell))
         s = solid(cube(1))
-        for rho in (0, -1, True, np.inf, np.nan, [2]):
+        for rho in (0, -1, True, np.inf, np.nan, [2, 3]):
             with self.assertRaisesRegex(ValueError, "density"):
                 solid_mass_properties(s, density=rho)
 
@@ -68,3 +68,14 @@ class MassTests(unittest.TestCase):
         for bad in (True, -1, 2, 0.5):
             with self.assertRaisesRegex(ValueError, "body"):
                 solid_mass_properties(s, body=bad)
+
+    def test_material_densities(self):
+        s = solid(cube(1), cube(1, (4, 0, 0)))
+        p = solid_mass_properties(s, density=[1, 3])
+        self.assertEqual(p.mass, 32)
+        assert_array_equal(p.centroid, [3, 0, 0])
+        assert_array_equal(p.inertia, np.diag([64 / 3, 64 / 3 + 96, 64 / 3 + 96]))
+        self.assertEqual(solid_mass_properties(s, density=[1, 3], body=1).mass, 24)
+        for invalid in ([0, 1], [1], [[1, 2]], [np.inf, 2]):
+            with self.assertRaisesRegex(ValueError, "density"):
+                solid_mass_properties(s, density=invalid)

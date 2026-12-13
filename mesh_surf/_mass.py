@@ -86,15 +86,26 @@ def _body_moments(solid, body):
 
 
 def solid_mass_properties(solid, *, density=1.0, body=None):
-    """Integrate uniform volume density on the stored, material-oriented solid."""
+    """Use one volume density or a vector aligned with solid.bodies."""
     if not isinstance(solid, SolidReport):
         raise TypeError("expected a SolidReport from classify_solid")
     if not solid.valid or solid._index is None:
         raise ValueError("mass properties require a successfully classified solid")
-    rho = _density(density)
-    if body is None:
-        return _properties(_tetrahedra(solid.vertices, solid.triangles) * rho)
-    i = count(body, "body")
-    if isinstance(body, (bool, np.bool_)) or i >= len(solid.bodies):
-        raise ValueError("body must index solid.bodies")
-    return _properties(_body_moments(solid, solid.bodies[i]) * rho)
+    if np.ndim(density) == 0:
+        rho = _density(density)
+        if body is None:
+            return _properties(_tetrahedra(solid.vertices, solid.triangles) * rho)
+        densities = [rho] * len(solid.bodies)
+    else:
+        if np.shape(density) != (len(solid.bodies),):
+            raise ValueError("density must have one entry per body")
+        densities = [_density(value) for value in density]
+    if body is not None:
+        i = count(body, "body")
+        if isinstance(body, (bool, np.bool_)) or i >= len(solid.bodies):
+            raise ValueError("body must index solid.bodies")
+        return _properties(_body_moments(solid, solid.bodies[i]) * densities[i])
+    combined = np.full(10, Fraction(0), dtype=object)
+    for region, rho in zip(solid.bodies, densities, strict=True):
+        combined += _body_moments(solid, region) * rho
+    return _properties(combined)
