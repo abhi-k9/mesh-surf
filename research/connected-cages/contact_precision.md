@@ -54,9 +54,9 @@ The self-crossing joins $u=1/4$ to $u=3/4$. The saddle has two straight branches
 
 For the [synchronized circular trim](sync.md) the gap tolerance is $0.002h$ and the chord tolerance is $0.5h$. At zero and at $2^{30}$ the reported maximum trace gap agrees with the analytic midpoint check at about $1.99\times10^{-7}$. At $2^{35}$ and $2^{40}$ the requested endpoint accuracy exceeds what the rounded seam achieves. Both cases report `position_precision`. The graph and UV traces remain usable.
 
-## Next step
+## Follow-up on interior tessellation
 
-Apply the same distinction between spline error and stored vertex precision to [interior tessellation](../../mesh_surf/_tessellate.py). The audit ends with a quadratic arch whose control heights are $(0,h,0)$. Its true midpoint height is $h/2$. With no subdivision and a requested chord error of $h/8$, the initial mesh correctly fails near zero. At $2^{40}$ both the surface samples and the corners round to the same height, so the current tessellator incorrectly reports zero error. Evaluate its probes in local coordinates and compare them with the actual stored mesh, including vertex rounding and any protected seams.
+The audit ends with a quadratic arch whose control heights are $(0,h,0)$. Its true midpoint height is $h/2$. With no subdivision and a requested chord error of $h/8$, the earlier tessellator reported zero error at $2^{40}$ because the surface samples and the corners rounded to the same height. The [interior tessellation study](tessellation_precision.md) checks the spline against the stored mesh in local coordinates. The initial mesh now reports $h/2$ at both offsets.
 
 ## Reproduce
 
