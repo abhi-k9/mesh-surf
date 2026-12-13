@@ -5,13 +5,15 @@ import unittest
 import numpy as np
 from numpy.testing import assert_allclose
 
-from mesh_surf import SplinePanel
+from mesh_surf import SplinePanel, intersection_graph, synchronize_trims
 
 if __package__:
     from .test_chart_batches import edited
+    from .test_sync import views, wall
     from .test_trim import whole
 else:
     from test_chart_batches import edited
+    from test_sync import views, wall
     from test_trim import whole
 
 
@@ -71,3 +73,34 @@ class CreaseTests(unittest.TestCase):
         assert_allclose(np.linalg.det(mesh.uv[:, 1:] - mesh.uv[:, :1]), 18 / (n - 1) ** 2)
         with self.assertRaisesRegex(ValueError, "max_triangles"):
             view.tessellate(conform_creases=True, max_triangles=limit - 1)
+
+    def test_constrained_seam_reuses_crease_contact_in_both_orders(self):
+        k = 0.37
+        base = SplinePanel(
+            [[[x, y, 0] for y in (0, 1)] for x in (0, k, 1)],
+            degree=1,
+            knots=([0, 0, k, 1, 1], [0, 0, 1, 1]),
+        )
+        cutter = wall()
+        for a, b in ((base, cutter), (cutter, base)):
+            pair = views(a, b, intersection_graph(a, b), (0.1, 0.1), (0.1, 0.1))
+            result = synchronize_trims(*pair, conform_creases=True, bounded=True, normals=True)
+            self.assertFalse(result.issues)
+            self.assertEqual(len(result.seams), 2)
+            self.assertIs(result.first.vertices, result.second.vertices)
+            face = result.first if a is base else result.second
+            self.assertAlmostEqual(length(face.uv, 0, k), 0.8)
+            common = set.intersection(*(set(edge.vertices) for edge in result.seams))
+            self.assertEqual(len(common), 1)
+            assert_allclose(face.vertices[common.pop()], [k, 0.4, 0], atol=1e-12)
+            for mesh in (result.first, result.second):
+                boundary = {tuple(sorted(p)) for p in mesh.boundary_edges}
+                for seam in result.seams:
+                    for p in zip(seam.vertices[:-1], seam.vertices[1:], strict=True):
+                        self.assertIn(tuple(sorted(p)), boundary)
+            bad = synchronize_trims(*pair, conform_creases=True, max_triangles=12)
+            self.assertEqual(bad.issues[0].reason, "mesh_limit")
+            self.assertIsNone(bad.first)
+            self.assertIsNone(bad.second)
+            with self.assertRaisesRegex(TypeError, "conform_creases"):
+                synchronize_trims(*pair, conform_creases="yes")

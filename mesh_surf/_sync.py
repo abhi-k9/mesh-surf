@@ -6,6 +6,7 @@ from itertools import pairwise
 
 import numpy as np
 
+from ._creases import conform
 from ._intersect import Contact
 from ._paired import (
     SyncFailure,
@@ -346,6 +347,7 @@ def synchronize_trims(
     max_triangles=200000,
     bounded=False,
     normals=False,
+    conform_creases=False,
 ):
     """Synchronize all graph edges common to two selected trim boundaries.
 
@@ -364,6 +366,8 @@ def synchronize_trims(
 
     normals=True stores independent analytic corner normals on both
     meshes. An undefined_normal issue withholds the pair.
+    conform_creases=True embeds C0 intervals on both sides and requires
+    the existing paired chords to survive as exact boundary edges.
     Seam gaps are measured before rounding the world vertices. An issue
     of position_precision means a rounded seam or mesh vertex failed a check.
     bound_precision means the numerical allowance prevents a bounded pass.
@@ -382,7 +386,7 @@ def synchronize_trims(
         "second",
     ) or first.surface is second.surface:
         raise ValueError("use the first and second sides of two distinct surfaces in graph order")
-    check_options(bounded, normals)
+    check_options(bounded, normals, conform_creases)
     gap = _positive(gap_tolerance, "gap_tolerance")
     chord = _positive(chord_tolerance, "chord_tolerance")
     depth = count(max_depth, "max_depth")
@@ -402,6 +406,10 @@ def synchronize_trims(
             views = tuple(_rebuild(v, graph) for v in views)
             banks = [_ordered(_banks(view), graph, shared) for view in views]
         states = [_coarse(zip(v._keep, v.regions, strict=True), limit) for v in views]
+        if conform_creases:
+            # The tracer already stops at sharp knots. Match after insertion
+            # to reject any unpaired break in a protected graph chord.
+            states = [conform(s, state, limit) for s, state in zip(surfaces, states, strict=True)]
         seams, partners, targets, protected = _match(
             views, states, graph, shared, banks, limits, bounds
         )
