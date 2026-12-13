@@ -7,7 +7,7 @@ import numpy as np
 from ._angles import unit_direction
 from ._cell_bounds import native_cells
 from ._normal_bounds import _enclose
-from ._spatial import selection
+from ._spatial import count, selection
 from .panel import SplinePanel
 
 
@@ -19,6 +19,8 @@ class NormalCone:
     bounds: tuple[float, float, float, float]
     axis: tuple[float, float, float]
     half_angle: float
+    boxes_checked: int = 1
+    budget_exhausted: bool = False
 
     @property
     def regular(self):
@@ -45,12 +47,57 @@ def _window(surface, bounds, chart):
     return selected, rect
 
 
-def normal_cone(surface, bounds=None, *, chart=None, direction=None):
+def _refine_cone(cells, axis, low, high, depth, budget, target):
+    boxes = np.array([[low, high]])
+    angles = _enclose(cells, boxes, axis[None])
+    total = 1
+    settled = 0.0
+    for _ in range(depth):
+        lo, hi = boxes.transpose(1, 0, 2)
+        mid = 0.5 * lo + 0.5 * hi
+        split = (angles > target) & ((lo < mid) & (mid < hi)).all(axis=1)
+        settled = max(settled, float(angles[np.logical_not(split)].max(initial=0)))
+        if not split.any():
+            return settled, total, False
+        if total + 4 * int(split.sum()) > budget:
+            return max(settled, float(angles.max())), total, True
+        # Include both sides of every internal line with exactly matching
+        # endpoints. Retain the parent estimate as an independent upper bound.
+        offsets = np.array([[0, 0], [0, 1], [1, 0], [1, 1]], dtype=bool)
+        starts = np.where(offsets, mid[split, None], lo[split, None])
+        ends = np.where(offsets, hi[split, None], mid[split, None])
+        boxes = np.stack((starts, ends), axis=2).reshape(-1, 2, 2)
+        total += len(boxes)
+        parent = angles[split].repeat(4)
+        for start in range(0, len(boxes), 512):
+            rows = slice(start, start + 512)
+            axes = np.broadcast_to(axis, (len(boxes[rows]), 3))
+            parent[rows] = np.minimum(parent[rows], _enclose(cells, boxes[rows], axes))
+        angles = parent
+    return max(settled, float(angles.max())), total, False
+
+
+def normal_cone(
+    surface,
+    bounds=None,
+    *,
+    chart=None,
+    direction=None,
+    max_depth=0,
+    max_boxes=4096,
+    target_angle=0.0,
+):
     """Bound oriented normal deviation from direction or the center normal.
 
     Supply chart for a mesh. A rectangle touching a knot takes the limit
     from inside it. An interior knot contributes both incident fields.
     """
+    depth = count(max_depth, "max_depth")
+    budget = count(max_boxes, "max_boxes")
+    if budget < 1:
+        raise ValueError("max_boxes must be positive")
+    if np.ndim(target_angle) or not 0 <= float(target_angle) <= np.pi:
+        raise ValueError("target_angle must be in [0, pi]")
     selected, rect = _window(surface, bounds, chart)
     low, high = rect.reshape(2, 2).T
     if direction is None:
@@ -60,5 +107,7 @@ def normal_cone(surface, bounds=None, *, chart=None, direction=None):
     cells = native_cells(surface, selected, surface._origin, second_order=False)
     key = -1 if chart is None else chart
     with np.errstate(all="ignore"):
-        angle = _enclose(cells[key], np.array([[low, high]]), axis[None])[0]
-    return NormalCone(chart, tuple(rect.tolist()), tuple(axis.tolist()), float(angle))
+        angle, total, limited = _refine_cone(
+            cells[key], axis, low, high, depth, budget, float(target_angle)
+        )
+    return NormalCone(chart, tuple(rect.tolist()), tuple(axis.tolist()), angle, total, limited)
