@@ -92,6 +92,10 @@ class SolidQueryTests(unittest.TestCase):
         s = classify_solid(assemble_shell(*tagged, joins=joins))
         r = self.checked(s, np.array([0.5, 0.5, 1.2]))
         self.assertAlmostEqual(r.source_normal_bounds, 0.01)
+        np.testing.assert_allclose(r.normal_angle_bounds([0, 0, 1]), [0, 0.01], atol=1e-13)
+        np.testing.assert_allclose(
+            s.normal_angle_bounds([0, 0, 1])[r.faces], r.normal_angle_bounds([0, 0, 1])
+        )
         assert_allclose(r.facet_normals, [0, 0, 1])
         self.assertEqual(query_solid(s, np.empty((0, 3))).facet_normals.shape, (0, 3))
 
