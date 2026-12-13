@@ -104,6 +104,8 @@ class ChartEditTests(unittest.TestCase):
         old = s.point(4, u, v)
         p = s.plan_segment(*args, continuity=2)
         self.assertGreater(p.deviation_bound, 0)
+        # The unrestricted control hull alone gives a bound of 2.506.
+        self.assertLess(p.deviation_bound, 2)
         with self.assertRaisesRegex(RefinementError, "tolerance"):
             p.apply()
         for tol in [-1, np.nan, np.inf]:

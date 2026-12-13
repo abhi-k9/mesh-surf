@@ -114,16 +114,16 @@ class SplineMesh:
     def chart_hull(self, chart):
         """Control points whose convex hull bounds this entire chart."""
         f = valid_id(chart, len(self._topology.faces), "chart")
-        return self._origin + self._local_hull(f)
+        h = np.array([self._values[i] for i in sorted(self._chart_controls(f))])
+        return self._origin + h[:, :3] / h[:, 3:]
 
-    def _local_hull(self, f):
+    def _chart_controls(self, f):
         ids = set()
         for k in range(4):
             ids.update(self._cells[f, k][0])
             for detail in self._in_cell.get((f, k), ()):
                 ids.update(detail.handles)
-        h = np.array([self._values[i] for i in sorted(ids)])
-        return h[:, :3] / h[:, 3:]
+        return ids
 
     def _update(self, i, h):
         if not np.isfinite(h).all():
@@ -473,7 +473,9 @@ class SplineMesh:
             if not allow_smoothing:
                 raise RefinementError("chart insertion can only increase multiplicity")
             candidate, created = fit_chart(lr, mesh, line, self._values, self._next)
-            bound, required = chart_error(lr, candidate, created, self._values, self._local_hull(f))
+            bound, required = chart_error(
+                detail, candidate, created, self._values, self._chart_controls(f)
+            )
         else:
             candidate, created = lr.insert(line, mesh, self._values, self._next, seed)
         retired = tuple(sorted(previous - set(candidate.ids.values())))

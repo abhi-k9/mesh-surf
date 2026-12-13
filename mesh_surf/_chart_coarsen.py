@@ -39,8 +39,11 @@ def fit_chart(old, mesh, line, values, next_id):
     return ChartBasis(layout, scales, ids), created
 
 
-def chart_error(old, candidate, created, values, hull):
+def chart_error(detail, candidate, created, values, controls):
     """Enclose the rational difference on the whole chart in the old basis."""
+    old = detail.lr
+    cage = np.array([values[i] for i in controls])
+    hull = cage[:, :3] / cage[:, 3:]
     data = {
         k: candidate.scales[k] * created.get(i, values.get(i)) for k, i in candidate.ids.items()
     }
@@ -52,7 +55,12 @@ def chart_error(old, candidate, created, values, hull):
     # of (delta_xyz - X_old * delta_w) / w_new. Other controls contribute zero.
     lo, hi = hull.min(axis=0), hull.max(axis=0)
     residual = np.maximum(*(np.abs(delta[:, :3] - x * delta[:, 3:]) for x in (lo, hi)))
-    bound = float(np.hypot.reduce(residual / after[:, 3:], axis=1).max())
+    # Sum of all nonrational detail influences is at most gain. Reserve
+    # the rest of the denominator for unchanged controls, even at the peak.
+    floor = min(values[i][3] for i in controls.difference(detail.handles))
+    gain = detail.gain
+    denominator = (1 - gain) * floor + gain * after[:, 3:]
+    bound = float(np.hypot.reduce(gain * residual / denominator, axis=1).max())
     if not np.isfinite(bound) or np.any(after[:, 3] <= 0):
         raise RefinementError("could not bound the change in surface position")
     slack = 128 * np.finfo(float).eps * np.max(hi - lo)
