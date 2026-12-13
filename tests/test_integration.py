@@ -4,7 +4,7 @@ import unittest
 
 import numpy as np
 
-from mesh_surf import SplinePanel, surface_area, surface_centroid
+from mesh_surf import SplinePanel, surface_area, surface_centroid, surface_inertia
 
 if __package__:
     from .test_creases import ridge
@@ -146,3 +146,34 @@ class CentroidTests(unittest.TestCase):
         for invalid in (3, [1, 2], [1, 2, np.nan]):
             with self.assertRaisesRegex(ValueError, "point"):
                 r.error_interval(invalid)
+
+
+class InertiaTests(unittest.TestCase):
+    def check(self, r, expected):
+        self.assertTrue(np.all((r.lower <= expected) & (expected <= r.upper)), r)
+        self.assertTrue(r.converged)
+        self.assertFalse(r.upper.flags.writeable)
+        np.testing.assert_array_equal(r.upper, r.upper.T)
+
+    def test_planar_axes(self):
+        self.check(surface_inertia(plane(), density=12, tolerance=0.05), np.diag([1, 1, 2]))
+        self.check(
+            surface_inertia(sheet(), about=[0, 0, 0], tolerance=0.05),
+            np.array([[1 / 3, -0.25, 0], [-0.25, 1 / 3, 0], [0, 0, 2 / 3]]),
+        )
+
+    def test_cylinder_tensor(self):
+        m = np.pi / 2
+        x = m / 2 - 1 / m
+        y = 1 / m - 0.5
+        for s in (cylinder(), whole(cylinder())):
+            r = surface_inertia(s, tolerance=0.02)
+            self.check(r, np.array([[x + m / 12, y, 0], [y, x + m / 12, 0], [0, 0, 2 * x]]))
+            self.assertLessEqual(r.width, 0.02)
+
+    def test_limits(self):
+        r = surface_inertia(cylinder(), max_elements=5, tolerance=1e-5)
+        self.assertEqual(r.reason, "element_limit")
+        for bad in ({"about": [0, 1]}, {"density": np.nan}, {"density": 0}, {"tolerance": -1}):
+            with self.assertRaises(ValueError):
+                surface_inertia(plane(), **bad)

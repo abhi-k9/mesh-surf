@@ -6,7 +6,7 @@ from math import fsum
 
 import numpy as np
 
-from . import _centroid
+from . import _centroid, _inertia_bounds
 from ._bounds import Bounds
 from ._cell_bounds import _PAD, native_cells, overlaps
 from ._centered import centered
@@ -56,10 +56,10 @@ def _roots(cells, rect):
     return boxes[(high > low).all(axis=1)]
 
 
-def _measure(cells, boxes, center=None, centroid=False, tri=None):
+def _measure(cells, boxes, center=None, order=0, tri=None):
     """Bound the area density over each rectangle in its unit coordinates."""
     low, high = boxes.transpose(1, 0, 2)
-    positions = _centroid.PositionRange(len(boxes)) if centroid else None
+    positions = _centroid.PositionRange(len(boxes)) if order else None
     spans = high - low
     lower = np.full(len(boxes), np.inf)
     upper = np.full(len(boxes), -np.inf)
@@ -74,7 +74,7 @@ def _measure(cells, boxes, center=None, centroid=False, tri=None):
         exponent = exponents.sum(axis=1)
         a = np.hypot.reduce(box.min_abs(), axis=1)
         b = np.hypot.reduce(box.max_abs(), axis=1)
-        if centroid:
+        if order:
             positions.add(
                 rows, du, dv, np.ldexp(a * scale, exponent), np.ldexp(b * scale, exponent)
             )
@@ -98,7 +98,7 @@ def _measure(cells, boxes, center=None, centroid=False, tri=None):
         np.maximum.at(upper, rows, b)
     good = (lower >= 0) & (upper >= lower) & np.isfinite(upper)
     area = np.column_stack((np.where(good, lower, 0.0), np.where(good, upper, np.inf)))
-    return positions.enclose(*center, low, high, area, tri) if centroid else area
+    return positions.enclose(*center, low, high, area, tri, order) if order else area
 
 
 def _total(values):
@@ -154,7 +154,7 @@ def _triangle_children(tri):
     return sites[:, pattern].reshape(-1, 3, 2, 2)
 
 
-def _triangle_measure(cells, tri, center=None, centroid=False):
+def _triangle_measure(cells, tri, center=None, order=0):
     # Bound the fraction of the UV box occupied by this triangle. The
     # Jacobian interval may include exterior values, but only retained
     # parameter area contributes to the integral.
@@ -167,7 +167,7 @@ def _triangle_measure(cells, tri, center=None, centroid=False):
     a, b = coords[:, 1] - coords[:, 0], coords[:, 2] - coords[:, 0]
     det = a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0]
     fraction = np.column_stack((det.min_abs(), det.max_abs())) * 0.5
-    result = _measure(cells, np.stack((lo, hi), axis=1), center, centroid, tri)
+    result = _measure(cells, np.stack((lo, hi), axis=1), center, order, tri)
     result[:, :2] *= fraction
     return result
 
@@ -312,7 +312,43 @@ def surface_centroid(
         max_elements,
         subdivision,
         "centered",
-        centroid=True,
+        order=1,
+    )
+
+
+def surface_inertia(
+    surface,
+    bounds=None,
+    *,
+    chart=None,
+    about=None,
+    density=1.0,
+    tolerance=None,
+    max_depth=8,
+    max_elements=100000,
+    subdivision="quarters",
+):
+    """Bound thin-sheet inertia about the area centroid or a supplied model point."""
+    if np.ndim(density) or isinstance(density, (bool, np.bool_)) or not 0 < float(density) < np.inf:
+        raise ValueError("density must be positive and finite")
+    if about is not None:
+        if np.iscomplexobj(about):
+            raise ValueError("about must be real")
+        about = np.asarray(about, dtype=float)
+        if about.shape != (3,) or not np.isfinite(about).all():
+            raise ValueError("about must be a finite XYZ vector")
+    return _integral(
+        surface,
+        bounds,
+        chart,
+        tolerance,
+        max_depth,
+        max_elements,
+        subdivision,
+        "centered",
+        order=2,
+        about=about,
+        density=float(density),
     )
 
 
@@ -326,11 +362,13 @@ def _integral(
     subdivision,
     method,
     *,
-    centroid=False,
+    order=0,
+    about=None,
+    density=1.0,
 ):
     if area_tolerance is not None:
         if np.ndim(area_tolerance) or not 0 < float(area_tolerance) < np.inf:
-            name = "tolerance" if centroid else "area_tolerance"
+            name = "tolerance" if order else "area_tolerance"
             raise ValueError(f"{name} must be positive and finite")
         area_tolerance = float(area_tolerance)
     depth = count(max_depth, "max_depth")
@@ -378,14 +416,22 @@ def _integral(
         split = _bisect_triangles if trimmed else _halves
 
     def evaluate(boxes, owners):
-        result = np.empty((len(boxes), 8 if centroid else 2))
+        result = np.empty((len(boxes), (2, 8, 20)[order]))
         for key, group in _groups(owners):
             for i in range(0, len(group), 512):
                 rows = group[i : i + 512]
-                options = ((surface, key), centroid) if use_center else ()
+                options = ((surface, key), order) if use_center else ()
                 result[rows] = measure(cells[key], boxes[rows], *options)
         return result
 
+    summary, priority = _area_summary, _area_width
+    if order == 1:
+        summary, priority = partial(_centroid.summarize, surface._origin), _centroid.priority
+    if order == 2:
+        summary, priority = (
+            partial(_inertia_bounds.summarize, surface._origin, about, density),
+            _inertia_bounds.priority,
+        )
     with np.errstate(all="ignore"):
         return _integrate(
             elements,
@@ -395,6 +441,6 @@ def _integral(
             depth,
             limit,
             split,
-            partial(_centroid.summarize, surface._origin) if centroid else _area_summary,
-            _centroid.priority if centroid else _area_width,
+            summary,
+            priority,
         )
