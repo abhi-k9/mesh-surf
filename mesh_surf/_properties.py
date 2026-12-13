@@ -436,6 +436,21 @@ class SurfaceIntegration:
         result = self._solve(goal, max_depth, max_elements)
         if goal.deferred:
             return replace(goal.check, reason="deferred")
+        if (
+            allow_deferral
+            and not goal.check.decided
+            and result.reason in ("element_limit", "depth_limit")
+        ):
+            # Even when integration cannot advance, a different mesh may fit.
+            # The best possible candidate is the center of the reference box.
+            def attainable(name):
+                bounds = getattr(result, name)
+                width = np.asarray(bounds.upper - bounds.lower)
+                return np.hypot.reduce(width.ravel() * 0.5) <= targets[name]
+
+            with np.errstate(all="ignore"):
+                if all(attainable(k) for k in targets):
+                    return replace(goal.check, reason="deferred")
         return replace(goal.check, reason=None if goal.check.decided else result.reason)
 
     def _solve(self, joint, max_depth, max_elements):
