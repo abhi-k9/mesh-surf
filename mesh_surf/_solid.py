@@ -9,6 +9,7 @@ import numpy as np
 from ._angles import CornerAngles
 from ._containment import nesting
 from ._dyadic import cross, dot, lattice
+from ._facet_area import FacetArea
 from ._shell import ShellReport, _freeze
 from ._shell_intersect import _DEFAULT_MAX_PAIRS, ShellIntersectionReport, _search
 from ._spatial import count
@@ -41,7 +42,7 @@ class SolidBody:
 
 
 @dataclass(frozen=True, eq=False)
-class SolidReport(CornerAngles):
+class SolidReport(CornerAngles, FacetArea):
     """Classification and triangles oriented out of the material, or a failure reason.
 
     The input shell retains its original orientation. On success, flipped marks

@@ -1,20 +1,29 @@
 """Area checks on rational splines, native windows and control cages."""
 
 import unittest
+from dataclasses import replace
 
 import numpy as np
 
-from mesh_surf import SplinePanel, TrimmedSurface, surface_area
+from mesh_surf import (
+    SplinePanel,
+    TrimmedSurface,
+    assemble_shell,
+    classify_solid,
+    surface_area,
+)
 
 if __package__:
     from .test_creases import ridge
     from .test_panel import cylinder
+    from .test_shell import box
     from .test_spatial import bowl, plane, sheet
     from .test_spline_mesh import mixed
     from .test_trim import partition, whole
 else:
     from test_creases import ridge
     from test_panel import cylinder
+    from test_shell import box
     from test_spatial import bowl, plane, sheet
     from test_spline_mesh import mixed
     from test_trim import partition, whole
@@ -147,3 +156,28 @@ class AreaTests(unittest.TestCase):
         self.assertEqual(limited.elements_checked, 8)
         self.assertEqual(limited.reason, "element_limit")
         self.contains(limited, exact)
+
+    def test_compare_facet_area_with_spline_integral(self):
+        s = cylinder()
+        m = whole(s).tessellate(chord_tolerance=1.0)
+        self.assertAlmostEqual(m.facet_area, np.sqrt(2.0))
+        self.assertFalse(m.facet_areas.flags.writeable)
+        interval = surface_area(s, subdivision="directional", area_tolerance=0.01, max_depth=12)
+        lo, hi = interval.error_interval(m.facet_area)
+        exact = np.pi / 2 - np.sqrt(2.0)
+        self.assertTrue(0 < lo <= exact <= hi)
+        self.assertEqual(interval.error_interval(np.pi / 2)[0], 0)
+        with self.assertRaisesRegex(ValueError, "area"):
+            interval.error_interval(np.nan)
+
+    def test_facet_area_respects_joins_and_extreme_scales(self):
+        meshes, joins = box()
+        shell = assemble_shell(*meshes, joins=joins)
+        self.assertAlmostEqual(shell.facet_area, 6)
+        self.assertAlmostEqual(classify_solid(shell).facet_area, 6)
+        self.assertIsNone(classify_solid(assemble_shell(meshes[0])).facet_area)
+        # Slender triangles have finite area despite an overflowing edge.
+        xyz = np.array([[-1e308, 0, 0], [1e308, 0, 0], [0, 1e-308, 0]])
+        tri = replace(meshes[0], vertices=xyz, triangles=np.array([[0, 1, 2]]))
+        self.assertAlmostEqual(tri.facet_area, 1.0)
+        self.assertEqual(replace(tri, vertices=xyz * 0).facet_area, 0.0)

@@ -8,6 +8,7 @@ import numpy as np
 
 from ._angles import CornerAngles, normal_angles
 from ._creases import canonical_edges
+from ._facet_area import FacetArea
 from ._patch import normal_field
 from ._shell_join import join_chains
 from ._shell_topology import ShellIssue, boundaries, loops, topology
@@ -61,7 +62,7 @@ class ShellComponent:
 
 
 @dataclass(frozen=True, eq=False)
-class ShellReport(CornerAngles):
+class ShellReport(CornerAngles, FacetArea):
     """Indexed result in input row order. Reversals also reorder UV corners.
 
     The optional source, chart, region and UV arrays accompany trim meshes.

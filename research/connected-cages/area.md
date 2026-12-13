@@ -20,3 +20,16 @@ A skew parallelogram with tangents (10¹⁵⁶, 0, 0) and (10¹⁵⁶, 10¹⁵�
 ## Triangular domains
 
 Each trim trial joins a vertex to the midpoint of the opposite edge. The three resulting partitions each cover the original triangle. On the unit square with z = 2u(1 − u), the area integral is √5/2 + asinh(2)/4. A trim keeping the whole square reaches width 0.15 in 1,214 evaluations with directional bisection versus 2,474 with quarters. At width 0.02 the counts are 25,130 and 99,998 with depth limit 16. At a coarse width of 0.3 the rational quarter cylinder needs 1,286 evaluations versus 682. Quartering remains useful on less anisotropic inputs.
+
+## Comparing meshes with the same surface
+
+Run `PYTHONPATH=. python research/connected-cages/area.py --audit`. The cylinder has radius and height one. For each mesh the sum of stored facet areas is compared with the same numerical spline area interval, requested width 0.01. The exact discrepancy from π/2 must be in the computed interval.
+
+| Chord tolerance | Mesh area | Absolute discrepancy interval, rounded |
+| ---: | ---: | ---: |
+| 1 | 1.4142136 | [0.15273, 0.16044] |
+| 0.1 | 1.5307337 | [0.03621, 0.04392] |
+| 0.01 | 1.5682588 | [0, 0.00640] |
+| 0.001 | 1.5706376 | [0, 0.00402] |
+
+The fine mesh reaches a much smaller error than the area enclosure resolves. A useful follow-up is to bound the integration remainder at higher order on smooth cells. Such a check needs separate treatment near vanishing cross products and must respect finite creases.
