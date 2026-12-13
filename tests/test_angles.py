@@ -130,9 +130,37 @@ class AngleTests(unittest.TestCase):
             ("mesh_limit", {"max_triangles": 30}),
         ):
             bad = synchronize_trims(*pair, **options, **kwargs)
-            self.assertEqual(bad.issues[0].reason, reason)
+            issue = bad.issues[0]
+            self.assertEqual(issue.reason, reason)
+            self.assertEqual(issue.side, "first")
+            if reason == "segment_limit":
+                self.assertGreater(issue.normal_turn, 0.15)
+                self.assertLess(issue.error, 0.05)
+                self.assertIsNone(issue.normal_error)
+                self.assertIsNotNone(issue.chord)
+            else:
+                self.assertEqual(issue.mesh_reason, "triangle_limit")
+                self.assertGreater(issue.normal_error, 0.15)
+                self.assertIsNone(issue.normal_turn)
+                self.assertEqual(issue.normal_chart, -1)
+                self.assertIn(issue.normal_region, pair[0]._keep)
+                self.assertEqual(np.shape(issue.normal_triangle), (3, 2))
+                self.assertTrue(pair[0].contains(*np.mean(issue.normal_triangle, axis=0)))
             self.assertIsNone(bad.second)
             self.assertIsNone(bad.first)
+        rev = views(
+            cutter,
+            curved,
+            intersection_graph(cutter, curved, chord_tolerance=0.02),
+            (0.1, 0.1),
+            (0.1, 0.1),
+        )
+        failed = synchronize_trims(*rev, **options, max_triangles=30).issues[0]
+        self.assertEqual(failed.side, "second")
+        self.assertAlmostEqual(failed.normal_error, issue.normal_error)
+        initial_failure = synchronize_trims(*pair, max_triangles=2).issues[0]
+        self.assertEqual(initial_failure.mesh_reason, "initial_limit")
+        self.assertIsNone(initial_failure.normal_triangle)
         with self.assertRaisesRegex(ValueError, "normal_tolerance"):
             synchronize_trims(*pair, normal_tolerance=-1)
 

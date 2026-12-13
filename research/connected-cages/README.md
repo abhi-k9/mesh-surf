@@ -4,6 +4,8 @@ The results below describe the default cubic rule. The [quintic study](regular.m
 
 The [cell grouping study](cell_groups.md) checks derivative bounds across many knot rectangles. The [chart evaluation study](chart_batches.md) measures the cost of repeated samples and how local edits affect reuse. The [frame study](frames.md) compares first-order evaluation and verifies analytic normals at creases and on a closed solid.
 
+The [crease study](creases.md) checks that tessellation follows finite C⁰ intervals and retains holes. The [angular study](angles.md) compares facet normals with spline normals, tests paired refinement and identifies [a peak missed between samples](angles.md#a-missed-angular-peak).
+
 **Recommendation.** Use `SplineMesh` for exploring control layouts, influence, creases and local refinement across irregular topology. Keep `SplinePanel` for a tensor-product start with reversible knot editing. Both use rational basis functions and the same local knot splitting code. The main obstacle to curvature-sensitive CAD is the shape near extraordinary vertices. The [curvature experiment](#curvature-test-and-a-trial-correction) below shows why even very good normal agreement is insufficient.
 
 [Python examples](../../README.md#edit-a-connected-spline-cage) · [Source](../../mesh_surf/spline_mesh.py) · [Previous isolated fan experiment](../unstructured-fans/README.md) · [Panel audit](../kernel-audit/README.md)

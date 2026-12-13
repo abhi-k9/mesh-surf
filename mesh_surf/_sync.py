@@ -346,6 +346,26 @@ def _combine(first, second, partners):
     )
 
 
+def _mesh_failure(mesh, side):
+    """Keep distances and angles separate even when neither mesh can be returned."""
+    reason = "mesh_limit"
+    error = mesh.max_error if mesh.error_bound is None else mesh.error_bound
+    if mesh.reason in ("position_precision", "bound_precision"):
+        reason = mesh.reason
+        if reason == "position_precision":
+            error = mesh.max_vertex_error
+    details = {}
+    if mesh.normal_errors is not None:
+        row = int(mesh.normal_errors.argmax())
+        details = {
+            "normal_error": float(mesh.normal_errors[row]),
+            "normal_chart": int(mesh.charts[row]),
+            "normal_region": int(mesh.regions[row]),
+            "normal_triangle": tuple(map(tuple, mesh.uv[row].tolist())),
+        }
+    return SyncFailure(reason, error=error, side=side, mesh_reason=mesh.reason, **details)
+
+
 def synchronize_trims(
     first,
     second,
@@ -424,11 +444,19 @@ def synchronize_trims(
         if graph is not first._report._graph:
             views = tuple(_rebuild(v, graph) for v in views)
             banks = [_ordered(_banks(view), graph, shared) for view in views]
-        states = [_coarse(zip(v._keep, v.regions, strict=True), limit) for v in views]
-        if conform_creases:
-            # The tracer already stops at sharp knots. Match after insertion
-            # to reject any unpaired break in a protected graph chord.
-            states = [conform(s, state, limit) for s, state in zip(surfaces, states, strict=True)]
+        states = []
+        for view in views:
+            try:
+                state = _coarse(zip(view._keep, view.regions, strict=True), limit)
+                # Match after insertion so that an unpaired break in a
+                # protected graph chord cannot pass the boundary check.
+                if conform_creases:
+                    state = conform(view.surface, state, limit)
+                states.append(state)
+            except TriangleLimit as exc:
+                raise SyncFailure(
+                    "mesh_limit", side=view._report._side, mesh_reason="initial_limit"
+                ) from exc
         seams, partners, targets, protected = _match(
             views, states, graph, shared, banks, limits, bounds
         )
@@ -447,20 +475,12 @@ def synchronize_trims(
                 normal_tolerance=normal_tolerance,
             )
             if mesh.truncated:
-                if mesh.reason == "position_precision":
-                    raise SyncFailure("position_precision", error=mesh.max_vertex_error)
-                if mesh.reason == "bound_precision":
-                    raise SyncFailure("bound_precision", error=mesh.error_bound)
-                raise SyncFailure(
-                    "mesh_limit", error=mesh.error_bound if bounded else mesh.max_error
-                )
+                raise _mesh_failure(mesh, view._report._side)
             meshes.append(mesh)
         a, b = _combine(*meshes, partners)
         return TrimSyncReport(a, b, seams, views, ())
     except UndefinedNormal:
         return TrimSyncReport(None, None, (), (), (TrimSyncIssue("undefined_normal"),))
-    except TriangleLimit:
-        return TrimSyncReport(None, None, (), (), (TrimSyncIssue("mesh_limit"),))
     except TriangulationError:
         return TrimSyncReport(None, None, (), (), (TrimSyncIssue("triangulation"),))
     except SyncFailure as exc:
