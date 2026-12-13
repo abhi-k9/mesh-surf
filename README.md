@@ -479,6 +479,10 @@ on_floor = surface_regions(floor, g, side="second")
 
 [See nested holes, a figure eight and a four-chart cut](research/connected-cages/regions.md)
 
+## Check normal variation before meshing
+
+`normal_cone(surface, bounds, chart=0)` returns a `NormalCone` over `(u0, u1, v0, v1)`. Omit `chart` for a panel and omit `bounds` for the whole native domain. By default the axis follows the center normal. Pass `direction=(0, 0, 1)` for a fixed orientation or if the center normal is undefined. `half_angle` is a numerical upper angle in radians. Infinity means regularity is unresolved. A crease on the perimeter contributes only the inward limit. The query covers the full rectangle, including both sides of any crease strictly inside.
+
 ## Evaluate and tessellate a trim
 
 `TrimmedSurface` restricts evaluation to selected regions of the original spline. The control IDs, rational weights, UV coordinates and derivatives stay the same. This example cuts a circular hole in a quadratic bowl and keeps the part containing the lower left corner.
