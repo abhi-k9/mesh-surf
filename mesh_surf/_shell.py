@@ -6,8 +6,9 @@ from math import fsum, isfinite
 
 import numpy as np
 
-from ._angles import CornerAngles
+from ._angles import CornerAngles, normal_angles
 from ._creases import canonical_edges
+from ._patch import normal_field
 from ._shell_join import join_chains
 from ._shell_topology import ShellIssue, boundaries, loops, topology
 from ._sync import TrimSyncReport
@@ -81,6 +82,12 @@ class ShellReport(CornerAngles):
     max_join_gap: float = 0.0
     corner_normals: np.ndarray | None = None
     crease_edges: np.ndarray | None = None
+    normal_bounds: np.ndarray | None = None
+
+    @property
+    def normal_bound(self):
+        """Largest angular enclosure after any explicit joins, in radians."""
+        return None if self.normal_bounds is None else float(self.normal_bounds.max())
 
     @property
     def boundary_loops(self):
@@ -250,6 +257,34 @@ def _crease_edges(mesh, triangles):
     return pairs
 
 
+def _joined_bounds(meshes, maps, vertices, field):
+    pieces = []
+    for mesh, ids in zip(meshes, maps, strict=True):
+        source = getattr(mesh, field)
+        if source is None:
+            continue
+        values = np.array(source, dtype=float, copy=True)
+        if values.shape != (len(mesh.triangles),) or not np.all(values >= 0):
+            raise ValueError(f"invalid trim {field}")
+        moved = np.any(mesh.vertices != vertices[ids], axis=1)
+        if moved.any():
+            affected = moved[mesh.triangles].any(axis=1)
+            tri = mesh.triangles[affected]
+            old = mesh.vertices[tri]
+            new = vertices[ids[tri]]
+            # Compare in the original winding. Reorienting both normal
+            # fields later preserves their spherical distance.
+            a, b, c = old.transpose(1, 0, 2)
+            direction, regular = normal_field(b - a, c - a)
+            turn = normal_angles(new, direction[:, None])[:, 0]
+            angle = values[affected] + turn + 512 * np.finfo(float).eps
+            values[affected] = np.where(
+                regular & np.isfinite(angle), np.minimum(angle, np.pi), np.inf
+            )
+        pieces.append(values)
+    return _freeze(np.concatenate(pieces)) if len(pieces) == len(meshes) else None
+
+
 def assemble_shell(*parts, joins=(), tolerance=1e-8):
     """Assemble trim meshes and synchronized pairs. Keep shared vertex tables.
 
@@ -317,4 +352,5 @@ def assemble_shell(*parts, joins=(), tolerance=1e-8):
         max_join_gap=gap,
         corner_normals=normals,
         crease_edges=creases,
+        normal_bounds=_joined_bounds(meshes, maps, vertices, "normal_bounds"),
     )
