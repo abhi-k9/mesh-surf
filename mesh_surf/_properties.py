@@ -15,10 +15,20 @@ from ._area import (
     _Partition,
     _prepare,
 )
+from ._mass import facet_mass_properties
 from ._property_edits import changed_rows, needs_recut, recut, snapshot
 from ._scalar import ScalarBounds, sheet_mass
 from ._spatial import count
 from ._trim import TrimmedSurface
+
+
+@dataclass(frozen=True)
+class FacetDiscrepancy:
+    """Absolute mass, Euclidean center and Frobenius tensor errors."""
+
+    mass: tuple[float, float]
+    centroid: tuple[float, float]
+    inertia: tuple[float, float]
 
 
 @dataclass(frozen=True, eq=False)
@@ -30,8 +40,20 @@ class SurfaceProperties:
     centroid: _centroid.CentroidBounds
     inertia: _inertia_bounds.InertiaBounds
     principal: _inertia_bounds.PrincipalBounds
+    density: float
+    about: tuple[float, float, float] | None
     unmet: tuple[str, ...]
     reason: str | None = None
+
+    def compare_facets(self, mesh):
+        """Compare a completed sheet in the same frame with the stored bounds."""
+        p = facet_mass_properties(mesh, density=self.density)
+        tensor = p.inertia if self.about is None else p.inertia_about(self.about)
+        return FacetDiscrepancy(
+            self.mass.error_interval(p.mass),
+            self.centroid.error_interval(p.centroid),
+            self.inertia.error_interval(tensor),
+        )
 
     @property
     def elements_checked(self):
@@ -101,6 +123,8 @@ class _Joint:
             center,
             inertia,
             principal,
+            self.density,
+            None if self.about is None else tuple(map(float, self.about)),
             self.active,
             center.reason or inertia.reason or mass.reason,
         )

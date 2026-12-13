@@ -564,6 +564,8 @@ print(updated, after.area.width, after.reason)
 
 Use `principal_tolerance` in `surface_properties` or `plan.measure` to refine until the widest interval in `result.principal` meets that width. Repeated eigenvalues can meet a width target without resolving a unique axis.
 
+`result.compare_facets(mesh)` measures a completed triangular sheet using the saved density and inertia reference. It returns absolute mass, Euclidean centroid and Frobenius inertia error intervals. The default compares each tensor about its own centroid. With `about` both use the same fixed point. Supply a mesh of the same retained region in the same model coordinates.
+
 ## Check normal variation before meshing
 
 `normal_cone(surface, bounds, chart=0)` returns a `NormalCone` over `(u0, u1, v0, v1)`. Omit `chart` for a panel and omit `bounds` for the whole native domain. By default the axis follows the center normal. Pass `direction=(0, 0, 1)` for a fixed orientation or if the center normal is undefined. `half_angle` is a numerical upper angle in radians. Infinity means regularity is unresolved. A crease on the perimeter contributes only the inward limit. The query covers the full rectangle, including both sides of any crease strictly inside.
