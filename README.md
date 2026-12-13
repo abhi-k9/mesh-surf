@@ -838,6 +838,8 @@ Use `combine_mass_properties(*parts)` for separately computed parts in a common 
 
 `facet_mass_properties(mesh, density=1.0)` integrates mass per **squared** model unit. Use a completed trim mesh, a shell without reported issues (open sheets are allowed) or a valid solid. Each triangle contributes positive area even at a cavity wall. The calculation uses stored triangle coordinates and floating-point facet areas, with exact barycentric moments for those weights. Overlapping sheets count separately. The result supports the same tensor, placement and assembly operations.
 
+Supply one positive density per triangle to assign materials. On an assembled shell with source labels, `density=np.asarray(materials)[shell.sources]` maps a table of source densities into face order. Provide the resulting array to `facet_mass_properties(shell, density=density)`.
+
 ## Query points and signed distances
 
 Use `query_solid(solid, points)` after `classify_solid`. The report reuses its search tree across calls. For example, sample the three cubes above along their common X axis.

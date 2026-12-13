@@ -234,7 +234,7 @@ def combine_mass_properties(*parts):
 
 
 def facet_mass_properties(mesh, *, density=1.0):
-    """Integrate a thin sheet of uniform areal density over stored facets."""
+    """Integrate uniform or per-triangle areal density over stored facets."""
     if not isinstance(mesh, (TrimMesh, ShellReport, SolidReport)):
         raise TypeError("expected a TrimMesh, ShellReport or SolidReport")
     if isinstance(mesh, SolidReport) and not mesh.valid:
@@ -246,4 +246,12 @@ def facet_mass_properties(mesh, *, density=1.0):
     areas = mesh.facet_areas
     if not np.isfinite(areas).all() or (areas <= 0).any():
         raise ArithmeticError("nonpositive or unrepresentable facet area")
-    return _properties(_moments(mesh.vertices, mesh.triangles, areas.tolist()) * _density(density))
+    if np.ndim(density) == 0:
+        return _properties(
+            _moments(mesh.vertices, mesh.triangles, areas.tolist()) * _density(density)
+        )
+    if np.shape(density) != areas.shape:
+        raise ValueError("density must have one entry per triangle")
+    # Retain tiny material contributions until the final sum.
+    weights = [Fraction(float(a)) * _density(d) for a, d in zip(areas, density, strict=True)]
+    return _properties(_moments(mesh.vertices, mesh.triangles, weights))

@@ -173,3 +173,20 @@ class MassTests(unittest.TestCase):
         self.assertEqual(p.mass, 120)
         assert_array_equal(p.centroid, [0, 0, 0])
         self.assertEqual(solid_mass_properties(s).mass, 56)
+
+    def test_per_face_density(self):
+        xyz = np.array([[0.0, 0.0, 0.0], [1, 0, 0], [0, 1, 0], [1, 1, 0]])
+        shell = check_shell(xyz, [[0, 1, 2], [2, 1, 3]])
+        p = facet_mass_properties(shell, density=[2, 6])
+        self.assertEqual(p.mass, 4)
+        assert_array_equal(p.centroid, [7 / 12, 7 / 12, 0])
+        q = combine_mass_properties(
+            *(
+                facet_mass_properties(check_shell(xyz[t], [[0, 1, 2]]), density=rho)
+                for t, rho in zip(shell.triangles, (2, 6), strict=True)
+            )
+        )
+        assert_array_equal(p.inertia, q.inertia)
+        for bad in ([1], [1, -2], [1, np.nan]):
+            with self.assertRaisesRegex(ValueError, "density"):
+                facet_mass_properties(shell, density=bad)
