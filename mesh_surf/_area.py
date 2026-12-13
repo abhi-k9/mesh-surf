@@ -7,6 +7,7 @@ import numpy as np
 
 from ._bounds import Bounds
 from ._cell_bounds import _PAD, native_cells, overlaps
+from ._centered import centered
 from ._normal_bounds import _cross_box
 from ._normal_cone import _window
 from ._spatial import count
@@ -51,13 +52,13 @@ def _roots(cells, rect):
     return boxes[(high > low).all(axis=1)]
 
 
-def _measure(cells, boxes):
+def _measure(cells, boxes, center=None):
     """Bound the area density over each rectangle in its unit coordinates."""
     low, high = boxes.transpose(1, 0, 2)
     spans = high - low
     lower = np.full(len(boxes), np.inf)
     upper = np.full(len(boxes), -np.inf)
-    for rows, _, _, fields in overlaps(cells, low, high, first_only=True):
+    for rows, _, inside, fields in overlaps(cells, low, high, first_only=center is None):
         du, dv = fields[1:3]
         box = _cross_box(du, dv)
         # Combine exponents last. The product of tangent scales may
@@ -66,8 +67,11 @@ def _measure(cells, boxes):
         fractions, exponents = np.frexp(factors)
         scale = fractions.prod(axis=1)
         exponent = exponents.sum(axis=1)
-        a = np.ldexp(np.hypot.reduce(box.min_abs(), axis=1) * scale, exponent)
-        b = np.ldexp(np.hypot.reduce(box.max_abs(), axis=1) * scale, exponent)
+        a = np.hypot.reduce(box.min_abs(), axis=1)
+        b = np.hypot.reduce(box.max_abs(), axis=1)
+        if center is not None:
+            a, b = centered(*center, low[rows], high[rows], fields, box, factors, inside, a, b)
+        a, b = np.ldexp(a * scale, exponent), np.ldexp(b * scale, exponent)
         a = np.maximum(0, np.nextafter(a, 0))
         b = np.nextafter(b, np.inf)
         np.minimum.at(lower, rows, a)
@@ -206,6 +210,7 @@ def surface_area(
     max_depth=8,
     max_elements=100000,
     subdivision="quarters",
+    method="range",
 ):
     """Enclose area over a trim, panel, mesh or one mesh chart in native coordinates.
 
@@ -221,6 +226,9 @@ def surface_area(
     trimmed = isinstance(surface, TrimmedSurface)
     if subdivision not in ("quarters", "directional"):
         raise ValueError("subdivision must be quarters or directional")
+    if method not in ("range", "centered"):
+        raise ValueError("method must be range or centered")
+    use_center = method == "centered" and not trimmed
     if trimmed:
         if chart is not None or bounds is not None:
             raise ValueError("a trim already selects its domain")
@@ -234,7 +242,7 @@ def surface_area(
         rect = np.array((0.0, 1.0, 0.0, 1.0))
     else:
         selected, rect = _window(surface, bounds, chart)
-    cells = native_cells(surface, selected, surface._origin, second_order=False)
+    cells = native_cells(surface, selected, surface._origin, second_order=use_center)
     if not trimmed:
         roots = {key: _roots(group, rect) for key, group in cells.items()}
         labels = np.concatenate(
@@ -251,7 +259,8 @@ def surface_area(
         for key, group in _groups(owners):
             for i in range(0, len(group), 512):
                 rows = group[i : i + 512]
-                result[rows] = measure(cells[key], boxes[rows])
+                options = ((surface, key),) if use_center else ()
+                result[rows] = measure(cells[key], boxes[rows], *options)
         return result
 
     with np.errstate(all="ignore"):
