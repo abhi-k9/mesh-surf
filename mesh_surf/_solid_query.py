@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from ._angles import facet_directions
 from ._containment import _crossing
 from ._nearest import nearest, source_bounds
 from ._shell import _freeze
@@ -31,6 +32,8 @@ class SolidQuery:
     regions: np.ndarray | None
     uv: np.ndarray | None
     source_distance_bounds: np.ndarray | None = None
+    facet_normals: np.ndarray | None = None
+    source_normal_bounds: np.ndarray | None = None
 
 
 def _inside(shell, tree, labels, points, owners):
@@ -146,6 +149,10 @@ def query_solid(solid, points):
         tree, _ = solid._index
         with np.errstate(all="ignore"):
             interval = result(source_bounds(shell, tree, points, distance, faces))
+    directions = np.empty_like(closest)
+    for start in range(0, size, _BATCH):
+        part = slice(start, start + _BATCH)
+        directions[part], _ = facet_directions(solid.vertices[solid.triangles[faces[part]]])
     return SolidQuery(
         result(location),
         result(distance),
@@ -158,4 +165,6 @@ def query_solid(solid, points):
         field(shell.regions),
         None if uv is None else result(uv),
         interval,
+        result(directions),
+        field(solid.normal_bounds),
     )

@@ -5,11 +5,16 @@ import numpy as np
 from ._patch import normal_field
 
 
-def normal_angles(xyz, normals):
-    """Unsigned angles in radians. Undefined triangle directions give infinity."""
+def facet_directions(xyz):
+    """Scaled unit directions and a mask for usable triangles."""
     a, b, c = xyz.transpose(1, 0, 2)
     with np.errstate(over="ignore"):
-        face, regular = normal_field(b - a, c - a)
+        return normal_field(b - a, c - a)
+
+
+def normal_angles(xyz, normals):
+    """Unsigned angles in radians. Undefined triangle directions give infinity."""
+    face, regular = facet_directions(xyz)
     face = face[:, None, :]
     sine = np.hypot.reduce(np.cross(face, normals), axis=-1)
     cosine = np.sum(face * normals, axis=-1)
