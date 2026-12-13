@@ -188,3 +188,25 @@ class InertiaTests(unittest.TestCase):
             r = surface_inertia(s, tolerance=1e-8, max_elements=n)
             self.check(r, expected)
             self.assertEqual(r.elements_checked, n)
+
+    def test_tensor_discrepancy(self):
+        r = surface_inertia(plane(), density=12)
+        exact = np.diag([1, 1, 2])
+        self.assertEqual(r.error_interval(exact)[0], 0)
+        a, b = r.error_interval(exact + np.ones((3, 3)))
+        self.assertTrue(0 < a <= 3 <= b)
+        with self.assertRaisesRegex(ValueError, "tensor"):
+            r.error_interval([1, 2, 3])
+
+    def test_retained_hole(self):
+        from mesh_surf import TrimmedSurface, facet_mass_properties
+
+        if __package__:
+            from .test_area import bowl, partition
+        else:
+            from test_area import bowl, partition
+        s = plane()
+        report = partition(s, bowl(-0.04))
+        trim = TrimmedSurface(s, report, keep=report.locate(0, 0))
+        result = surface_inertia(trim, tolerance=1e-8)
+        self.check(result, facet_mass_properties(trim.tessellate()).inertia)

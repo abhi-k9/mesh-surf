@@ -24,6 +24,21 @@ class InertiaBounds:
     def width(self):
         return float(np.max(self.upper - self.lower))
 
+    def error_interval(self, tensor):
+        """Bound Frobenius distance to a tensor in the same axes and units."""
+        if np.iscomplexobj(tensor):
+            raise ValueError("tensor must be real")
+        tensor = np.asarray(tensor, dtype=float)
+        if tensor.shape != (3, 3) or not np.isfinite(tensor).all():
+            raise ValueError("tensor must be a finite 3x3 matrix")
+        with np.errstate(all="ignore"):
+            delta = Bounds(self.lower - tensor, self.upper - tensor)
+            low = np.hypot.reduce(delta.min_abs().ravel())
+            high = np.hypot.reduce(delta.max_abs().ravel())
+            return float(np.nextafter(low * (1 - _PAD), 0.0)), float(
+                np.nextafter(high * (1 + _PAD), np.inf)
+            )
+
     @property
     def converged(self):
         return self.reason is None
