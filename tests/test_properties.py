@@ -160,3 +160,17 @@ class PropertyTests(unittest.TestCase):
             self.assertTrue(plan.stale)
             with self.assertRaisesRegex(ValueError, "stale"):
                 plan.measure()
+
+    def test_trial_accounting(self):
+        plan = SurfaceIntegration(whole(cylinder()), subdivision="directional")
+        self.assertEqual(plan.work.elements_checked, 0)
+        r = plan.measure(max_elements=8, area_tolerance=0.001)
+        self.assertEqual(r.reason, "element_limit")
+        w = plan.work
+        self.assertEqual((w.new_evaluations, w.active_elements, w.deepest_level), (8, 3, 1))
+        plan.measure(about=[1, 0, 0])
+        self.assertEqual(plan.work.new_evaluations, 0)
+        self.assertEqual(w.elements_checked, 8)
+        with self.assertRaises(ValueError):
+            plan.measure(density=-1)
+        self.assertEqual(w.active_elements, plan.work.active_elements)
