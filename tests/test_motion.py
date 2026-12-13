@@ -4,7 +4,7 @@ import unittest
 
 import numpy as np
 
-from mesh_surf import SplinePanel, plan_point_move
+from mesh_surf import SplinePanel, plan_point_move, plan_point_moves
 
 if __package__:
     from .test_spline_mesh import mixed
@@ -47,3 +47,15 @@ class MotionTests(unittest.TestCase):
         self.assertAlmostEqual(p.normal_rotation(1, 1), np.pi)
         with self.assertRaisesRegex(ValueError, "singular"):
             p.normal_rotation(1, 0.5)
+
+    def test_recovered_orientation_hides_collapse(self):
+        s = square()
+        sites = [(i, j) for i in range(2) for j in range(2)]
+        p = plan_point_moves(s, sites, [[-i, -j, 0] for i, j in sites])
+        self.assertEqual(p.normal_rotation(0.5, 0.5), 0)
+        r = p.fold_sample(np.linspace(0, 1, 6), 0.3)
+        np.testing.assert_allclose(r.ratio, 0, atol=1e-14)
+        np.testing.assert_allclose(r.fraction, 0.5)
+        q = plan_point_move(s, (1, 1), [-2, 0, 0], relative=True)
+        self.assertEqual(q.fold_sample(1, 1), (-1, 1))
+        self.assertEqual(q.fold_sample(0, 0), (1, 0))
