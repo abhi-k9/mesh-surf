@@ -63,6 +63,18 @@ class MotionIssue:
 
 
 @dataclass(frozen=True)
+class MotionWitness:
+    """One measured violation at an inward-sided parameter and drag fraction."""
+
+    chart: int | None
+    uv: tuple[float, float]
+    side: str
+    fraction: float
+    reason: str
+    value: float
+
+
+@dataclass(frozen=True)
 class MotionCheck:
     """Numerical bounds on a proposed motion, including all intermediate states."""
 
@@ -73,6 +85,7 @@ class MotionCheck:
     min_area_ratio: float
     issues: tuple[MotionIssue, ...] = ()
     budget_exhausted: bool = False
+    witness: MotionWitness | None = None
 
     @property
     def clear(self):
@@ -117,7 +130,40 @@ def _enclose(fields, chart, boxes):
     return np.concatenate(results, axis=1)
 
 
-def check_motion(move, max_angle, min_area_ratio, max_depth, max_boxes):
+def _probe(move, issues, area, angle, limit):
+    for issue in issues:
+        prefix = () if issue.chart is None else (issue.chart,)
+        a, b, c, d = issue.bounds
+        for u, v, side in (
+            (0.5 * a + 0.5 * b, 0.5 * c + 0.5 * d, "++"),
+            (a, c, "++"),
+            (a, d, "+-"),
+            (b, c, "-+"),
+            (b, d, "--"),
+        ):
+            if not limit:
+                return None
+            limit -= 1
+            args = (*prefix, u, v)
+            try:
+                fold = move.fold_sample(*args, side=side)
+            except ValueError:
+                continue
+            if fold.ratio <= area:
+                return MotionWitness(
+                    issue.chart, (u, v), side, float(fold.fraction), "area", float(fold.ratio)
+                )
+            try:
+                turn = float(move.normal_rotation(*args, side=side))
+            except ValueError:
+                continue
+            if turn > angle:
+                return MotionWitness(issue.chart, (u, v), side, 1.0, "angle", turn)
+    return None
+
+
+def check_motion(move, max_angle, min_area_ratio, max_depth, max_boxes, max_probes):
+    probes = count(max_probes, "max_probes")
     depth = count(max_depth, "max_depth")
     budget = count(max_boxes, "max_boxes")
     if budget == 0:
@@ -179,4 +225,5 @@ def check_motion(move, max_angle, min_area_ratio, max_depth, max_boxes):
                 x, y = _enclose(fields, chart, rect)
                 a = np.maximum(x, a[take].repeat(4))
                 b = np.minimum(y, b[take].repeat(4))
-    return MotionCheck(lower, upper, checked, angle, area, tuple(issues), limited)
+    witness = _probe(move, issues, area, angle, probes)
+    return MotionCheck(lower, upper, checked, angle, area, tuple(issues), limited, witness)
