@@ -13,3 +13,7 @@ For `J = ||N||`, `N = Su × Sv`, a regular element has
 On the untrimmed cylinder with quarter splits, successive depths 2 through 5 gave widths 0.34529, 0.07876, 0.01902 and 0.00469. This is consistent with second-order decay as the cell diameter halves. A check in centered mode includes computing second partials and sampling. Counts measure work in elements and cannot predict wall time directly.
 
 The method intersects two numerical enclosures. Cells crossing a knot or admitting zero area density retain the original range. Near those cells convergence can be slower. Floating-point interval arithmetic uses numerical margins. The study checks known integrals and does not establish directed-rounding guarantees.
+
+## Surface centroid
+
+Use the same UV mean site c and bound the displacement `D = P - P(c)`. For a lower density bound a, `E[JD] = a E[D] + E[(J-a)D]`. The first term uses the derivative-width estimate on position. The second uses the density range times a bound on mean absolute displacement. Divide their combined bound by the lower mean density and intersect with the full displacement range. When the density can vanish, retain the latter. This recovers the centroid of an affine planar triangle or rectangle to numerical precision on its initial cell.

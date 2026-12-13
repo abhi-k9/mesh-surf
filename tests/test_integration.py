@@ -103,3 +103,19 @@ class CentroidTests(unittest.TestCase):
         self.check(r, [2 / np.pi, 2 / np.pi, 0.5])
         with self.assertRaisesRegex(ValueError, "tolerance"):
             surface_centroid(plane(), tolerance=0)
+
+    def test_constant_density_centroid(self):
+        s = plane(a=(1, 0, 3), b=(0, 4, 0))
+        for view, limit in ((s, 1), (whole(s), 2)):
+            r = surface_centroid(view, tolerance=1e-8, max_elements=limit)
+            self.check(r, [0.5, 2, 1.5])
+            self.assertTrue(r.converged)
+            self.assertEqual(r.elements_checked, limit)
+
+    def test_nonuniform_density(self):
+        trapezoid = SplinePanel(
+            [[[i, j * (1 + i), 0] for j in range(2)] for i in range(2)], degree=1
+        )
+        r = surface_centroid(trapezoid, tolerance=0.02)
+        self.assertTrue(r.converged)
+        self.check(r, [5 / 9, 7 / 9, 0])
