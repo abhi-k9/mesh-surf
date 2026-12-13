@@ -231,3 +231,24 @@ class PropertyTests(unittest.TestCase):
         exact = np.sort([x + m / 12 - y, x + m / 12 + y, 2 * x])
         self.assertTrue(np.all((p.principal.lower <= exact) & (exact <= p.principal.upper)))
         self.assertTrue(surface_properties(plane(), principal_tolerance=1e-8).converged)
+
+    def test_faceted_reference(self):
+        view = whole(plane())
+        ref = np.array([1.0, 2.0, 3.0])
+        p = surface_properties(view, about=ref, density=3)
+        ref[0] = 100
+        self.assertEqual(p.about, (1.0, 2.0, 3.0))
+        diff = p.compare_facets(view.tessellate())
+        for interval in (diff.mass, diff.centroid, diff.inertia):
+            self.assertEqual(interval[0], 0.0)
+            self.assertLess(interval[1], 1e-8)
+
+    def test_coarse_cylinder_discrepancy(self):
+        c = cylinder()
+        p = surface_properties(
+            c, density=2, mass_tolerance=0.02, centroid_tolerance=0.01, inertia_tolerance=0.02
+        )
+        d = p.compare_facets(whole(c).tessellate(chord_tolerance=1.0))
+        self.assertTrue(0 < d.mass[0] <= np.pi - 2 * np.sqrt(2) <= d.mass[1])
+        self.assertGreater(d.centroid[0], 0.15)
+        self.assertGreater(d.inertia[0], 0.1)
