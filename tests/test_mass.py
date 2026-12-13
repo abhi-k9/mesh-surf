@@ -134,3 +134,20 @@ class MassTests(unittest.TestCase):
             combine_mass_properties()
         with self.assertRaises(TypeError):
             combine_mass_properties(parts[0], 1)
+
+    def test_part_placement(self):
+        rot = np.array([[0, -1, 0], [1, 0, 0], [0, 0, 1]])
+        t = [1, 2, 3]
+        p = solid_mass_properties(solid((TETRA, OUTWARD)))
+        r = p.placed(rot, t)
+        q = solid_mass_properties(solid((TETRA @ rot.T + t, OUTWARD)))
+        assert_array_equal(r.centroid, q.centroid)
+        assert_array_equal(r.inertia, q.inertia)
+        far = r.placed(translation=[2**60, 0, 0]).placed(translation=[-(2**60), 0, 0])
+        assert_array_equal(far.centroid, q.centroid)
+        assert_array_equal(far.inertia, q.inertia)
+        mirror = p.placed(np.diag([-1, 1, 1]))
+        assert_array_equal(mirror.centroid, [-0.25, 0.25, 0.25])
+        for matrix in (2 * np.eye(3), np.ones((3, 2)), np.full((3, 3), np.nan)):
+            with self.assertRaisesRegex(ValueError, "rotation"):
+                p.placed(matrix)

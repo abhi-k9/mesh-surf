@@ -30,6 +30,32 @@ class MassProperties:
     inertia: np.ndarray
     _integrals: np.ndarray = field(repr=False)
 
+    def placed(self, rotation=None, translation=(0, 0, 0)):
+        """Transform a part by x' = R x + t, preserving its mass."""
+        r = np.eye(3) if rotation is None else rotation
+        if np.iscomplexobj(r):
+            raise ValueError("rotation must be real")
+        r = np.asarray(r, dtype=float)
+        with np.errstate(all="ignore"):
+            if (
+                r.shape != (3, 3)
+                or not np.isfinite(r).all()
+                or not np.allclose(r.T @ r, np.eye(3), atol=1e-12, rtol=0)
+            ):
+                raise ValueError("rotation must be an orthogonal 3x3 matrix")
+        t = _vector(translation, "translation")
+        r = np.array([[Fraction(float(x)) for x in row] for row in r], dtype=object)
+        raw = self._integrals.copy()
+        m = raw[0]
+        first = r @ raw[1:4]
+        q = np.empty((3, 3), dtype=object)
+        for (i, j), entry in zip(_PAIRS, raw[4:], strict=True):
+            q[i, j] = q[j, i] = entry
+        q = r @ q @ r.T + np.outer(t, first) + np.outer(first, t) + m * np.outer(t, t)
+        raw[1:4] = first + m * t
+        raw[4:] = [q[i, j] for i, j in _PAIRS]
+        return _properties(raw)
+
     def principal(self, *, relative_gap=1e-10):
         """Diagonalize the centroidal tensor, flagging ambiguous axes."""
         if np.ndim(relative_gap) or not 0 <= float(relative_gap) < 1:
