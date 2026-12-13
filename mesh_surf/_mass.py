@@ -13,6 +13,15 @@ from ._spatial import count
 
 
 @dataclass(frozen=True, eq=False)
+class PrincipalInertia:
+    """Ascending moments, right-handed axis columns and isolated eigenvalue flags."""
+
+    moments: np.ndarray
+    axes: np.ndarray
+    isolated: np.ndarray
+
+
+@dataclass(frozen=True, eq=False)
 class MassProperties:
     """Total mass and model-space center of mass."""
 
@@ -20,6 +29,29 @@ class MassProperties:
     centroid: np.ndarray
     inertia: np.ndarray
     _integrals: np.ndarray = field(repr=False)
+
+    def principal(self, *, relative_gap=1e-10):
+        """Diagonalize the centroidal tensor, flagging ambiguous axes."""
+        if np.ndim(relative_gap) or not 0 <= float(relative_gap) < 1:
+            raise ValueError("relative_gap must be in [0,1)")
+        scale = np.max(np.abs(self.inertia))
+        values, axes = np.linalg.eigh(self.inertia / scale)
+        if values[0] <= 0 or not np.isfinite(values).all():
+            raise ArithmeticError("principal moments unresolved at this precision")
+        gaps = np.diff(values) > values[-1] * max(float(relative_gap), 64 * np.finfo(float).eps)
+        isolated = np.array([gaps[0], gaps.all(), gaps[1]])
+        # Fix the first two signs by the largest component. Choose
+        # the last sign to preserve a right-handed frame.
+        for column in axes.T[:2]:
+            if column[np.argmax(abs(column))] < 0:
+                column *= -1
+        if np.linalg.det(axes) < 0:
+            axes[:, 2] *= -1
+        with np.errstate(all="ignore"):
+            moments = values * scale
+        if not np.isfinite(moments).all() or moments[0] <= 0:
+            raise ArithmeticError("unrepresentable principal moments")
+        return PrincipalInertia(_freeze(moments), _freeze(axes), _freeze(isolated))
 
     def inertia_about(self, point):
         """Tensor about a model-space reference point in the original axes."""

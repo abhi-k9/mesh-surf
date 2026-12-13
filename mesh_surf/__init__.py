@@ -14,7 +14,7 @@ from ._graph import (
     intersection_graph,
 )
 from ._intersect import Contact, IntersectionReport, SurfaceSite, intersections
-from ._mass import MassProperties, solid_mass_properties
+from ._mass import MassProperties, PrincipalInertia, solid_mass_properties
 from ._normal_cone import NormalCone, normal_cone, normal_cones
 from ._paired import TrimSyncIssue
 from ._partition import (
@@ -62,6 +62,7 @@ __all__ = [
     "MeshSurface",
     "NormalCone",
     "PartitionIssue",
+    "PrincipalInertia",
     "RefinementError",
     "RegionCheck",
     "RegionIssue",
