@@ -59,3 +59,25 @@ class PropertyTests(unittest.TestCase):
         self.assertEqual(solve.call_count, 1)
         self.assertLess(r.inertia.width, 1e-9)
         self.assertEqual(r.inertia.error_interval(np.diag([1, 1, 2]) / 12)[0], 0)
+
+    def test_unbalanced_targets(self):
+        p = surface_properties(
+            cylinder(),
+            subdivision="directional",
+            max_elements=300,
+            max_depth=12,
+            area_tolerance=0.002,
+            centroid_tolerance=0.1,
+            inertia_tolerance=0.1,
+        )
+        self.assertTrue(p.converged)
+        self.assertLessEqual(p.area.width, 0.002)
+        self.assertLessEqual(p.elements_checked, 300)
+        self.assertEqual(p.area.error_interval(np.pi / 2)[0], 0)
+
+    def test_extreme_tolerance(self):
+        p = surface_properties(
+            cylinder(), area_tolerance=1e-320, centroid_tolerance=0.1, max_elements=5
+        )
+        self.assertEqual(p.reason, "element_limit")
+        self.assertIn("area", p.unmet)
