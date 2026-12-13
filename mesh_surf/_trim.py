@@ -201,6 +201,7 @@ class TrimmedSurface:
         max_triangles=200000,
         bounded=False,
         normals=False,
+        conform_creases=False,
     ):
         """Refine selected UV polygons by model-space interpolation error.
 
@@ -210,6 +211,7 @@ class TrimmedSurface:
         certify floating-point arithmetic. Check truncated and reason.
         normals=True adds analytic unit normals per corner to complete
         meshes. An undefined corner normal raises ValueError.
+        conform_creases=True inserts C0 knot segments before refinement.
         """
         self._check()
         return tessellate(
@@ -220,4 +222,5 @@ class TrimmedSurface:
             max_triangles,
             bounded=bounded,
             normals=normals,
+            conform_creases=conform_creases,
         )

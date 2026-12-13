@@ -6,7 +6,7 @@ import numpy as np
 
 from ._mesh import edge, valid_id
 from ._shell_topology import _forest
-from ._tessellate import _key
+from ._triangle_split import _key
 
 
 def _free_edges(triangles):

@@ -4,7 +4,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from ._tessellate import _groups, _key, _pairs
+from ._tessellate import _groups
+from ._triangle_split import _key, _pairs
 
 
 @dataclass(frozen=True)
