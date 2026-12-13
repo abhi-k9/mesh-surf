@@ -55,3 +55,22 @@ class MoveTests(unittest.TestCase):
             plan_point_move(s, site, [1, 2, np.nan])
         with self.assertRaises(ValueError):
             plan_point_move(s, site, target, controls=[-1])
+
+    def test_sub_ulp_offset(self):
+        offset = 2.0**45
+        s = SplinePanel([[[offset + i, offset + j, offset] for j in range(4)] for i in range(4)])
+        site = (0.4, 0.6)
+        old = s.point(*site)
+        d = [0, 0, 1e-5]
+        np.testing.assert_array_equal(old, old + d)
+        p = plan_point_move(s, site, d, relative=True)
+        self.assertLess(p.residual, 1e-18)
+        p.apply()
+        self.assertAlmostEqual(s._evaluate(*site, "++", 0, local=True)[0][2], 1e-5, places=17)
+        self.assertGreater(np.linalg.norm(s.normal(*site) - [0, 0, 1]), 1e-7)
+
+    def test_impossible_coordinate_range(self):
+        s = panel()
+        with self.assertRaisesRegex(RefinementError, "range"):
+            plan_point_move(s, (0.5, 0.5), [0, 0, 1e308], controls=[0], relative=True)
+        self.assertEqual(s.point(0, 0)[2], 0)

@@ -15,6 +15,7 @@ class PointMove:
 
     motions: tuple
     deviation_bound: float
+    residual: float
     _owner: object = field(repr=False)
     _revision: object = field(repr=False)
     _updates: tuple = field(repr=False)
@@ -38,7 +39,8 @@ def _key(surface, i):
     return surface._key(i)
 
 
-def _preview(surface, ids, displacements):
+@np.errstate(over="raise", divide="raise", invalid="raise")
+def _preview(surface, ids, displacements, rows, requested):
     updates = []
     motions = []
     bound = 0.0
@@ -55,10 +57,20 @@ def _preview(surface, ids, displacements):
         motions.append((i, tuple(map(float, change))))
         bound = max(bound, float(np.hypot.reduce(change)))
         updates.append((key, after))
-    return PointMove(tuple(motions), bound, surface, surface._revision, tuple(updates))
+    actual = dict(motions)
+    achieved = np.array(
+        [
+            sum((b * np.asarray(actual[i]) for i, b in row.items() if i in actual), np.zeros(3))
+            for row in rows
+        ]
+    )
+    residual = float(np.hypot.reduce(achieved - requested, axis=1).max())
+    if not np.isfinite(residual) or not np.isfinite(bound):
+        raise RefinementError("point move exceeds floating-point range")
+    return PointMove(tuple(motions), bound, residual, surface, surface._revision, tuple(updates))
 
 
-def plan_point_move(surface, site, target, *, controls=None):
+def plan_point_move(surface, site, target, *, controls=None, relative=False):
     """Move a point to target with minimum summed squared control movement.
 
     A site is (chart,u,v) for a connected cage or (u,v) for a panel.
@@ -81,8 +93,13 @@ def plan_point_move(surface, site, target, *, controls=None):
     if not basis:
         raise RefinementError("no selected control influences the point")
     b = np.array(list(basis.values()))
-    delta = target - surface.point(*site)
     # Scale first so even a weak but usable subset can be selected.
     scale = abs(b).max()
     b /= scale
-    return _preview(surface, basis, b[:, None] * (delta / scale) / (b @ b))
+    try:
+        with np.errstate(over="raise", invalid="raise", divide="raise"):
+            delta = target if relative else target - surface.point(*site)
+            displacement = b[:, None] * (delta / scale) / (b @ b)
+            return _preview(surface, basis, displacement, [basis], delta[None, :])
+    except FloatingPointError as exc:
+        raise RefinementError("point move exceeds floating-point range") from exc

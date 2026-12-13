@@ -89,6 +89,8 @@ np.testing.assert_allclose(mesh.point(*site), target, atol=1e-13)
 
 Use `(u,v)` for a panel. With fixed weights, the minimum sum of squared control movements is obtained by moving each available control in proportion to its rational basis value. By default all influencing controls are available, including any shared with adjacent charts. To keep a move local, supply active control IDs. The largest control displacement bounds position change anywhere on the surface. The plan expires on any intervening edit.
 
+Set `relative=True` to supply an XYZ displacement directly. This preserves offsets smaller than one floating-point step in a large world coordinate when the local controls can resolve them. `move.residual` reports the norm of the missed displacement predicted from the actual rounded control changes. A world-space point query can still round away that detail.
+
 ### Evaluate a point, tangents and normal together
 
 Call `frame(chart, u, v)` on a connected mesh or `frame(u, v)` on a panel. Trimmed views accept the same arguments as their source. The returned `SurfaceFrame` holds four XYZ arrays with the broadcast shape of the parameters.
