@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 from ._properties import FacetCheck, SurfaceIntegration, _error_targets
 from ._spatial import count
-from ._tessellate import TrimMesh
+from ._tessellate import TrimMesh, _refine
 from ._trace import _positive
 from ._trim import TrimmedSurface
 
@@ -55,14 +55,26 @@ def tessellate_to_properties(
         raise ValueError("max_passes must be positive")
     chord = _positive(chord_tolerance, "chord_tolerance")
     plan = SurfaceIntegration(trim, subdivision=subdivision)
+    mesh = None
+    depth = count(mesh_depth, "mesh_depth")
+    limit = count(max_triangles, "max_triangles")
     for step in range(1, passes + 1):
-        mesh = trim.tessellate(
-            chord_tolerance=chord,
-            bounded=bounded,
-            conform_creases=True,
-            max_depth=mesh_depth,
-            max_triangles=max_triangles,
-        )
+        if mesh is None:
+            mesh = trim.tessellate(
+                chord_tolerance=chord,
+                bounded=bounded,
+                conform_creases=True,
+                max_depth=depth,
+                max_triangles=limit,
+            )
+        else:
+            # Keep the indexed UV partition, including all crease cuts.
+            # Re-evaluate the error tests under the stricter target.
+            trim._check()
+            state = mesh.triangles, mesh.uv, mesh.charts, mesh.regions
+            mesh = _refine(
+                trim.surface, state, chord, depth, limit, conform_creases=True, bounded=bounded
+            )
         check = None
         if mesh.truncated:
             reason = "mesh_" + mesh.reason
