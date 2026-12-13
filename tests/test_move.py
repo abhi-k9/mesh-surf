@@ -1,10 +1,17 @@
 """Direct manipulation tests in native chart and panel coordinates."""
 
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 
-from mesh_surf import RefinementError, SplinePanel, plan_point_move, plan_point_moves
+from mesh_surf import (
+    PointEditor,
+    RefinementError,
+    SplinePanel,
+    plan_point_move,
+    plan_point_moves,
+)
 
 if __package__:
     from .test_spline_mesh import mixed
@@ -149,3 +156,22 @@ class MoveTests(unittest.TestCase):
         with self.assertRaisesRegex(RefinementError, "influences"):
             plan_point_moves(s, sites, d, relative=True, controls=[0, 15])
         self.assertFalse(p.stale)
+
+    def test_interactive_previews(self):
+        s = mixed()
+        sites = [(4, 0.4, 0.6), (1, 0.2, 0.7)]
+        old = np.array([s.point(*x) for x in sites])
+        editor = PointEditor(s, sites)
+        self.assertEqual(editor.rank, 2)
+        with (
+            patch.object(s, "basis", side_effect=AssertionError),
+            patch.object(np.linalg, "svd", side_effect=AssertionError),
+        ):
+            first = editor.plan(old + [0, 0, 0.05])
+            second = editor.plan(old + [0.1, 0, 0])
+            np.testing.assert_array_equal(old, [s.point(*x) for x in sites])
+            second.apply()
+        self.assertTrue(first.stale and editor.stale)
+        np.testing.assert_allclose([s.point(*x) for x in sites], old + [0.1, 0, 0], atol=1e-14)
+        with self.assertRaisesRegex(ValueError, "stale"):
+            editor.plan(old)

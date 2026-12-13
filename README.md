@@ -97,6 +97,8 @@ A weakly influencing control may need to travel much farther than the requested 
 
 Both planners take `stiffness={control_id: cost, ...}`. A positive finite cost multiplies the squared travel of that control. Unlisted controls have cost 1. Use higher costs to favor local detail over shared cage vertices, or exclude IDs with `controls` to lock them completely.
 
+For repeated previews at fixed sites, create `editor = PointEditor(surface, sites, controls=..., stiffness=...)` once. Each `editor.plan(targets, relative=True)` reuses the basis rows and component inverses from the starting cage. Apply one preview at the end of the drag. Rebuild after any edit.
+
 ### Evaluate a point, tangents and normal together
 
 Call `frame(chart, u, v)` on a connected mesh or `frame(u, v)` on a panel. Trimmed views accept the same arguments as their source. The returned `SurfaceFrame` holds four XYZ arrays with the broadcast shape of the parameters.

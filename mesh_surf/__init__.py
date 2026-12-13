@@ -24,7 +24,7 @@ from ._mass import (
     facet_mass_properties,
     solid_mass_properties,
 )
-from ._move import PointMove, plan_point_move, plan_point_moves
+from ._move import PointEditor, PointMove, plan_point_move, plan_point_moves
 from ._normal_cone import NormalCone, normal_cone, normal_cones
 from ._paired import TrimSyncIssue
 from ._partition import (
@@ -88,6 +88,7 @@ __all__ = [
     "MeshSurface",
     "NormalCone",
     "PartitionIssue",
+    "PointEditor",
     "PointMove",
     "PrincipalBounds",
     "PrincipalInertia",
