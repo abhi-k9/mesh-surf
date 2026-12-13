@@ -1,4 +1,4 @@
-"""Volume moments of a classified triangle boundary."""
+"""Mass and inertia of classified volumes and triangular sheets."""
 
 from dataclasses import dataclass, field
 from fractions import Fraction
@@ -7,9 +7,10 @@ from math import isfinite
 import numpy as np
 
 from ._dyadic import cross, dot, lattice
-from ._shell import _freeze
+from ._shell import ShellReport, _freeze
 from ._solid import SolidReport
 from ._spatial import count
+from ._tessellate import TrimMesh
 
 
 @dataclass(frozen=True, eq=False)
@@ -117,30 +118,38 @@ def _density(value):
 _PAIRS = tuple((i, j) for i in range(3) for j in range(i, 3))
 
 
-def _tetrahedra(vertices, triangles):
-    """Accumulate integer numerators per block for the signed tetrahedra (0,a,b,c)."""
+def _moments(vertices, triangles, weights=None):
+    """Sum moments of triangles or signed tetrahedra (0,a,b,c) in blocks."""
     total = np.full(10, Fraction(0), dtype=object)
     for start in range(0, len(triangles), 4096):
         faces = triangles[start : start + 4096]
         ids, indices = np.unique(faces.ravel(), return_inverse=True)
         xyz, h = lattice(vertices[ids].tolist())
-        volume = 0
+        if weights is None:
+            size, den = 4, 6 * h**3
+        else:
+            ratios = [x.as_integer_ratio() for x in weights[start : start + len(faces)]]
+            size, den = 3, max(d for _, d in ratios)
+            masses = [n * (den // d) for n, d in ratios]
+        mass = 0
         first = [0] * 3
         second = [0] * 6
-        for i, j, k in indices.reshape(-1, 3).tolist():
+        for row, (i, j, k) in enumerate(indices.reshape(-1, 3).tolist()):
             a, b, c = xyz[i], xyz[j], xyz[k]
-            det = dot(a, cross(b, c))
-            volume += det
+            weight = dot(a, cross(b, c)) if weights is None else masses[row]
+            mass += weight
             sums = [a[d] + b[d] + c[d] for d in range(3)]
             for d in range(3):
-                first[d] += det * sums[d]
-            # Tetrahedral barycentric products average 1/10 on
-            # the diagonal and 1/20 on distinct vertex pairs.
+                first[d] += weight * sums[d]
+            # For size barycentric coordinates, diagonal products average
+            # 2/(size*(size+1)), off-diagonal products half as much.
             for entry, (u, v) in enumerate(_PAIRS):
-                second[entry] += det * (sums[u] * sums[v] + a[u] * a[v] + b[u] * b[v] + c[u] * c[v])
-        total[0] += Fraction(volume, 6 * h**3)
-        total[1:4] += [Fraction(x, 24 * h**4) for x in first]
-        total[4:] += [Fraction(x, 120 * h**5) for x in second]
+                second[entry] += weight * (
+                    sums[u] * sums[v] + a[u] * a[v] + b[u] * b[v] + c[u] * c[v]
+                )
+        total[0] += Fraction(mass, den)
+        total[1:4] += [Fraction(x, den * size * h) for x in first]
+        total[4:] += [Fraction(x, den * size * (size + 1) * h**2) for x in second]
     return total
 
 
@@ -182,7 +191,7 @@ def _body_moments(solid, body):
     total = np.full(10, Fraction(0), dtype=object)
     for component in (body.outer, *body.cavities):
         rows = solid.shell.components[component].faces
-        total += _tetrahedra(solid.vertices, solid.triangles[rows])
+        total += _moments(solid.vertices, solid.triangles[rows])
     return total
 
 
@@ -195,7 +204,7 @@ def solid_mass_properties(solid, *, density=1.0, body=None):
     if np.ndim(density) == 0:
         rho = _density(density)
         if body is None:
-            return _properties(_tetrahedra(solid.vertices, solid.triangles) * rho)
+            return _properties(_moments(solid.vertices, solid.triangles) * rho)
         densities = [rho] * len(solid.bodies)
     else:
         if np.shape(density) != (len(solid.bodies),):
@@ -222,3 +231,19 @@ def combine_mass_properties(*parts):
             raise TypeError("expected MassProperties for every part")
         total += part._integrals
     return _properties(total)
+
+
+def facet_mass_properties(mesh, *, density=1.0):
+    """Integrate a thin sheet of uniform areal density over stored facets."""
+    if not isinstance(mesh, (TrimMesh, ShellReport, SolidReport)):
+        raise TypeError("expected a TrimMesh, ShellReport or SolidReport")
+    if isinstance(mesh, SolidReport) and not mesh.valid:
+        raise ValueError("expected a successfully classified solid")
+    if isinstance(mesh, TrimMesh) and mesh.truncated:
+        raise ValueError("cannot measure a truncated trim mesh")
+    if isinstance(mesh, ShellReport) and mesh.issues:
+        raise ValueError("resolve shell issues before measuring")
+    areas = mesh.facet_areas
+    if not np.isfinite(areas).all() or (areas <= 0).any():
+        raise ArithmeticError("nonpositive or unrepresentable facet area")
+    return _properties(_moments(mesh.vertices, mesh.triangles, areas.tolist()) * _density(density))

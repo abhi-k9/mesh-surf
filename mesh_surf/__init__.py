@@ -18,6 +18,7 @@ from ._mass import (
     MassProperties,
     PrincipalInertia,
     combine_mass_properties,
+    facet_mass_properties,
     solid_mass_properties,
 )
 from ._normal_cone import NormalCone, normal_cone, normal_cones
@@ -103,6 +104,7 @@ __all__ = [
     "check_shell",
     "classify_solid",
     "combine_mass_properties",
+    "facet_mass_properties",
     "intersection_graph",
     "intersections",
     "normal_cone",
