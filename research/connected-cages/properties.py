@@ -10,10 +10,12 @@ from mass import reference
 from mesh_surf import (
     SplinePanel,
     SurfaceIntegration,
+    facet_mass_properties,
     surface_area,
     surface_centroid,
     surface_inertia,
     surface_properties,
+    tessellate_to_properties,
 )
 
 
@@ -44,7 +46,32 @@ def edit_audit():
     assert plan.work.new_evaluations == 0
 
 
+def mesh_audit():
+    trim = whole(cylinder())
+    r = tessellate_to_properties(
+        trim,
+        chord_tolerance=1.0,
+        mass_tolerance=0.02,
+        centroid_tolerance=0.02,
+        inertia_tolerance=0.02,
+    )
+    assert r.converged and r.history[-1].check.passed
+    p = facet_mass_properties(r.mesh)
+    mass, center, tensor = reference()
+    actual = (
+        abs(p.mass - mass),
+        np.linalg.norm(p.centroid - center),
+        np.linalg.norm(p.inertia - tensor),
+    )
+    errors = r.check.errors
+    for a, interval in zip(actual, (errors.mass, errors.centroid, errors.inertia), strict=True):
+        assert interval[0] <= a <= interval[1] <= 0.02
+    for h in r.history:
+        print("candidate", h.chord_tolerance, h.triangles, h.new_evaluations, h.check.exceeded)
+
+
 def audit():
+    mesh_audit()
     edit_audit()
     arc = cylinder()
     exact = reference()

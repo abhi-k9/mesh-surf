@@ -9,6 +9,16 @@ from ._trace import _positive
 from ._trim import TrimmedSurface
 
 
+@dataclass(frozen=True)
+class PropertyPass:
+    """Physical comparison and incremental integration work for one candidate."""
+
+    chord_tolerance: float
+    triangles: int
+    new_evaluations: int
+    check: FacetCheck | None
+
+
 @dataclass(frozen=True, eq=False)
 class PropertyMesh:
     """Latest candidate plus the physical error decision when available."""
@@ -19,6 +29,7 @@ class PropertyMesh:
     passes: int
     elements_checked: int
     reason: str | None
+    history: tuple[PropertyPass, ...]
 
     @property
     def converged(self):
@@ -59,10 +70,12 @@ def tessellate_to_properties(
     chord = _positive(chord_tolerance, "chord_tolerance")
     angle = check_angle(normal_tolerance, bound_normals)
     plan = SurfaceIntegration(trim, subdivision=subdivision)
+    history = []
     mesh = None
     depth = count(mesh_depth, "mesh_depth")
     limit = count(max_triangles, "max_triangles")
     for step in range(1, passes + 1):
+        before = plan.work.elements_checked
         if mesh is None:
             mesh = trim.tessellate(
                 chord_tolerance=chord,
@@ -105,6 +118,10 @@ def tessellate_to_properties(
                 max_depth=integration_depth,
                 max_elements=max_elements,
             )
+        history.append(
+            PropertyPass(chord, len(mesh.triangles), plan.work.elements_checked - before, check)
+        )
+        if check is not None:
             if check.passed:
                 reason = None
             elif not check.decided:
@@ -116,4 +133,6 @@ def tessellate_to_properties(
             else:
                 chord *= 0.25
                 continue
-        return PropertyMesh(mesh, check, chord, step, plan.work.elements_checked, reason)
+        return PropertyMesh(
+            mesh, check, chord, step, plan.work.elements_checked, reason, tuple(history)
+        )

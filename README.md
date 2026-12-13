@@ -533,6 +533,8 @@ The `mass` interval multiplies area by uniform areal `density`. Set `mass_tolera
 
 See the [joint integration audit](research/connected-cages/properties.md) for work counts on a trimmed and an untrimmed rational cylinder.
 
+### Resume a measurement during editing
+
 `SurfaceIntegration(surface, bounds, chart=chart, subdivision="quarters")` retains the active partition. Call `plan.measure(area_tolerance=0.01, max_elements=500)` again with a tighter target or larger cumulative work cap. Reused cells consume no new evaluations. Changing `density` or `about` reuses the geometric data. Depth limits constrain new cuts. After moving or reweighting panel controls, `plan.refresh()` updates leaves inside their basis supports and returns the new evaluation count. For a mixed cage the refresh uses all incident chart quadrants, including both sides of a shared seam. The cap remains cumulative. Rebuild a stale trim after editing either input.
 
 Inspect `plan.work` after a measurement. `new_evaluations` counts work on that call, `elements_checked` is cumulative, and `active_elements` and `deepest_level` describe the retained partition. Discarded directional trial children count toward work only.
@@ -542,8 +544,6 @@ After panel knot insertion or continuity edits, `refresh` compares both old and 
 On connected cages `refresh` also tracks inserted and retired detail handles, crease changes and local chart segments. A previously dormant profile can introduce new cell boundaries when its handle moves.
 
 `plan.cells()` returns a detached, read-only partition snapshot with `charts`, `levels`, `area_bounds` and interval-valued corners `uv_lower`, `uv_upper`. A panel uses chart −1. Each rectangle has two opposite corners, each trim triangle three vertices. Sorting by the difference of the area endpoints locates regions with high area uncertainty. The aggregate may be tighter because it retains information from earlier partitions.
-
-### Resume a measurement during editing
 
 ```python
 from mesh_surf import SurfaceIntegration
@@ -558,11 +558,15 @@ after = plan.measure(area_tolerance=0.02)
 print(updated, after.area.width, after.reason)
 ```
 
+### Moments about specific axes
+
 `result.inertia.axis_moment(direction)` bounds the scalar moment about a line through the integration reference. Supply a finite nonzero XYZ direction of any length. Use `about` when measuring to choose a point on that line. By default the line passes through the sheet centroid.
 
 `result.inertia.principal()` gives ascending moment intervals. An `isolated` flag means that interval is separated from both adjacent intervals where present. Overlap leaves separation unresolved. These are moments about the chosen reference point. Omit `about` for centroidal principal moments.
 
 Use `principal_tolerance` in `surface_properties` or `plan.measure` to refine until the widest interval in `result.principal` meets that width. Repeated eigenvalues can meet a width target without resolving a unique axis.
+
+### Compare with a triangular mesh
 
 `result.compare_facets(mesh)` measures a completed triangular sheet using the saved density and inertia reference. It returns absolute mass, Euclidean centroid and Frobenius inertia error intervals. The default compares each tensor about its own centroid. With `about` both use the same fixed point. Supply a mesh of the same retained region in the same model coordinates.
 
@@ -573,6 +577,26 @@ Use `errors.check(mass_tolerance=0.01, centroid_tolerance=0.001)` to check one o
 ### Choose a mesh by physical error
 
 `tessellate_to_properties(trim, chord_tolerance=0.1, mass_tolerance=0.01)` starts with a crease-conforming tessellation of the retained UV region. Select mass, centroid or inertia limits and supply matching `density` and `about` if needed. When the comparison proves a limit is exceeded, it quarters the chord target and tries again, for at most `max_passes` (default 6). `max_elements` and `integration_depth` limit the shared integration. Each new pass starts with the last indexed UV triangulation and keeps the existing crease cuts. `mesh_depth` limits new refinement levels per pass. `max_triangles` caps the whole mesh. Check `converged`, `reason` and `check` before using `mesh`. An incomplete mesh has no comparison. Use `bounded=True` for numerical full-triangle chord bounds. As in `trim.tessellate`, `normals=True` returns one-sided corner normals. Pass `normal_tolerance` in radians to constrain angles and `bound_normals=True` to request full-triangle angular bounds throughout the search.
+
+Inspect `history` to see each candidate's chord target, triangle count, additional integration work and decision. Earlier meshes are released. A close call can take more integration work than a clear rejection. Mesh refinement can stop on an inconclusive comparison, so inspect `reason` even if the geometric tolerances were met.
+
+```python
+from mesh_surf import TrimmedSurface, tessellate_to_properties
+from mesh_surf import SplinePanel, intersection_graph, surface_regions
+
+def plate(z):
+    return SplinePanel([[[i, j, z] for j in (0, 1)] for i in (0, 1)], degree=1)
+
+sheet = plate(0)
+partition = surface_regions(sheet, intersection_graph(sheet, plate(-1)))
+view = TrimmedSurface(sheet, partition, keep=0)
+fit = tessellate_to_properties(
+    view, bounded=True, density=12,
+    mass_tolerance=1e-7, centroid_tolerance=1e-7, inertia_tolerance=1e-7,
+)
+assert fit.converged and fit.check.passed
+assert sum(p.new_evaluations for p in fit.history) == fit.elements_checked
+```
 
 ## Check normal variation before meshing
 

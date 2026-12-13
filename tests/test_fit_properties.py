@@ -88,3 +88,26 @@ class PropertyMeshTests(unittest.TestCase):
         )
         self.assertGreater(r.passes, 1)
         self.assertEqual(r.mesh.corner_normals.shape, (len(r.mesh.triangles), 3, 3))
+
+    def test_per_candidate_work(self):
+        r = tessellate_to_properties(
+            whole(cylinder()),
+            chord_tolerance=1.0,
+            mass_tolerance=0.02,
+            centroid_tolerance=0.02,
+            inertia_tolerance=0.02,
+        )
+        self.assertEqual(len(r.history), r.passes)
+        self.assertEqual(sum(p.new_evaluations for p in r.history), r.elements_checked)
+        self.assertEqual(r.history[-1].triangles, len(r.mesh.triangles))
+        self.assertEqual(r.history[-1].check, r.check)
+        self.assertTrue(r.check.passed)
+        self.assertTrue(all(p.check.exceeded for p in r.history[:-1]))
+
+    def test_trace_includes_unfinished_mesh(self):
+        r = tessellate_to_properties(
+            whole(cylinder()), chord_tolerance=1.0, mass_tolerance=0.02, max_triangles=2
+        )
+        self.assertIsNone(r.history[-1].check)
+        self.assertEqual(r.history[-1].new_evaluations, 0)
+        self.assertEqual(r.passes, len(r.history))
