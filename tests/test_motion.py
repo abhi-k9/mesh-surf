@@ -156,3 +156,18 @@ class MotionTests(unittest.TestCase):
         self.assertEqual(issue.bounds, s.cells[0])
         self.assertEqual(issue.angle_upper, r.angle_upper)
         self.assertGreater(issue.area_lower, 0.9)
+
+    def test_adaptive_limits(self):
+        s = square()
+        p = plan_point_move(s, (1, 1), [0, 0, 0.2], relative=True)
+        r = p.check_motion(max_angle=0.15, max_depth=3, max_boxes=8)
+        self.assertTrue(r.budget_exhausted)
+        self.assertEqual(r.boxes_checked, 5)
+        self.assertFalse(r.clear)
+        q = p.check_motion(max_angle=0.15, max_depth=3)
+        self.assertFalse(q.budget_exhausted)
+        self.assertLess(q.boxes_checked, 85)
+        self.assertGreater(q.boxes_checked, 5)
+        self.assertLessEqual(q.angle_upper, r.angle_upper)
+        with self.assertRaisesRegex(ValueError, "max_boxes"):
+            p.check_motion(max_boxes=0)
