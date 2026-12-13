@@ -116,3 +116,29 @@ def displacement(move):
     field = _geometry(s, values)
     field._origin = np.zeros(3)
     return field
+
+
+def peak_turn(move, args, side):
+    """Seek interior extrema when the projected area stays positive."""
+    _, u, v = move._owner._evaluate(*args, side, 1, local=True)
+    _, a, b = preview(move)._evaluate(*args, side, 1, local=True)
+    x, y = abs(u).max(), abs(v).max()
+    u, v, du, dv = u / x, v / y, (a - u) / x, (b - v) / y
+    n = np.cross(u, v)
+    linear = np.cross(u, dv) + np.cross(du, v)
+    quad = np.cross(du, dv)
+    scale = n @ n
+    p, q = n @ linear / scale, n @ quad / scale
+    r, s = np.cross(n, linear) / scale, np.cross(n, quad) / scale
+    # tan^2(theta) = t^2 (A + 2Bt + Ct^2) / (1 + pt + qt^2)^2.
+    # Strip t and the nonzero denominator from its derivative.
+    aa, ab, bb = r @ r, r @ s, s @ s
+    coeff = [p * bb - q * ab, 2 * bb + p * ab - q * aa, 3 * ab, aa]
+    times = [1.0]
+    if np.isfinite(coeff).all():
+        times.extend(float(z.real) for z in np.roots(coeff) if 0 < z.real < 1)
+
+    def angle(t):
+        return float(np.arctan2(t * np.hypot.reduce(r + t * s), 1 + t * (p + t * q)))
+
+    return max((angle(t), t) for t in times)

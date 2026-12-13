@@ -194,7 +194,7 @@ class MotionTests(unittest.TestCase):
         q = plan_point_move(s, (1, 1), [0, 0, 1], relative=True)
         w = q.check_motion(max_angle=0.1, max_probes=5).witness
         self.assertEqual(w.reason, "angle")
-        self.assertEqual(w.value, q.normal_rotation(*w.uv, side=w.side))
+        self.assertAlmostEqual(w.value, q.normal_rotation(*w.uv, side=w.side))
 
     def test_guards_are_bound_to_the_checked_plan(self):
         s = square()
@@ -259,3 +259,14 @@ class MotionTests(unittest.TestCase):
         self.assertEqual(sum(c.args[0] is s for c in calls.call_args_list), 1)
         self.assertEqual(calls.call_count, 1 + r.trials)
         self.assertEqual(r.check, r.move.check_motion())
+
+    def test_turn_peaks_between_endpoints(self):
+        s = square()
+        sites = [(i, j) for i in range(2) for j in range(2)]
+        p = plan_point_moves(s, sites, [[-i - j, i - j, i] for i, j in sites])
+        self.assertLess(p.normal_rotation(0.5, 0.5), 0.7)
+        self.assertGreater(p.fold_sample(0.5, 0.5).ratio, 0)
+        w = p.check_motion(max_angle=0.7, max_probes=1).witness
+        self.assertEqual(w.reason, "angle")
+        self.assertAlmostEqual(w.fraction, 0.5)
+        self.assertAlmostEqual(w.value, np.pi / 4)
