@@ -82,8 +82,8 @@ def _matrix(size, a, b):
     return _restriction(size - 1, a, b)
 
 
-def _fields(roots, nets, source, boxes, ids):
-    """Enclose all six homogeneous fields on each clipped UV box."""
+def _fields(roots, nets, source, boxes, ids, frame=None):
+    """Enclose the requested fields in a fixed frame per clipped UV box."""
     n = len(boxes)
     root = roots.reshape(n, 2, 2)
     fractions = (boxes.reshape(n, 2, 2) - root[:, :, :1]) / (root[:, :, 1:] - root[:, :, :1])
@@ -108,9 +108,12 @@ def _fields(roots, nets, source, boxes, ids):
     for key, net in nets.items():
         values = position if key == (0, 0) else restrict(net)
         values[..., :3] -= anchor[:, None, None] * values[..., 3:]
+        if frame is not None:
+            values[..., :3] = values[..., :3] @ frame[:, None]
         fields[key] = Bounds(values.min(axis=(1, 2)), values.max(axis=(1, 2)))
     if source.details:
-        frame = np.broadcast_to(np.eye(3), (n, 3, 3))
+        if frame is None:
+            frame = np.broadcast_to(np.eye(3), (n, 3, 3))
         add_details(fields, boxes, anchor, frame, *source.details)
         # Positive rational control weights bound the denominator even when
         # independent detail intervals lose the correlation between terms.
@@ -133,7 +136,7 @@ def _hits(cells, low, high):
             yield ids[part] + start, rows[part]
 
 
-def overlaps(cells, low, high, *, first_only=False):
+def overlaps(cells, low, high, *, first_only=False, frames=None):
     """Enclose all cell intersections of a batch of query rectangles.
 
     Rows can repeat within a batch. Accumulate every incident cell's
@@ -155,4 +158,11 @@ def overlaps(cells, low, high, *, first_only=False):
             normal = np.finfo(float)
             span = right - left
             inside &= ((span < np.sqrt(normal.max)) & (span > np.sqrt(normal.tiny))).all(axis=1)
-            yield rows, source.scales[ids], inside, _fields(boxes, nets, source, clipped, ids)
+            yield (
+                rows,
+                source.scales[ids],
+                inside,
+                _fields(
+                    boxes, nets, source, clipped, ids, None if frames is None else frames[rows]
+                ),
+            )

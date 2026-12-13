@@ -45,12 +45,31 @@ def _cone(box, face):
     return np.where(valid, angle, np.inf)
 
 
-def _enclose(cells, uv, face):
+def _box_angles(cells, uv, face, frames=None):
     result = np.full(len(uv), -np.inf)
-    for rows, _, _, fields in overlaps(cells, uv.min(axis=1), uv.max(axis=1), first_only=True):
+    for rows, _, _, fields in overlaps(
+        cells, uv.min(axis=1), uv.max(axis=1), first_only=True, frames=frames
+    ):
         box = _cross_box(fields[1], fields[2])
         np.maximum.at(result, rows, _cone(box, face[rows]))
     result[~np.isfinite(result)] = np.inf
+    return result
+
+
+def _enclose(cells, uv, face, target=0.0):
+    result = _box_angles(cells, uv, face)
+    # A narrow tilted plane can lose all correlation in world-coordinate
+    # intervals. Rotate the homogeneous fields before taking their hulls.
+    rows = np.flatnonzero((result > target) & np.isfinite(face).all(axis=1))
+    if len(rows):
+        z = face[rows]
+        hint = np.eye(3)[abs(z).argmin(axis=1)]
+        x = np.cross(hint, z)
+        x /= np.hypot.reduce(x, axis=1)[:, None]
+        frames = np.stack((x, np.cross(z, x), z), axis=2)
+        axis = np.broadcast_to([0.0, 0.0, 1.0], z.shape)
+        local = _box_angles(cells, uv[rows], axis, frames)
+        result[rows] = np.minimum(result[rows], local)
     return result
 
 
@@ -73,7 +92,7 @@ def _tighten(cells, uv, face, upper, sampled, target):
     sites = np.concatenate((tri[exact], mid[exact]), axis=1)
     pattern = [[0, 3, 5], [3, 1, 4], [5, 4, 2], [3, 4, 5]]
     children = sites[:, pattern].reshape(-1, 3, 2)
-    refined = _enclose(cells, children, np.repeat(face[rows], 4, axis=0))
+    refined = _enclose(cells, children, np.repeat(face[rows], 4, axis=0), target)
     upper[rows] = np.minimum(upper[rows], refined.reshape(-1, 4).max(axis=1))
 
 
@@ -86,7 +105,7 @@ def normal_bounds(cells, groups, uv, xyz, sampled, target):
                 ids = rows[start : start + 512]
                 a, b, c = xyz[ids].transpose(1, 0, 2)
                 face, valid = normal_field(b - a, c - a)
-                angles = _enclose(cells[chart], uv[ids], face)
+                angles = _enclose(cells[chart], uv[ids], face, target)
                 _tighten(cells[chart], uv[ids], face, angles, sampled[ids], target)
                 angles[~valid] = np.inf
                 result[ids] = np.maximum(angles, result[ids])

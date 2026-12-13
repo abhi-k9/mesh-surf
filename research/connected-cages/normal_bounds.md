@@ -23,3 +23,7 @@ Unchanged triangles retain their angular samples, analytic corners and bounds be
 ## Back-facing normals
 
 For caps wider than a hemisphere, testing vertices alone is insufficient. With zero excluded, project the origin onto the cross-product box and normalize this closest point as an auxiliary axis. The projection inequality puts the whole box in its forward hemisphere. Add the angle between the two axes to the forward radius and clamp at π. This bounds a planar face at 135° to its reference within 10⁻¹¹ radians instead of returning π.
+
+## Rotating before restriction to intervals
+
+A degree-one panel on z = x + 2y with homogeneous row weights 1 and 1.2 lies in an oblique plane. Independent world-coordinate derivative intervals initially give a half-angle near 0.612 radians about its center normal. Repeating the check in a frame aligned with that normal before taking the hull reduces the bound to 5.2 × 10⁻¹³ radians. Both frames use the same local edits. Take the tighter of the two estimates.

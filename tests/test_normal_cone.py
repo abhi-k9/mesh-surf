@@ -4,13 +4,15 @@ import unittest
 
 import numpy as np
 
-from mesh_surf import normal_cone, normal_cones
+from mesh_surf import SplinePanel, normal_cone, normal_cones
 
 if __package__:
+    from .test_chart_batches import edited
     from .test_creases import ridge
     from .test_panel import cylinder
     from .test_spatial import sheet
 else:
+    from test_chart_batches import edited
     from test_creases import ridge
     from test_panel import cylinder
     from test_spatial import sheet
@@ -78,3 +80,17 @@ class ConeTests(unittest.TestCase):
             u = np.linspace(*c.bounds[:2], 501)
             actual = np.arccos(s.normal(u, 0.5) @ c.axis)
             self.assertLessEqual(actual.max(), c.half_angle)
+
+    def test_oblique_weighted_plane_and_mixed_detail(self):
+        s = SplinePanel(
+            [[[i, j, i + 2 * j] for j in (0, 1)] for i in (0, 1)],
+            degree=1,
+            weights=[[1, 1], [1.2, 1.2]],
+        )
+        self.assertLess(normal_cone(s).half_angle, 1e-9)
+        mesh, _ = edited()
+        c = normal_cone(mesh, (0.51, 0.55, 0.45, 0.55), chart=2, max_depth=2)
+        u, v = np.meshgrid(np.linspace(0.51, 0.55, 15), np.linspace(0.45, 0.55, 15))
+        for side in ("++", "-+"):
+            angle = np.arccos(np.clip(mesh.normal(2, u, v, side=side) @ c.axis, -1, 1))
+            self.assertLessEqual(angle.max(), c.half_angle)
