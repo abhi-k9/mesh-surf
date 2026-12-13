@@ -6,6 +6,7 @@ from math import isfinite
 
 import numpy as np
 
+from ._angles import CornerAngles
 from ._containment import nesting
 from ._dyadic import cross, dot, lattice
 from ._shell import ShellReport, _freeze
@@ -40,7 +41,7 @@ class SolidBody:
 
 
 @dataclass(frozen=True, eq=False)
-class SolidReport:
+class SolidReport(CornerAngles):
     """Classification and triangles oriented out of the material, or a failure reason.
 
     The input shell retains its original orientation. On success, flipped marks

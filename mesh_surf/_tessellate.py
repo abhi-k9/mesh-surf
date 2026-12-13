@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from ._angles import CornerAngles
 from ._arrangement import _cross
 from ._creases import conform, crease_edges
 from ._mesh_bounds import mesh_layout
@@ -15,7 +16,7 @@ from ._triangulate import TriangulationError, triangulate
 
 
 @dataclass(frozen=True, eq=False)
-class TrimMesh:
+class TrimMesh(CornerAngles):
     """A tessellation snapshot. Panel triangles use chart -1.
 
     vertices is (V,3) in model space. triangles is (T,3) of vertex indices,
