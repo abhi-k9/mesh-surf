@@ -17,3 +17,9 @@ For a rectangular panel with no additional boundary sites, the fast path constru
 | 9 | 446 | 128 |
 
 Counts in the middle column include all vertices introduced by cutting earlier diagonals, measured before chord tests. The audit checks the right column at zero refinement depth. Partial knot spans, trimmed holes, extra boundary sites and mixed charts keep the general split path to preserve their topology.
+
+## Decimal endpoints and holes
+
+On a cubic 13 by 13 panel, lower continuity at u = 0.1 from v = 0.5 to 0.9. The upper endpoint lies on the initial diagonal in decimal arithmetic. Computing the two signed areas separately in binary64 can give zero in just one orientation. Splitting only one side would create a hanging vertex. Use the same product-scale roundoff test in both orientations, restricted to interior diagonals with the target strictly inside both coordinate ranges. The knot endpoint remains exact. A displacement of 10⁻⁸ in u produces a separate crossing. Axis-aligned constraints and exterior boundaries stay fixed.
+
+A second test cuts a radius 0.2 hole centered at (0.33, 0.67) from a planar panel. The remaining length of the u = 0.37 crease is 1 − 2√(0.2² − 0.04²), approximately 0.608082. Both banks together give twice this length within 10⁻⁸.

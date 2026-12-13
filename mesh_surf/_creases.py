@@ -36,7 +36,27 @@ def _endpoint(state, chart, point, limit):
     # Insert in every selected bank independently, even at a shared UV.
     _, uv, charts, _ = state
     a = uv.transpose(2, 0, 1)
-    det = _cross(a, a[:, :, [1, 2, 0]], point)
+    b = a[:, :, [1, 2, 0]]
+    det = _cross(a, b, point)
+    # Both orientations must make the same decision when cancellation
+    # obscures a point on a diagonal, e.g. (0.1, 0.9) on x + y = 1.
+    # Only bend an internal, non-axis-aligned diagonal. Leave trim edges
+    # and existing knot coordinates untouched.
+    delta = abs(b - a)
+    scale = np.maximum(
+        abs(a - np.asarray(point)[:, None, None]), abs(b - np.asarray(point)[:, None, None])
+    )
+    allowance = 8 * np.finfo(float).eps * (delta[0] * scale[1] + delta[1] * scale[0])
+    ambiguous = (abs(det) <= allowance) & (delta > 0).all(axis=0)
+    if ambiguous.any():
+        _, _, boundary = _edges(state[0])
+        ambiguous.flat[boundary] = False
+        # Test strictly between endpoints in both coordinates, excluding
+        # nearby vertices. Include the reverse evaluation in the decision.
+        for i, target in enumerate(point):
+            ambiguous &= (np.minimum(a[i], b[i]) < target) & (target < np.maximum(a[i], b[i]))
+        reverse = _cross(b, a, point)
+        det[ambiguous & (abs(reverse) <= allowance)] = 0
     inside = (charts == chart) & (det >= 0).all(axis=1)
     rows = np.flatnonzero(inside & (det > 0).all(axis=1))
     marked = (det == 0) & (inside & ((det == 0).sum(axis=1) == 1))[:, None]
