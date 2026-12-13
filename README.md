@@ -692,9 +692,36 @@ assert (bounds.gap <= 1e-6).all()
 - A `BoundedProjection` includes the same read-only arrays as `TrimProjection`. `distance` is the distance to the best point found. `gap` is `upper_bound - lower_bound` in model units. `resolved` means the gap met `distance_tolerance` (default `1e-6`). A small distance gap leaves scope for several equally close positions.
 - `converged` still measures local stationarity. The local solver uses `tolerance` (default `1e-10`) and `max_iterations` (default 24) per start. The bounded search starts on the native cells, equivalent to `depth=0` in the local search. A zero split budget still performs this initial search.
 - Each point has its own `max_splits` (default 256) and `max_depth` (default 24). `splits` counts cell subdivisions after initialization and `depth` gives the deepest level reached. The first limiting condition appears in `reason` as `tolerance`, `split_limit`, `depth_limit` or `precision_limit`. Inspect the remaining interval even when a limit stops the search.
-- This is a floating-point estimate on the stored trim polygons. The rounding margins do not provide a formal certificate. Large coordinate offsets can limit attainable precision. Use model coordinates near the origin when possible.
+- The interval is a floating-point estimate for the supplied spline data and stored trim polygons. It excludes errors already present in the controls, probes or cuts. The rounding margins do not provide a formal certificate.
 
 [See the bounds, independent references and budget measurements](research/connected-cages/bounded.md)
+
+## Measure small distances far from the origin
+
+Both projection functions work in a separate local frame for each input surface. Use `distance` for clearance checks. Subtracting the returned `closest` point from the query can lose the clearance when both round to the same world XYZ.
+
+```python
+import numpy as np
+from mesh_surf import SplinePanel, TrimmedSurface, intersection_graph, project_trimmed_bounded, surface_regions
+
+origin = np.full(3, 2.0**40)
+step = np.spacing(origin[0])
+net = np.array([[[x, y, x / 2] for y in (0, 16)] for x in (0, 16)])
+panel = SplinePanel(origin + step * net, degree=1)
+tool = SplinePanel(origin + step * net - [0, 0, 2], degree=1)  # disjoint, keep the whole panel
+regions = surface_regions(panel, intersection_graph(panel, tool))
+face = TrimmedSurface(panel, regions, keep=0)
+query = origin + step * np.array([5, 8, 3])
+hit = project_trimmed_bounded(face, query, distance_tolerance=1e-12)
+
+assert hit.resolved and hit.lower_bound > 0
+np.testing.assert_allclose(hit.distance, step / np.sqrt(5))
+np.testing.assert_array_equal(hit.closest, query)
+```
+
+In units of `step`, the perpendicular foot is `(5.2, 8, 2.6)`. It rounds to `(5, 8, 3)` when translated back. Keep the returned `uv` and source address to evaluate the surface again. For features smaller than the spacing of the input coordinates, build the model and queries near a shared local origin before converting them to floating point.
+
+[Compare input rounding, solver error and world XYZ rounding](research/connected-cages/precision.md)
 
 ## Try a folded sheet with Catmull–Clark subdivision
 

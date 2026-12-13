@@ -4,6 +4,7 @@ import argparse
 from time import perf_counter
 
 import numpy as np
+from _ruled_reference import distance
 from intersections import plane
 from projection import CUBIC, QUINTIC, reference, wave
 
@@ -43,8 +44,8 @@ def competing():
     return work
 
 
-def cylinders():
-    """Independent distances to rotated, translated rational cylinder sectors."""
+def cylinder_cases():
+    """Return the nominal distances as well as the actual rounded inputs."""
     rng = np.random.default_rng(459)
     angles = rng.uniform(0, np.pi / 2, 24)
     radius = rng.uniform(0.05, 4, len(angles))
@@ -57,20 +58,31 @@ def cylinders():
     for offset in (0.0, 1e3, 1e6):
         rotation = np.linalg.qr(rng.normal(size=(3, 3)))[0]
         move = np.array([offset, -offset, offset + 6.0])
+        yield offset, controls @ rotation + move, points @ rotation + move, exact
+
+
+def cylinders():
+    """Check the represented sectors, including perturbations of the axis."""
+    weights = [1, np.sqrt(0.5), 1]
+    for offset, net, probes, exact in cylinder_cases():
         s = SplinePanel(
-            controls @ rotation + move,
-            weights=np.repeat([[1], [np.sqrt(0.5)], [1]], 2, axis=1),
-            degree=(2, 1),
+            net, weights=np.repeat(np.array(weights)[:, None], 2, axis=1), degree=(2, 1)
         )
         v = TrimmedSurface(
             s, surface_regions(s, intersection_graph(s, plane(-offset - 20))), keep=0
         )
-        r = project_trimmed_bounded(
-            v, points @ rotation + move, distance_tolerance=1e-8, max_splits=128
-        )
-        assert (r.lower_bound <= exact).all() and (r.upper_bound >= exact).all()
+        r = project_trimmed_bounded(v, probes, distance_tolerance=1e-8, max_splits=128)
+        truth = np.array([float(distance(net, weights, p)) for p in probes])
+        assert (r.lower_bound <= truth).all() and (r.upper_bound >= truth).all()
+        assert r.resolved.all()
+        # Check the input transformation against the analytic cylinder too.
+        # Each control and probe rounds once on translation. A positive
+        # rational average moves by at most the largest control displacement.
+        assert abs(truth - exact).max() <= 2 * np.spacing(offset + 12) + 1e-14
         print(
-            f"Cylinder {offset:g}  resolved {r.resolved.sum()}/{len(points)}  gap {r.gap.max():.8g}  error {abs(r.distance - exact).max():.8g}  reasons {np.unique(r.reason, return_counts=True)}"
+            f"Cylinder {offset:g}  resolved {r.resolved.sum()}/{len(probes)}  gap {r.gap.max():.8g}"
+            f"  nominal shift {abs(truth - exact).max():.8g}  distance error {abs(r.distance - truth).max():.8g}"
+            f"  from rounded XYZ {abs(np.hypot.reduce(r.closest - probes, axis=-1) - truth).max():.8g}"
         )
 
 
