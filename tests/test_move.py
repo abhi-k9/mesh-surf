@@ -1,0 +1,57 @@
+"""Direct manipulation tests in native chart and panel coordinates."""
+
+import unittest
+
+import numpy as np
+
+from mesh_surf import RefinementError, SplinePanel, plan_point_move
+
+if __package__:
+    from .test_spline_mesh import mixed
+else:
+    from test_spline_mesh import mixed
+
+
+def panel():
+    return SplinePanel(
+        [[[i, j, 0] for j in range(4)] for i in range(4)],
+        weights=np.linspace(1, 2, 16).reshape(4, 4),
+    )
+
+
+class MoveTests(unittest.TestCase):
+    def test_minimum_norm(self):
+        for s, site in [(panel(), (0.3, 0.8)), (mixed(corner_rule="g2"), (4, 0.4, 0.6))]:
+            old = s.point(*site)
+            weights = s.weights
+            target = old + [0, 0.01, 0.02]
+            plan = plan_point_move(s, site, target)
+            self.assertFalse(plan.stale)
+            np.testing.assert_array_equal(old, s.point(*site))
+            b = s.basis(*site)
+            factor = (target - old) / sum(x * x for x in b.values())
+            for i, d in plan.motions:
+                np.testing.assert_allclose(d, b[i] * factor, atol=1e-14)
+            self.assertGreaterEqual(plan.deviation_bound, np.linalg.norm(target - old) - 1e-14)
+            plan.apply()
+            self.assertEqual(s.weights, weights)
+            np.testing.assert_allclose(s.point(*site), target, atol=1e-14)
+            with self.assertRaisesRegex(ValueError, "stale"):
+                plan.apply()
+
+    def test_local_controls_only(self):
+        s = mixed()
+        site = (4, 0.5, 0.5)
+        ids = s.insert_segment(4, "u", 0.51).created
+        old = s.point(1, 0.5, 0.5)
+        target = s.point(*site) + [0, 0, 0.1]
+        move = plan_point_move(s, site, target, controls=ids)
+        self.assertTrue(set(move.apply()) <= set(ids))
+        np.testing.assert_allclose(s.point(*site), target)
+        np.testing.assert_array_equal(old, s.point(1, 0.5, 0.5))
+        with self.assertRaisesRegex(RefinementError, "influences"):
+            plan_point_move(s, (1, 0.5, 0.5), target, controls=ids)
+        with self.assertRaisesRegex(ValueError, "target"):
+            plan_point_move(s, site, [1, 2, np.nan])
+        with self.assertRaises(ValueError):
+            plan_point_move(s, site, target, controls=[-1])
