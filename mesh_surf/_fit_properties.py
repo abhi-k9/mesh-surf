@@ -17,6 +17,7 @@ class PropertyPass:
     triangles: int
     new_evaluations: int
     check: FacetCheck | None
+    fallback_reason: str | None = None
 
 
 @dataclass(frozen=True, eq=False)
@@ -88,6 +89,7 @@ def tessellate_to_properties(
     plan = SurfaceIntegration(trim, subdivision=subdivision)
     history = []
     mesh = None
+    deferred = None
     depth = count(mesh_depth, "mesh_depth")
     limit = count(max_triangles, "max_triangles")
     for step in range(1, passes + 1):
@@ -121,6 +123,12 @@ def tessellate_to_properties(
                 bound_normals=bound_normals,
             )
         check = None
+        fallback = None
+        if mesh.truncated and deferred is not None:
+            # A speculative cut must not throw away a viable coarser sheet.
+            fallback = "mesh_" + mesh.reason
+            mesh, chord = deferred
+        deferred = None
         next_chord = _next_chord(mesh, chord, strategy)
         if mesh.truncated:
             reason = "mesh_" + mesh.reason
@@ -132,19 +140,27 @@ def tessellate_to_properties(
                 targets,
                 integration_depth,
                 max_elements,
-                allow_deferral=strategy == "adaptive" and step < passes and next_chord > 0,
+                allow_deferral=fallback is None
+                and strategy == "adaptive"
+                and step < passes
+                and next_chord > 0,
             )
         history.append(
-            PropertyPass(chord, len(mesh.triangles), plan.work.elements_checked - before, check)
+            PropertyPass(
+                chord, len(mesh.triangles), plan.work.elements_checked - before, check, fallback
+            )
         )
         if check is not None:
             if check.passed:
                 reason = None
             elif check.reason == "deferred":
+                deferred = mesh, chord
                 chord = next_chord
                 continue
             elif not check.decided:
                 reason = "integration_" + check.reason
+            elif fallback is not None:
+                reason = fallback
             elif step == passes:
                 reason = "pass_limit"
             elif next_chord == 0:

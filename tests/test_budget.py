@@ -48,3 +48,14 @@ class BudgetTests(unittest.TestCase):
         self.assertEqual(r.history[1].new_evaluations, 0)
         self.assertLessEqual(r.mesh.error_bound, r.chord_tolerance)
         self.assertLessEqual(r.mesh.normal_bound, 0.35)
+
+    def test_resolve_prior_sheet_on_failed_speculation(self):
+        r = fit(strategy="adaptive", mass_tolerance=0.012, max_triangles=32, max_elements=15000)
+        self.assertTrue(r.converged)
+        self.assertTrue(r.check.passed)
+        self.assertEqual(r.history[0].check.reason, "deferred")
+        self.assertEqual(r.history[-1].fallback_reason, "mesh_triangle_limit")
+        self.assertFalse(r.mesh.truncated)
+        self.assertEqual(len(r.mesh.triangles), 32)
+        self.assertLessEqual(r.elements_checked, 15000)
+        self.assertEqual(r.elements_checked, sum(x.new_evaluations for x in r.history))
