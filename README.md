@@ -560,6 +560,8 @@ print(updated, after.area.width, after.reason)
 
 `result.inertia.axis_moment(direction)` bounds the scalar moment about a line through the integration reference. Supply a finite nonzero XYZ direction of any length. Use `about` when measuring to choose a point on that line. By default the line passes through the sheet centroid.
 
+`result.inertia.principal()` gives ascending moment intervals. An `isolated` flag means that interval is separated from both adjacent intervals where present. Overlap leaves separation unresolved. These are moments about the chosen reference point. Omit `about` for centroidal principal moments.
+
 ## Check normal variation before meshing
 
 `normal_cone(surface, bounds, chart=0)` returns a `NormalCone` over `(u0, u1, v0, v1)`. Omit `chart` for a panel and omit `bounds` for the whole native domain. By default the axis follows the center normal. Pass `direction=(0, 0, 1)` for a fixed orientation or if the center normal is undefined. `half_angle` is a numerical upper angle in radians. Infinity means regularity is unresolved. A crease on the perimeter contributes only the inward limit. The query covers the full rectangle, including both sides of any crease strictly inside.

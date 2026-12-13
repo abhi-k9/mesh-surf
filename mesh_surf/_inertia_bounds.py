@@ -13,6 +13,25 @@ from ._scalar import ScalarBounds
 
 
 @dataclass(frozen=True, eq=False)
+class PrincipalBounds:
+    """Ordered moment enclosures and separation flags for the chosen reference."""
+
+    lower: np.ndarray
+    upper: np.ndarray
+    isolated: np.ndarray
+    elements_checked: int
+    reason: str | None = None
+
+    @property
+    def width(self):
+        return float(np.max(self.upper - self.lower))
+
+    @property
+    def converged(self):
+        return self.reason is None
+
+
+@dataclass(frozen=True, eq=False)
 class InertiaBounds:
     """Componentwise intervals for a symmetric thin-sheet inertia tensor."""
 
@@ -24,6 +43,28 @@ class InertiaBounds:
     @property
     def width(self):
         return float(np.max(self.upper - self.lower))
+
+    def principal(self):
+        """Enclose ordered eigenvalues without choosing individual axes."""
+        scale = max(abs(self.lower).max(), abs(self.upper).max())
+        lo, hi = np.zeros(3), np.full(3, np.inf)
+        if np.isfinite(scale):
+            with np.errstate(all="ignore"):
+                unit = scale if scale > 0 else 1.0
+                a, b = self.lower / unit, self.upper / unit
+                center = 0.5 * a + 0.5 * b
+                # For symmetric E with |E| <= R, both diag(R 1) +/- E
+                # are diagonally dominant and positive semidefinite.
+                pad = np.diag((0.5 * (b - a)).sum(axis=1) + 8 * _PAD)
+                lower = np.linalg.eigvalsh(center - pad)
+                upper = np.linalg.eigvalsh(center + pad)
+                lo = np.maximum(0.0, np.nextafter(lower * unit, 0.0))
+                hi = np.nextafter(upper * unit, np.inf)
+        gaps = hi[:-1] < lo[1:]
+        isolated = np.array([gaps[0], gaps.all(), gaps[1]])
+        for x in (lo, hi, isolated):
+            x.setflags(write=False)
+        return PrincipalBounds(lo, hi, isolated, self.elements_checked, self.reason)
 
     def axis_moment(self, direction):
         """Bound the moment about a line through the integration reference."""

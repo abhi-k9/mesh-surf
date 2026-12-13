@@ -13,7 +13,7 @@ from ._graph import (
     IntersectionNode,
     intersection_graph,
 )
-from ._inertia_bounds import InertiaBounds
+from ._inertia_bounds import InertiaBounds, PrincipalBounds
 from ._intersect import Contact, IntersectionReport, SurfaceSite, intersections
 from ._mass import (
     MassProperties,
@@ -80,6 +80,7 @@ __all__ = [
     "MeshSurface",
     "NormalCone",
     "PartitionIssue",
+    "PrincipalBounds",
     "PrincipalInertia",
     "RefinementError",
     "RegionCheck",
