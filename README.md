@@ -525,6 +525,10 @@ for result in (
 
 These numerical bounds require representable local derivatives, element areas and covariances. The [mixed-cage study](research/connected-cages/integration.md) checks all three quantities against independent quadrature.
 
+## Compute surface properties together
+
+`surface_properties(surface, area_tolerance=0.05, centroid_tolerance=0.01, inertia_tolerance=0.02)` returns `area`, `centroid` and `inertia` enclosures from one centered integration. It accepts the same domain, density, reference point, subdivision and work limits as `surface_inertia`. Each element counts once toward `elements_checked`. Only supplied width targets drive refinement. Omit all targets for the initial partition. Inspect `converged`, `unmet` and `reason` when a budget runs out.
+
 ## Check normal variation before meshing
 
 `normal_cone(surface, bounds, chart=0)` returns a `NormalCone` over `(u0, u1, v0, v1)`. Omit `chart` for a panel and omit `bounds` for the whole native domain. By default the axis follows the center normal. Pass `direction=(0, 0, 1)` for a fixed orientation or if the center normal is undefined. `half_angle` is a numerical upper angle in radians. Infinity means regularity is unresolved. A crease on the perimeter contributes only the inward limit. The query covers the full rectangle, including both sides of any crease strictly inside.
