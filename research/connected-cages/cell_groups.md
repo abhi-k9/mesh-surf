@@ -32,9 +32,9 @@ The audit uses cubic rational panels with 10 and 19 controls along each axis, a 
 | 49 | 888 | 303 | 8 | 228 ms | 59 ms |
 | 256 | 825 | 1,455 | 15 | 896 ms | 94 ms |
 
-## Next step
+## Evaluation cost
 
-The edited cage spends much of its remaining time evaluating the locally refined cubic basis. A profile of 4,096 second-order evaluations on the mixed fixture shows 462 calls to the univariate Bernstein evaluator. Measure the cost of grouping samples across knot cells, including normals and one-sided derivatives.
+The [chart evaluation comparison](chart_batches.md) examines batches of points, normals and derivatives on the mixed fixture. It includes sites in different knot cells, where evaluating each cell separately repeats the work of building small arrays.
 
 ## Reproduce
 
