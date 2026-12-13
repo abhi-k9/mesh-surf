@@ -19,3 +19,5 @@ For tangent fields U and V and displacement partials A and B, the oriented area 
 `move.check_motion(max_angle=0.2, min_area_ratio=0.65)` requests a turn of at most 0.2 radians and a signed projected area fraction strictly above 0.65. The angle limit ranges from zero through π/2. The ratio threshold can range from zero up to, but excluding, one. The defaults test positive orientation.
 
 `check.issues` locates rectangles where a limit is unconfirmed. Each `MotionIssue` carries its chart, native bounds and both numerical limits. A panel uses chart `None`.
+
+Use `max_depth` to quarter only unresolved rectangles. Each child inherits its parent's independent bounds. `boxes_checked` counts initial and child tests across all charts, capped by `max_boxes` (4096 by default). The default depth is zero. If the initial cover exceeds the cap the result stays unresolved with zero checks. Look for `budget_exhausted` before increasing the work limit.

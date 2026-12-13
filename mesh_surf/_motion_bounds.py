@@ -8,6 +8,7 @@ from ._bounds import Bounds
 from ._cell_bounds import _PAD, native_cells, overlaps
 from ._lr import Cell
 from ._motion import displacement
+from ._spatial import count
 
 
 def _cross(a, b):
@@ -62,6 +63,7 @@ class MotionCheck:
     max_angle: float
     min_area_ratio: float
     issues: tuple[MotionIssue, ...] = ()
+    budget_exhausted: bool = False
 
     @property
     def clear(self):
@@ -90,12 +92,35 @@ def _limit(value, name, upper, inclusive=True):
     return x
 
 
-def check_motion(move, max_angle, min_area_ratio):
+def _enclose(fields, chart, boxes):
+    results = []
+    for start in range(0, len(boxes), 256):
+        rect = boxes[start : start + 256]
+        results.append(
+            swept(
+                *[
+                    t
+                    for cells in fields
+                    for t in _tangents(cells[chart], rect[:, ::2], rect[:, 1::2])
+                ]
+            )
+        )
+    return np.concatenate(results, axis=1)
+
+
+def check_motion(move, max_angle, min_area_ratio, max_depth, max_boxes):
+    depth = count(max_depth, "max_depth")
+    budget = count(max_boxes, "max_boxes")
+    if budget == 0:
+        raise ValueError("max_boxes must be positive")
     angle = _limit(max_angle, "max_angle", np.pi / 2)
     area = _limit(min_area_ratio, "min_area_ratio", 1, False)
     windows = move.affected_windows()
     if not windows:
         return MotionCheck(1.0, 0.0, 0, angle, area)
+    if len(windows) > budget:
+        issues = tuple(MotionIssue(w.chart, w.bounds, -np.inf, np.inf) for w in windows)
+        return MotionCheck(-np.inf, np.inf, 0, angle, area, issues, True)
     groups = {}
     for chart, box in windows:
         groups.setdefault(-1 if chart is None else chart, []).append(box)
@@ -106,18 +131,27 @@ def check_motion(move, max_angle, min_area_ratio):
     ]
     issues = []
     lower, upper = 1.0, 0.0
+    checked = len(windows)
+    limited = False
     with np.errstate(all="ignore"):
         for chart, boxes in groups.items():
-            for start in range(0, len(boxes), 256):
-                rect = np.asarray(boxes[start : start + 256])
-                a, b = swept(
-                    *[
-                        t
-                        for cells in fields
-                        for t in _tangents(cells[chart], rect[:, ::2], rect[:, 1::2])
-                    ]
-                )
-                for j in np.flatnonzero((a <= area) | (b > angle)):
+            rect = np.asarray(boxes)
+            a, b = _enclose(fields, chart, rect)
+            for level in range(depth + 1):
+                failed = (a <= area) | (b > angle)
+                lo, hi = rect[:, ::2], rect[:, 1::2]
+                mid = lo * 0.5 + hi * 0.5
+                split = failed & (level < depth) & ((lo < mid) & (mid < hi)).all(axis=1)
+                take = np.flatnonzero(split)
+                room = (budget - checked) // 4
+                if len(take) > room:
+                    limited = True
+                    split[take[room:]] = False
+                    take = take[:room]
+                done = np.logical_not(split)
+                lower = min(lower, float(a[done].min(initial=1.0)))
+                upper = max(upper, float(b[done].max(initial=0.0)))
+                for j in np.flatnonzero(failed & done):
                     issues.append(
                         MotionIssue(
                             None if chart == -1 else chart,
@@ -126,6 +160,14 @@ def check_motion(move, max_angle, min_area_ratio):
                             float(b[j]),
                         )
                     )
-                lower = min(lower, float(a.min()))
-                upper = max(upper, float(b.max()))
-    return MotionCheck(lower, upper, len(windows), angle, area, tuple(issues))
+                if not len(take):
+                    break
+                pattern = np.array([[0, 0], [0, 1], [1, 0], [1, 1]], bool)
+                starts = np.where(pattern, mid[take, None], lo[take, None])
+                ends = np.where(pattern, hi[take, None], mid[take, None])
+                rect = np.stack([starts, ends], axis=3).reshape(-1, 4)
+                checked += len(rect)
+                x, y = _enclose(fields, chart, rect)
+                a = np.maximum(x, a[take].repeat(4))
+                b = np.minimum(y, b[take].repeat(4))
+    return MotionCheck(lower, upper, checked, angle, area, tuple(issues), limited)
