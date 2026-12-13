@@ -8,7 +8,7 @@ import numpy as np
 from ._bounds import Bounds
 from ._cell_bounds import _PAD, native_cells, overlaps
 from ._lr import Cell
-from ._motion import displacement
+from ._motion import displacement, peak_turn
 from ._spatial import count
 
 
@@ -160,11 +160,12 @@ def _probe(move, issues, area, angle, limit):
                     issue.chart, (u, v), side, float(fold.fraction), "area", float(fold.ratio)
                 )
             try:
-                turn = float(move.normal_rotation(*args, side=side))
-            except ValueError:
+                with np.errstate(all="ignore"):
+                    turn, t = peak_turn(move, args, side)
+            except (ValueError, np.linalg.LinAlgError):
                 continue
             if turn > angle:
-                return MotionWitness(issue.chart, (u, v), side, 1.0, "angle", turn)
+                return MotionWitness(issue.chart, (u, v), side, t, "angle", turn)
     return None
 
 
