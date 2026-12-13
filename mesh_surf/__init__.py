@@ -25,7 +25,7 @@ from ._mass import (
     solid_mass_properties,
 )
 from ._motion import FoldSample, MoveWindow
-from ._motion_bounds import MotionCheck, MotionIssue, MotionWitness
+from ._motion_bounds import LimitedMove, MotionCheck, MotionIssue, MotionWitness
 from ._move import PointEditor, PointMove, plan_point_move, plan_point_moves
 from ._normal_cone import NormalCone, normal_cone, normal_cones
 from ._paired import TrimSyncIssue
@@ -87,6 +87,7 @@ __all__ = [
     "IntersectionGraph",
     "IntersectionNode",
     "IntersectionReport",
+    "LimitedMove",
     "MassProperties",
     "MeshSurface",
     "MotionCheck",
