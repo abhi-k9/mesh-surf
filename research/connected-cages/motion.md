@@ -11,3 +11,7 @@ Use `r = move.fold_sample(*site)`. With weights fixed the tangents vary linearly
 Compact chart handles contribute just their incident knot cells. This excludes the extraordinary corners when only central controls move. A larger affected base sector already covers the local cells inside it.
 
 At fixed weights the entire displacement field uses the original rational basis. `move.offset_derivatives(*site)` evaluates this field and its first and second partials directly. Its `point` component is the XYZ displacement. This avoids subtracting nearly equal world positions.
+
+## From site checks to surface bounds
+
+For tangent fields U and V and displacement partials A and B, the oriented area vector is N(t) = N + tL + t²Q, with N = U × V, L = U × B + A × V and Q = A × B. The change is enclosed by the convex hull of zero, L/2 and L + Q. Interval dot products with N bound projected area. Interval cross products with N bound the transverse term of the normal angle. Use a positive projected area lower bound before taking the angle. Each tangent and its corresponding change share a positive scale factor.

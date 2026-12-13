@@ -5,6 +5,8 @@ import unittest
 import numpy as np
 
 from mesh_surf import SplinePanel, plan_point_move, plan_point_moves
+from mesh_surf._bounds import Bounds
+from mesh_surf._motion_bounds import swept
 
 if __package__:
     from .test_spline_mesh import mixed
@@ -98,3 +100,18 @@ class MotionTests(unittest.TestCase):
         p.apply()
         for a, b, c in zip(s.derivatives(*args), old, delta):
             np.testing.assert_allclose(a - b, c, atol=3e-12)
+
+    def test_swept_tangent_bounds(self):
+        def box(v):
+            a = np.array([v], float)
+            return Bounds(a, a)
+
+        x = box([1, 0, 0])
+        y = box([0, 1, 0])
+        zero = box([0, 0, 0])
+        ratio, angle = swept(x, y, zero, box([0, 0, 0.2]))
+        self.assertAlmostEqual(ratio[0], 1)
+        self.assertAlmostEqual(angle[0], np.arctan(0.2))
+        ratio, angle = swept(x, y, -x * 2, -y * 2)
+        self.assertLessEqual(ratio[0], 0)
+        self.assertTrue(np.isinf(angle[0]))
