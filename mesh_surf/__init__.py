@@ -1,5 +1,6 @@
 """Editable mesh and locally refined spline surfaces."""
 
+from ._bounded_projection import BoundedProjection, project_trimmed_bounded
 from ._coincidence import CoincidentRegion
 from ._diagnostics import SurfaceDiagnostics
 from ._graph import (
@@ -41,6 +42,7 @@ from .surface import MeshSurface
 __all__ = [
     "BoundaryLoop",
     "BoundarySpan",
+    "BoundedProjection",
     "CoincidentRegion",
     "Contact",
     "EdgeEnd",
@@ -87,6 +89,7 @@ __all__ = [
     "intersection_graph",
     "intersections",
     "project_trimmed",
+    "project_trimmed_bounded",
     "query_solid",
     "shell_intersections",
     "singular_intersections",

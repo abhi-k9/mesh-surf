@@ -66,9 +66,9 @@ def _wide(tangent):
     return np.minimum(np.minimum(a * a, b * b), a * b).sum() <= 0
 
 
-def _cells(surface, args, depth):
+def _cells(surface, args, depth, retain):
     """Spend extra starts where a tangent can turn back inside a single cell."""
-    for root in roots(surface, args or None):
+    for root in roots(surface, args or None, derivative_widths=retain):
         stack = [root]
         while stack:
             part = stack.pop()
@@ -110,6 +110,7 @@ class Domain:
     upper: np.ndarray
     samples: np.ndarray
     xyz: np.ndarray
+    blocks: tuple
 
     @property
     def chart(self):
@@ -131,7 +132,7 @@ class Domain:
         return fields
 
 
-def domains(view, depth):
+def domains(view, depth, *, retain=False):
     """Group all retained regions by chart for batched native evaluations."""
     charts = {}
     for i, region in zip(view._keep, view.regions, strict=True):
@@ -142,7 +143,8 @@ def domains(view, depth):
         triangles, regions, cells, boxes = [], [], [], []
         uv = np.array([t for _, t in tiles])
         lo, hi = uv.min(axis=1), uv.max(axis=1)
-        for root in _cells(view.surface, args, depth):
+        blocks = []
+        for root in _cells(view.surface, args, depth, retain):
             a, b, c, d = root.cell
             possible = (lo[:, 0] < b) & (hi[:, 0] > a) & (lo[:, 1] < d) & (hi[:, 1] > c)
             part = []
@@ -151,6 +153,8 @@ def domains(view, depth):
                 for clipped in _clip(t, root.cell):
                     part.append(clipped)
                     regions.append(region)
+            if retain and part:
+                blocks.append((root, np.arange(len(triangles), len(triangles) + len(part))))
             triangles.extend(part)
             cells.extend([root.cell] * len(part))
             boxes.extend(_bounds(root, part))
@@ -164,5 +168,15 @@ def domains(view, depth):
         samples = np.concatenate((triangles, center[:, None]), axis=1)
         xyz = view.surface.point(*args, *samples.transpose(2, 0, 1))
         yield Domain(
-            view.surface, args, np.array(regions), triangles, low, high, lower, upper, samples, xyz
+            view.surface,
+            args,
+            np.array(regions),
+            triangles,
+            low,
+            high,
+            lower,
+            upper,
+            samples,
+            xyz,
+            tuple(blocks),
         )
