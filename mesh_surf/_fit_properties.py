@@ -51,6 +51,7 @@ def tessellate_to_properties(
     integration_depth=8,
     mesh_depth=10,
     subdivision="quarters",
+    strategy="decisive",
     bounded=False,
     normals=False,
     normal_tolerance=None,
@@ -59,11 +60,14 @@ def tessellate_to_properties(
     """Tighten the chord target until all selected physical errors pass.
 
     Mesh depth is per tessellation pass. The integration budget spans the
-    entire search. A budget failure or inconclusive comparison stops refinement.
+    entire search. Adaptive search may defer a near-threshold comparison
+    and test a finer mesh. A pass always requires all upper bounds.
     """
     if not isinstance(trim, TrimmedSurface):
         raise TypeError("expected a TrimmedSurface")
-    _error_targets(mass_tolerance, centroid_tolerance, inertia_tolerance)
+    if strategy not in ("decisive", "adaptive"):
+        raise ValueError("strategy must be decisive or adaptive")
+    targets = _error_targets(mass_tolerance, centroid_tolerance, inertia_tolerance)
     passes = count(max_passes, "max_passes")
     if not passes:
         raise ValueError("max_passes must be positive")
@@ -108,15 +112,14 @@ def tessellate_to_properties(
         if mesh.truncated:
             reason = "mesh_" + mesh.reason
         else:
-            check = plan.check_facets(
+            check = plan._compare(
                 mesh,
-                mass_tolerance=mass_tolerance,
-                centroid_tolerance=centroid_tolerance,
-                inertia_tolerance=inertia_tolerance,
-                about=about,
-                density=density,
-                max_depth=integration_depth,
-                max_elements=max_elements,
+                about,
+                density,
+                targets,
+                integration_depth,
+                max_elements,
+                allow_deferral=strategy == "adaptive" and step < passes and chord * 0.25 > 0,
             )
         history.append(
             PropertyPass(chord, len(mesh.triangles), plan.work.elements_checked - before, check)
@@ -124,6 +127,9 @@ def tessellate_to_properties(
         if check is not None:
             if check.passed:
                 reason = None
+            elif check.reason == "deferred":
+                chord *= 0.25
+                continue
             elif not check.decided:
                 reason = "integration_" + check.reason
             elif step == passes:

@@ -206,7 +206,9 @@ class _Joint:
 
 
 class _FacetGoal(_Joint):
-    def __init__(self, mesh, about, density, targets):
+    def __init__(self, mesh, about, density, targets, *, allow_deferral=False):
+        self.allow_deferral = allow_deferral
+        self.deferred = False
         super().__init__(about, density, targets)
         # The facet geometry stays fixed throughout the adaptive search.
         self.candidate = facet_mass_properties(mesh, density=self.density)
@@ -214,7 +216,18 @@ class _FacetGoal(_Joint):
     def summarize(self, *args):
         result = super().summarize(*args)
         self.check = result._discrepancy(self.candidate)._check(self.targets)
-        self.active = () if self.check.decided else self.check.unresolved
+        # A narrow interval straddling the physical threshold can cost
+        # much more to resolve than checking a finer candidate.
+        self.deferred = (
+            self.allow_deferral
+            and not self.check.decided
+            and all(
+                hi - lo <= self.targets[key]
+                for key in self.check.unresolved
+                for lo, hi in (getattr(self.check.errors, key),)
+            )
+        )
+        self.active = () if self.check.decided or self.deferred else self.check.unresolved
         self._rank({k: getattr(result, k) for k in self.active})
         return replace(result, unmet=self.active)
 
@@ -414,8 +427,15 @@ class SurfaceIntegration:
         if self.stale:
             raise ValueError("stale integration, rebuild after editing")
         targets = _error_targets(mass_tolerance, centroid_tolerance, inertia_tolerance)
-        goal = _FacetGoal(mesh, about, density, targets)
+        return self._compare(mesh, about, density, targets, max_depth, max_elements)
+
+    def _compare(
+        self, mesh, about, density, targets, max_depth, max_elements, *, allow_deferral=False
+    ):
+        goal = _FacetGoal(mesh, about, density, targets, allow_deferral=allow_deferral)
         result = self._solve(goal, max_depth, max_elements)
+        if goal.deferred:
+            return replace(goal.check, reason="deferred")
         return replace(goal.check, reason=None if goal.check.decided else result.reason)
 
     def _solve(self, joint, max_depth, max_elements):

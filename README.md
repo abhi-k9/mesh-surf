@@ -598,6 +598,8 @@ assert fit.converged and fit.check.passed
 assert sum(p.new_evaluations for p in fit.history) == fit.elements_checked
 ```
 
+For a comparison close to its threshold try `strategy="adaptive"`. When all unresolved error intervals are at most one tolerance wide, the search may defer the decision and try a finer candidate. A `deferred` comparison in `history` remains undecided. The last pass uses the remaining integration budget. The default `"decisive"` strategy resolves each comparison before tightening the chord target.
+
 ## Check normal variation before meshing
 
 `normal_cone(surface, bounds, chart=0)` returns a `NormalCone` over `(u0, u1, v0, v1)`. Omit `chart` for a panel and omit `bounds` for the whole native domain. By default the axis follows the center normal. Pass `direction=(0, 0, 1)` for a fixed orientation or if the center normal is undefined. `half_angle` is a numerical upper angle in radians. Infinity means regularity is unresolved. A crease on the perimeter contributes only the inward limit. The query covers the full rectangle, including both sides of any crease strictly inside.
