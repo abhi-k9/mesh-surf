@@ -70,6 +70,8 @@ Use `plan = mesh.plan_segment(chart, "u", 0.53125, 0.375, 0.625)` to preview an 
 
 For cursor placement use `mesh.plan_insertion(chart, u, v, axis="u")` inside the open central half of the chart. It searches short simple segments first, preferring a centered span for ties. Compare `requested` with `actual` to see the extension needed by the cubic basis. Choose the other axis or edit multiplicity on an existing knot.
 
+Use `mesh.edit_segment(chart, axis, value, start, end, continuity=3)` to remove an added line. The original simple knots define the compact profile and must remain. Adjacent cells must match and transverse segments must retain support. Use separate requests to raise and lower multiplicity on adjacent spans.
+
 ### Evaluate a point, tangents and normal together
 
 Call `frame(chart, u, v)` on a connected mesh or `frame(u, v)` on a panel. Trimmed views accept the same arguments as their source. The returned `SurfaceFrame` holds four XYZ arrays with the broadcast shape of the parameters.
