@@ -21,8 +21,41 @@ def normal_angles(xyz, normals):
     return np.where(regular[:, None], np.arctan2(sine, cosine), np.inf)
 
 
+def unit_direction(direction):
+    if np.iscomplexobj(direction):
+        raise ValueError("direction must be real")
+    axis = np.asarray(direction, dtype=float)
+    if axis.shape != (3,) or not np.isfinite(axis).all() or not axis.any():
+        raise ValueError("direction must be a finite nonzero XYZ vector")
+    axis = axis / np.max(abs(axis))
+    return axis / np.linalg.norm(axis)
+
+
+def direction_ranges(normals, radii, direction):
+    """Angular triangle inequality on the sphere for each oriented cap."""
+    axis = unit_direction(direction)
+    center = np.arctan2(
+        np.hypot.reduce(np.cross(normals, axis), axis=-1), np.sum(normals * axis, axis=-1)
+    )
+    margin = radii + 64 * np.finfo(float).eps
+    lo = np.maximum(0, center - margin)
+    hi = np.minimum(np.pi, center + margin)
+    result = np.stack(
+        (np.where(np.isfinite(lo), lo, 0), np.where(np.isfinite(hi), hi, np.pi)), axis=-1
+    )
+    result.setflags(write=False)
+    return result
+
+
 class CornerAngles:
     """Read-only angle diagnostics for snapshots with per-corner normals."""
+
+    def normal_angle_bounds(self, direction):
+        """Per-face angle intervals to an XYZ direction, in radians, if bounded."""
+        if self.normal_bounds is None or self.triangles is None:
+            return None
+        normals, _ = facet_directions(self.vertices[self.triangles])
+        return direction_ranges(normals, self.normal_bounds, direction)
 
     @property
     def corner_angles(self):

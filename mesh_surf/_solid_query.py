@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from ._angles import facet_directions
+from ._angles import direction_ranges, facet_directions
 from ._containment import _crossing
 from ._nearest import nearest, source_bounds
 from ._shell import _freeze
@@ -34,6 +34,12 @@ class SolidQuery:
     source_distance_bounds: np.ndarray | None = None
     facet_normals: np.ndarray | None = None
     source_normal_bounds: np.ndarray | None = None
+
+    def normal_angle_bounds(self, direction):
+        """Angular intervals at the selected facets, or None without source bounds."""
+        if self.source_normal_bounds is None:
+            return None
+        return direction_ranges(self.facet_normals, self.source_normal_bounds, direction)
 
 
 def _inside(shell, tree, labels, points, owners):

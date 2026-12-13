@@ -174,3 +174,17 @@ class NormalBoundTests(unittest.TestCase):
         self.assertEqual(classify_solid(shell).error_bound, shell.error_bound)
         self.assertTrue((parts[-1].error_bounds == 0.002).all())
         self.assertIsNone(assemble_shell(*meshes).error_bound)
+
+    def test_directions_are_oriented_and_scale_independent(self):
+        m = whole(ridge()).tessellate(bound_normals=True, normal_tolerance=0.01)
+        axis = [0.0, 0.0, 1.0]
+        ranges = m.normal_angle_bounds(axis)
+        self.assertFalse(ranges.flags.writeable)
+        for scale in (1e-250, 1e250):
+            np.testing.assert_allclose(m.normal_angle_bounds(np.array(axis) * scale), ranges)
+        angles = np.arccos(m.corner_normals[:, :, 2])
+        self.assertTrue((angles >= ranges[:, :1]).all() and (angles <= ranges[:, 1:]).all())
+        for bad in ([0, 0, 0], [0, np.inf, 1], [0, 1], 1j):
+            with self.assertRaisesRegex(ValueError, "direction"):
+                m.normal_angle_bounds(bad)
+        self.assertIsNone(whole(ridge()).tessellate(chord_tolerance=1).normal_angle_bounds(axis))

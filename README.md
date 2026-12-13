@@ -531,6 +531,8 @@ To refine against an angular target, use `trim.tessellate(chord_tolerance=0.01, 
 
 With `normal_tolerance` set, pass `bound_normals=True` to `trim.tessellate` for a [numerical angular bound](research/connected-cages/normal_bounds.md) over every UV triangle. `normal_bounds` is read-only and `normal_bound` is its maximum in radians. Inconclusive regularity or a collapsed facet gives infinity. Check `truncated` and `reason` before using the result. This option is independent of `bounded`, which controls positional error. The enclosures include a numerical margin and use ordinary floating-point arithmetic.
 
+Use `mesh.normal_angle_bounds([0, 0, 1])` to check surface orientation against a fixed direction. The last axis contains the smallest and largest possible angles in radians, including the full facet error. An interval entirely below π/2 means the facet's source normals face that direction. A straddling interval is inconclusive. The method also works on shell, solid and point query results and returns `None` without angular bounds.
+
 ### Check tessellation accuracy and limits
 
 Set `chord_tolerance` on `intersection_graph` to control how finely the cut is traced. Tessellation refines the **existing UV polygons** using a separate model-space `chord_tolerance` (default `0.001`). The tessellator measures `max_error` at triangle corners, edge midpoints, centroids and spline cell probes. It compares the spline in local coordinates with the **actual stored triangles**. The default can miss peaks between probes. Neither mode can recover missing cut detail.
