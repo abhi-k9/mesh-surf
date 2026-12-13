@@ -15,7 +15,7 @@ from ._area import (
     _Partition,
     _prepare,
 )
-from ._property_edits import changed_rows, snapshot
+from ._property_edits import changed_rows, recut, snapshot
 from ._scalar import ScalarBounds, sheet_mass
 from ._spatial import count
 from ._trim import TrimmedSurface
@@ -192,9 +192,12 @@ class SurfaceIntegration:
         checked = state.checked + len(rows)
         if checked > limit:
             raise ValueError("max_elements is too small to refresh the changed leaves")
-        _, _, _, evaluate, _ = _prepare(
+        _, roots, labels, evaluate, _ = _prepare(
             source, self._bounds, self._chart, limit, self._subdivision, "centered", 2
         )
+        if hasattr(source, "_layout") and self._saved[0] is not source._layout:
+            state, rows = recut(state, rows, roots, labels, limit - state.checked)
+            checked = state.checked + len(rows)
         values = state.values.copy()
         if len(rows):
             with np.errstate(all="ignore"):
@@ -202,7 +205,12 @@ class SurfaceIntegration:
         self._state = replace(state, values=values, checked=checked)
         self._evaluate = evaluate
         self._previous = None
-        self._work = replace(self._work, elements_checked=checked, new_evaluations=len(rows))
+        self._work = replace(
+            self._work,
+            elements_checked=checked,
+            new_evaluations=len(rows),
+            active_elements=len(state.labels),
+        )
         self._saved = snapshot(source)
         self._revision = source._revision
         return len(rows)

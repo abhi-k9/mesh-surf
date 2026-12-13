@@ -1,7 +1,10 @@
 """Identify retained integration leaves affected by control edits."""
 
+from dataclasses import replace
+
 import numpy as np
 
+from ._cell_bounds import _hits
 from ._fan import CORNERS
 from .panel import SplinePanel
 from .spline_mesh import SplineMesh
@@ -35,13 +38,49 @@ def changed_rows(source, saved, state):
                 axis=1
             )
         return np.flatnonzero(affected)
-    if saved[0] is not source._layout:
-        raise ValueError("rebuild integration after a layout change")
     affected = np.zeros(len(state.labels), dtype=bool)
     low, high = state.elements.transpose(1, 0, 2)
-    for key, point in saved[1].items():
-        if source._values[key] is point:
+    for key in saved[1].keys() | source._values.keys():
+        if source._values.get(key) is saved[1].get(key) and source._layout.factors.get(
+            key
+        ) == saved[0].factors.get(key):
             continue
         u, v = key
         affected |= ((low < [u[-1], v[-1]]) & (high > [u[0], v[0]])).all(axis=1)
     return np.flatnonzero(affected)
+
+
+def recut(state, rows, roots, labels, budget):
+    """Preserve refinement while aligning affected rectangles to new knot spans."""
+    if not len(rows):
+        return state, rows
+    pieces = []
+    parents = []
+    for chart in np.unique(state.labels[rows]):
+        selected = rows[state.labels[rows] == chart]
+        low, high = state.elements[selected].transpose(1, 0, 2)
+        group = roots[labels == chart]
+        for ids, local in _hits(group.transpose(0, 2, 1).reshape(-1, 4), low, high):
+            budget -= len(ids)
+            if budget < 0:
+                raise ValueError("max_elements is too small for the updated partition")
+            pieces.append(
+                np.stack(
+                    (np.maximum(group[ids, 0], low[local]), np.minimum(group[ids, 1], high[local])),
+                    axis=1,
+                )
+            )
+            parents.append(selected[local])
+    parents = np.concatenate(parents)
+    keep = np.ones(len(state.labels), dtype=bool)
+    keep[rows] = False
+    ids = np.r_[np.flatnonzero(keep), parents]
+    cells = np.concatenate([state.elements[keep], *pieces])
+    updated = replace(
+        state,
+        elements=cells,
+        labels=state.labels[ids],
+        levels=state.levels[ids],
+        values=state.values[ids],
+    )
+    return updated, np.arange(len(ids) - len(parents), len(ids))
