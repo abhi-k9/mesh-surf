@@ -102,3 +102,22 @@ class MoveTests(unittest.TestCase):
         p.apply()
         for site in sites:
             np.testing.assert_allclose(s.point(*site), old + d, atol=1e-14)
+
+    def test_motion_and_resolution_guards(self):
+        s = panel()
+        site = (0.25, 0.25)
+        old = s.point(*site)
+        plan = plan_point_move(s, site, [0, 0, 0.01], controls=[15], relative=True)
+        self.assertGreater(plan.deviation_bound, 1)
+        with self.assertRaisesRegex(RefinementError, "max_motion"):
+            plan.apply(max_motion=0.1)
+        for value in [-1, np.inf, np.nan]:
+            with self.assertRaisesRegex(ValueError, "max_residual"):
+                plan.apply(max_residual=value)
+        self.assertFalse(plan.stale)
+        np.testing.assert_array_equal(s.point(*site), old)
+        tiny = plan_point_move(s, (1, 1), [1e-24, 0, 0], relative=True)
+        self.assertGreater(tiny.residual, 0)
+        with self.assertRaisesRegex(RefinementError, "max_residual"):
+            tiny.apply(max_residual=0)
+        self.assertEqual(plan.apply(max_motion=plan.deviation_bound), (15,))
