@@ -37,3 +37,23 @@ def fit_chart(old, mesh, line, values, next_id):
         created[next_id] = h
         next_id += 1
     return ChartBasis(layout, scales, ids), created
+
+
+def chart_error(old, candidate, created, values, hull):
+    """Enclose the rational difference on the whole chart in the old basis."""
+    data = {
+        k: candidate.scales[k] * created.get(i, values.get(i)) for k, i in candidate.ids.items()
+    }
+    fine = old.layout.mesh.split(data)
+    before = np.array([values[i] for i in old.ids.values()])
+    after = np.array([fine[k] / old.scales[k] for k in old.ids])
+    delta = after - before
+    # The rational difference is a convex combination with the NEW weights
+    # of (delta_xyz - X_old * delta_w) / w_new. Other controls contribute zero.
+    lo, hi = hull.min(axis=0), hull.max(axis=0)
+    residual = np.maximum(*(np.abs(delta[:, :3] - x * delta[:, 3:]) for x in (lo, hi)))
+    bound = float(np.hypot.reduce(residual / after[:, 3:], axis=1).max())
+    if not np.isfinite(bound) or np.any(after[:, 3] <= 0):
+        raise RefinementError("could not bound the change in surface position")
+    slack = 128 * np.finfo(float).eps * np.max(hi - lo)
+    return bound, max(0.0, bound - slack)

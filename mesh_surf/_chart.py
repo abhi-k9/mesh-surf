@@ -44,7 +44,8 @@ class ChartBasis:
         }
         return cls(Layout(mesh, factors, (3, 3)), interior, {})
 
-    def insert(self, axis, value, start, end, continuity, values, next_id, seed):
+    @staticmethod
+    def line(axis, value, start, end, continuity):
         if axis not in ("u", "v"):
             raise ValueError("axis must be 'u' or 'v'")
         x, a, b = map(float, (value, start, end))
@@ -57,10 +58,10 @@ class ChartBasis:
         if continuity not in (0, 1, 2):
             raise ValueError("continuity must be 0, 1 or 2")
         line = Line(int(axis == "v"), x, a, b, 3 - continuity)
+        return line
+
+    def insert(self, line, mesh, values, next_id, seed):
         old = self.layout
-        mesh, smooth = old.mesh.edit(line)
-        if smooth:
-            raise RefinementError("chart insertion can only increase multiplicity")
         if mesh is old.mesh and self.ids:
             return self, {}
         if mesh is not old.mesh:
