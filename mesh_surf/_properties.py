@@ -6,13 +6,15 @@ import numpy as np
 
 from . import _centroid, _inertia_bounds
 from ._area import AreaBounds, _area_summary, _area_width, _inertia_options, _integral
+from ._scalar import ScalarBounds, sheet_mass
 
 
 @dataclass(frozen=True, eq=False)
 class SurfaceProperties:
-    """Three enclosures using a single adaptive partition and evaluation budget."""
+    """Surface enclosures using a single adaptive partition and evaluation budget."""
 
     area: AreaBounds
+    mass: ScalarBounds
     centroid: _centroid.CentroidBounds
     inertia: _inertia_bounds.InertiaBounds
     unmet: tuple[str, ...]
@@ -63,7 +65,8 @@ class _Joint:
             previous.inertia if previous else None,
             local=local,
         )
-        entries = {"area": area, "centroid": center, "inertia": inertia}
+        mass = sheet_mass(area, self.density)
+        entries = {"area": area, "mass": mass, "centroid": center, "inertia": inertia}
         self.active = tuple(k for k, t in self.targets.items() if entries[k].width > t)
         # Use a dimensionless ratio so model units cannot dominate a joint
         # decision. Normalize before weighting to handle extreme targets.
@@ -73,7 +76,7 @@ class _Joint:
             k: r / worst if np.isfinite(worst) else float(np.isinf(r)) for k, r in ratios.items()
         }
         return SurfaceProperties(
-            area, center, inertia, self.active, center.reason or inertia.reason
+            area, mass, center, inertia, self.active, center.reason or inertia.reason or mass.reason
         )
 
     def priority(self, values):
@@ -84,7 +87,7 @@ class _Joint:
             return scores
         values = values[finite]
         for key in self.active:
-            if key == "area":
+            if key in ("area", "mass"):
                 width = _area_width(values)
             elif key == "centroid":
                 width = _centroid.priority(values[:, :8])
@@ -105,14 +108,20 @@ def surface_properties(
     about=None,
     density=1.0,
     area_tolerance=None,
+    mass_tolerance=None,
     centroid_tolerance=None,
     inertia_tolerance=None,
     max_depth=8,
     max_elements=100000,
     subdivision="quarters",
 ):
-    """Compute area, centroid and inertia together with separate absolute width targets."""
-    targets = {"area": area_tolerance, "centroid": centroid_tolerance, "inertia": inertia_tolerance}
+    """Compute area, mass, centroid and inertia together with separate absolute width targets."""
+    targets = {
+        "area": area_tolerance,
+        "mass": mass_tolerance,
+        "centroid": centroid_tolerance,
+        "inertia": inertia_tolerance,
+    }
     joint = _Joint(about, density, targets)
     result = _integral(
         surface,

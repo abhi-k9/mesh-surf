@@ -36,6 +36,7 @@ from ._partition import (
 from ._project_trim import TrimProjection, project_trimmed
 from ._properties import SurfaceProperties, surface_properties
 from ._regions import RegionCheck, RegionIssue
+from ._scalar import ScalarBounds
 from ._shell import ShellComponent, ShellReport, assemble_shell, check_shell
 from ._shell_intersect import ShellContact, ShellIntersectionReport, shell_intersections
 from ._shell_topology import ShellIssue
@@ -76,6 +77,7 @@ __all__ = [
     "RegionCheck",
     "RegionIssue",
     "RegionPiece",
+    "ScalarBounds",
     "ShellComponent",
     "ShellContact",
     "ShellIntersectionReport",
