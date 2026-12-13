@@ -171,3 +171,13 @@ class MotionTests(unittest.TestCase):
         self.assertLessEqual(q.angle_upper, r.angle_upper)
         with self.assertRaisesRegex(ValueError, "max_boxes"):
             p.check_motion(max_boxes=0)
+
+    def test_quarter_turn_compresses_without_reversing(self):
+        s = square()
+        sites = [(i, j) for i in range(2) for j in range(2)]
+        p = plan_point_moves(s, sites, [[-j, i, 0] for i, j in sites])
+        r = p.check_motion(min_area_ratio=0.49)
+        self.assertTrue(r.clear)
+        self.assertAlmostEqual(r.area_lower, 0.5)
+        self.assertAlmostEqual(r.angle_upper, 0)
+        self.assertFalse(p.check_motion(min_area_ratio=0.51).clear)

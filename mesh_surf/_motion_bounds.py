@@ -37,6 +37,15 @@ def swept(u, v, du, dv):
         lower = np.minimum(lower, 1 + ((n * change).sum() / squared).lo)
         cross = _cross(n, change)
         transverse = np.maximum(transverse, np.hypot.reduce(cross.max_abs(), axis=1) / squared.lo)
+    # Keep the correlation between t and t^2. Their nonnegative factors
+    # let us minimize the polynomial made of the two lower coefficients.
+    a = ((n * linear).sum() / squared).lo
+    b = ((n * quad).sum() / squared).lo
+    t = np.where(
+        b > 0, np.clip(-0.5 * a / np.where(b > 0, b, 1), 0, 1), np.where(a + b < 0, 1.0, 0.0)
+    )
+    critical = 1 + t * (a + t * b) - _PAD * (1 + abs(a) + abs(b))
+    lower = np.maximum(lower, critical)
     lower -= _PAD * (1 + abs(lower))
     valid = (squared.lo > _PAD**2) & np.isfinite(lower) & np.isfinite(transverse)
     angle = np.arctan2(transverse + _PAD, lower) + _PAD
