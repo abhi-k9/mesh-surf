@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 import numpy as np
 
-from mesh_surf import surface_properties
+from mesh_surf import SurfaceIntegration, surface_properties
 
 if __package__:
     from .test_area import cylinder, plane, whole
@@ -133,3 +133,30 @@ class PropertyTests(unittest.TestCase):
         self.assertEqual(work, [1, 4, 16])
         self.assertEqual(state.checked, 21)
         self.assertEqual(len(state.values), 16)
+
+    def test_reusable_budget(self):
+        s = cylinder()
+        plan = SurfaceIntegration(s)
+        with patch.object(s, "_evaluate", wraps=s._evaluate) as spy:
+            a = plan.measure(area_tolerance=0.01, max_elements=85)
+            self.assertFalse(a.converged)
+            b = plan.measure(area_tolerance=0.01, max_elements=1500)
+            self.assertTrue(b.converged)
+            self.assertEqual(sum(len(c.args[0]) for c in spy.call_args_list), b.elements_checked)
+            spy.reset_mock()
+            p = plan.measure(density=2, about=[0, 0, 0])
+            self.assertEqual(p.mass.error_interval(np.pi)[0], 0)
+            spy.assert_not_called()
+        with self.assertRaisesRegex(ValueError, "max_elements"):
+            plan.measure(max_elements=2)
+
+    def test_stale_plan(self):
+        for trimmed in (False, True):
+            s = plane()
+            view = whole(s) if trimmed else s
+            plan = SurfaceIntegration(view)
+            plan.measure()
+            s.set_weight(next(iter(s.weights)), 2.0)
+            self.assertTrue(plan.stale)
+            with self.assertRaisesRegex(ValueError, "stale"):
+                plan.measure()

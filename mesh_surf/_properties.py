@@ -1,12 +1,23 @@
 """Joint adaptive integration of surface properties."""
 
 from dataclasses import dataclass, replace
+from functools import partial
 
 import numpy as np
 
 from . import _centroid, _inertia_bounds
-from ._area import AreaBounds, _area_summary, _area_width, _inertia_options, _integral
+from ._area import (
+    AreaBounds,
+    _area_summary,
+    _area_width,
+    _inertia_options,
+    _integrate,
+    _Partition,
+    _prepare,
+)
 from ._scalar import ScalarBounds, sheet_mass
+from ._spatial import count
+from ._trim import TrimmedSurface
 
 
 @dataclass(frozen=True, eq=False)
@@ -116,27 +127,91 @@ def surface_properties(
     subdivision="quarters",
 ):
     """Compute area, mass, centroid and inertia together with separate absolute width targets."""
-    targets = {
-        "area": area_tolerance,
-        "mass": mass_tolerance,
-        "centroid": centroid_tolerance,
-        "inertia": inertia_tolerance,
-    }
-    joint = _Joint(about, density, targets)
-    result = _integral(
-        surface,
-        bounds,
-        chart,
-        None,
-        max_depth,
-        max_elements,
-        subdivision,
-        "centered",
-        order=2,
-        joint=joint,
+    plan = SurfaceIntegration(surface, bounds, chart=chart, subdivision=subdivision)
+    return plan.measure(
+        about=about,
+        density=density,
+        area_tolerance=area_tolerance,
+        mass_tolerance=mass_tolerance,
+        centroid_tolerance=centroid_tolerance,
+        inertia_tolerance=inertia_tolerance,
+        max_depth=max_depth,
+        max_elements=max_elements,
     )
-    if result.unmet:
-        return replace(
-            result, **{k: replace(getattr(result, k), reason=result.reason) for k in result.unmet}
+
+
+class SurfaceIntegration:
+    """Reusable refinement on a fixed surface domain. Construction is lazy."""
+
+    def __init__(self, surface, bounds=None, *, chart=None, subdivision="quarters"):
+        self._surface = surface
+        self._source = surface.surface if isinstance(surface, TrimmedSurface) else surface
+        self._revision = getattr(self._source, "_revision", None)
+        self._bounds = None if bounds is None else np.array(bounds, copy=True)
+        self._chart = chart
+        self._subdivision = subdivision
+        self._state = None
+        self._previous = None
+
+    @property
+    def stale(self):
+        return self._revision is not getattr(self._source, "_revision", None) or (
+            isinstance(self._surface, TrimmedSurface) and self._surface.stale
         )
-    return result
+
+    def measure(
+        self,
+        *,
+        about=None,
+        density=1.0,
+        area_tolerance=None,
+        mass_tolerance=None,
+        centroid_tolerance=None,
+        inertia_tolerance=None,
+        max_depth=8,
+        max_elements=100000,
+    ):
+        """Refine toward the requested tolerances under a cumulative evaluation cap."""
+        if self.stale:
+            raise ValueError("stale integration, rebuild after editing")
+        targets = {
+            "area": area_tolerance,
+            "mass": mass_tolerance,
+            "centroid": centroid_tolerance,
+            "inertia": inertia_tolerance,
+        }
+        joint = _Joint(about, density, targets)
+        depth = count(max_depth, "max_depth")
+        limit = count(max_elements, "max_elements")
+        if self._state is None:
+            _, elements, labels, evaluate, split = _prepare(
+                self._surface, self._bounds, self._chart, limit, self._subdivision, "centered", 2
+            )
+            with np.errstate(all="ignore"):
+                state = _Partition.initial(elements, labels, evaluate, limit)
+        else:
+            if limit < self._state.checked:
+                raise ValueError("max_elements is below the cumulative work already performed")
+            state, evaluate, split = self._state, self._evaluate, self._split
+        key = (joint.density, None if joint.about is None else tuple(joint.about))
+        previous = self._previous if self._previous is not None and self._key == key else None
+        with np.errstate(all="ignore"):
+            result, state = _integrate(
+                state,
+                evaluate,
+                depth,
+                limit,
+                split,
+                partial(joint.summarize, self._source._origin),
+                joint.priority,
+                lambda r: not r.unmet,
+                previous,
+            )
+        self._state, self._evaluate, self._split = state, evaluate, split
+        self._previous, self._key = result, key
+        if result.unmet:
+            return replace(
+                result,
+                **{k: replace(getattr(result, k), reason=result.reason) for k in result.unmet},
+            )
+        return result
