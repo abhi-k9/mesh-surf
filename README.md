@@ -64,6 +64,18 @@ Repeated point, normal and derivative calls [reuse local corrections](research/c
 
 **Current scope.** Use consistently wound manifold cages with one or two incident faces per boundary vertex and at least three per interior vertex. See the [connected-cage construction and insertion checks](research/connected-cages/README.md).
 
+### Evaluate a point, tangents and normal together
+
+Call `frame(chart, u, v)` on a connected mesh or `frame(u, v)` on a panel. Trimmed views accept the same arguments as their source. The returned `SurfaceFrame` holds four XYZ arrays with the broadcast shape of the parameters.
+
+```python
+frame = mesh.frame(tri, np.linspace(0.3, 0.7, 9), 0.5, side="++")
+assert frame.point.shape == frame.du.shape == frame.dv.shape == (9, 3)
+np.testing.assert_allclose(np.linalg.norm(frame.normal, axis=-1), 1.0)
+```
+
+`du` and `dv` retain their native lengths and angle. They can both vanish at an irregular cubic corner where a limiting normal exists. An undefined normal raises `ValueError` as in `normal()`. Use `derivatives()` for second partials. [Timing and corner checks](research/connected-cages/frames.md)
+
 ### Choose an irregular corner rule and measure curvature
 
 Choose the rule when you build a `SplineMesh`. All three use the same control IDs and chart coordinates. Changing rules can change the starting shape. Inserting a handle then preserves the chosen surface.
@@ -499,7 +511,7 @@ triangles_xyz = mesh.vertices[mesh.triangles]
 
 - Use `(u, v)` on panels or `(chart, u, v)` on meshes. `contains` includes the boundary. `on_boundary` detects cuts and natural boundaries, including a slit with the same region on both sides. Uncut chart seams are interior. `regions.locate` gives all possible region IDs on a cut.
 - Pass one index or an iterable to `keep`. Each region remains a separate face, even if both sides of a cut are selected. The constructor rejects empty, tentative, stale and mismatched partitions. After editing either input, `trim.stale` becomes true. Rebuild the graph, partition and view.
-- `point`, `normal`, `derivatives`, `basis`, `diagnostics`, `shape_operator` and `principal_curvatures` accept the original `side=` option. Choose the chart and knot side for one-sided values. A batch containing an excluded point raises `ValueError`. Filter it with `contains` first.
+- `point`, `normal`, `frame`, `derivatives`, `basis`, `diagnostics`, `shape_operator` and `principal_curvatures` accept the original `side=` option. Choose the chart and knot side for one-sided values. A batch containing an excluded point raises `ValueError`. Filter it with `contains` first.
 - `TrimMesh` stores read-only `vertices`, indexed `triangles` and oriented `boundary_edges`. Per-triangle `charts` (−1 on panels), `regions` and `uv` of shape `(triangle_count, 3, 2)` preserve the source addresses. Shared seam positions have one vertex index. Each incident chart retains its own UVs for evaluating normals.
 
 Set `chord_tolerance` on `intersection_graph` to control how finely the cut is traced. Tessellation refines the **existing UV polygons** using a separate model-space `chord_tolerance` (default `0.001`). The tessellator measures `max_error` at triangle corners, edge midpoints, centroids and spline cell probes. It compares the spline in local coordinates with the **actual stored triangles**. The default can miss peaks between probes. Neither mode can recover missing cut detail.

@@ -5,7 +5,7 @@ from operator import index
 
 import numpy as np
 
-from ._bezier import Derivatives, bernstein, rational_jet
+from ._bezier import Derivatives, SurfaceFrame, bernstein, rational_jet
 from ._chart import ChartBasis, ChartEdit
 from ._corner import add_transformed, detail_coordinates
 from ._curvature import principal_curvatures, shape_operator
@@ -199,10 +199,11 @@ class SplineMesh:
         if mapped is not None:
             add_transformed(fields, mapped, first, second)
 
-    def _evaluate(self, chart, u, v, side, order, normal=False, *, local=False):
+    def _evaluate(self, chart, u, v, side, order, *, local=False, output="jet"):
         origin = 0.0 if local else self._origin
         chart, u, v, shape, quadrant = self._locate(chart, u, v, side)
-        result = np.empty((1 if normal else (1, 3, 6)[order], len(u), 3))
+        count = {"jet": (1, 3, 6)[order], "frame": 4, "normal": 1}[output]
+        result = np.empty((count, len(u), 3))
         for k, (a, b) in enumerate(CORNERS):
             rows = np.flatnonzero(quadrant == k)
             if not len(rows):
@@ -210,7 +211,7 @@ class SplineMesh:
             key = chart, k
             x, y = u[rows], v[rows]
             center = (x == a) & (y == b) if key in self._singular else np.zeros(len(rows), bool)
-            degree = 2 if normal and center.any() else order
+            degree = 2 if output != "jet" and center.any() else order
             fields = fields_for(self._net(key), 2 * x - a, 2 * y - b, degree)
             self._add_details(key, fields, x, y, degree, side)
             jet = rational_jet(lambda i, j, fields=fields: fields[i, j], degree, origin)
@@ -218,14 +219,18 @@ class SplineMesh:
                 jet[1][center] = jet[2][center] = 0
                 if degree == 2:
                     jet[4][center] = 0
-            if normal:
+            if output != "jet":
+                if output == "frame":
+                    # Preserve the true partials before substituting spoke
+                    # vectors for the limiting normal at singular vertices.
+                    result[:3, rows] = jet[:3]
                 du, dv = jet[1:3]
                 if center.any():
                     # The D-patch has a singular chart. Leading spoke vectors
                     # come from the second derivatives, oriented into the chart.
                     du[center] = (1 - 2 * a) * jet[3][center]
                     dv[center] = (1 - 2 * b) * jet[5][center]
-                result[0, rows] = unit_normal(du, dv)
+                result[-1, rows] = unit_normal(du, dv)
             else:
                 result[:, rows] = jet
         return tuple(t.reshape(shape) for t in result)
@@ -234,7 +239,15 @@ class SplineMesh:
         return self._evaluate(chart, u, v, side, 0)[0]
 
     def normal(self, chart, u, v, *, side="++"):
-        return self._evaluate(chart, u, v, side, 1, normal=True)[0]
+        return self._evaluate(chart, u, v, side, 1, output="normal")[0]
+
+    def frame(self, chart, u, v, *, side="++"):
+        """Evaluate position, both chart tangents and the unit normal together.
+
+        At an irregular cubic corner retain zero chart partials and use
+        the same limiting normal as normal(). Undefined normals raise ValueError.
+        """
+        return SurfaceFrame(*self._evaluate(chart, u, v, side, 1, output="frame"))
 
     def derivatives(self, chart, u, v, *, side="++"):
         """Return position and five partials in the selected unit chart."""
