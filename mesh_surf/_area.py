@@ -52,7 +52,7 @@ def _roots(cells, rect):
     return boxes[(high > low).all(axis=1)]
 
 
-def _measure(cells, boxes, center=None):
+def _measure(cells, boxes, center=None, tri=None):
     """Bound the area density over each rectangle in its unit coordinates."""
     low, high = boxes.transpose(1, 0, 2)
     spans = high - low
@@ -70,7 +70,18 @@ def _measure(cells, boxes, center=None):
         a = np.hypot.reduce(box.min_abs(), axis=1)
         b = np.hypot.reduce(box.max_abs(), axis=1)
         if center is not None:
-            a, b = centered(*center, low[rows], high[rows], fields, box, factors, inside, a, b)
+            a, b = centered(
+                *center,
+                low[rows],
+                high[rows],
+                fields,
+                box,
+                factors,
+                inside,
+                a,
+                b,
+                None if tri is None else tri[rows],
+            )
         a, b = np.ldexp(a * scale, exponent), np.ldexp(b * scale, exponent)
         a = np.maximum(0, np.nextafter(a, 0))
         b = np.nextafter(b, np.inf)
@@ -133,7 +144,7 @@ def _triangle_children(tri):
     return sites[:, pattern].reshape(-1, 3, 2, 2)
 
 
-def _triangle_measure(cells, tri):
+def _triangle_measure(cells, tri, center=None):
     # Bound the fraction of the UV box occupied by this triangle. The
     # Jacobian interval may include exterior values, but only retained
     # parameter area contributes to the integral.
@@ -146,7 +157,7 @@ def _triangle_measure(cells, tri):
     a, b = coords[:, 1] - coords[:, 0], coords[:, 2] - coords[:, 0]
     det = a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0]
     fraction = np.column_stack((det.min_abs(), det.max_abs())) * 0.5
-    return _measure(cells, np.stack((lo, hi), axis=1)) * fraction
+    return _measure(cells, np.stack((lo, hi), axis=1), center, tri) * fraction
 
 
 def _integrate(elements, labels, evaluate, tolerance, depth, limit, split):
@@ -228,7 +239,7 @@ def surface_area(
         raise ValueError("subdivision must be quarters or directional")
     if method not in ("range", "centered"):
         raise ValueError("method must be range or centered")
-    use_center = method == "centered" and not trimmed
+    use_center = method == "centered"
     if trimmed:
         if chart is not None or bounds is not None:
             raise ValueError("a trim already selects its domain")

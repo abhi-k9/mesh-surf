@@ -11,9 +11,15 @@ def _cross(a, b):
     return a[:, i] * b[:, j] - a[:, j] * b[:, i]
 
 
-def centered(surface, key, low, high, fields, box, factors, inside, lower, upper):
+def centered(surface, key, low, high, fields, box, factors, inside, lower, upper, tri):
     """Tighten the mean on a single regular cell, in scaled tangent units."""
-    sites = low * 0.5 + high * 0.5
+    shift = 8 * np.spacing(np.maximum(abs(low), abs(high)))
+    if tri is None:
+        sites = low * 0.5 + high * 0.5
+    else:
+        # Each corner may itself be an interval after a midpoint cut.
+        sites = (tri[:, :, 0] * 0.5 + tri[:, :, 1] * 0.5).mean(axis=1)
+        shift += (tri[:, :, 1] - tri[:, :, 0]).max(axis=1)
     valid = inside & (box.min_abs() > 0).any(axis=1) & ((sites > low) & (sites < high)).all(axis=1)
     if not valid.any():
         return lower, upper
@@ -27,10 +33,11 @@ def centered(surface, key, low, high, fields, box, factors, inside, lower, upper
     error = 0.0
     for k, g in enumerate((gu, gv)):
         # The constant part of the gradient integrates to zero about
-        # the mean. The average absolute displacement is span / 4.
+        # the mean. E|x-mean| is span/4 for rectangles. For a triangle,
+        # variance = sum((vertex-mean)^2)/12 <= span^2/18, so the
+        # same bound holds by Cauchy-Schwarz.
         width = high[:, k] - low[:, k]
-        shift = 4 * np.spacing(np.maximum(abs(low[:, k]), abs(high[:, k])))
-        error += (g.hi - g.lo) * width / 8 + g.max_abs() * shift
+        error += (g.hi - g.lo) * width / 8 + g.max_abs() * shift[:, k]
     args = () if key == -1 else (int(key),)
     _, du, dv = surface._evaluate(*args, *sites[valid].T, "++", 1, local=True)
     estimate = np.full(len(low), np.nan)
