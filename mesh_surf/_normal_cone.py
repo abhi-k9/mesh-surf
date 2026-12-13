@@ -34,7 +34,7 @@ def _window(surface, bounds, chart):
         domain = surface.domain
     else:
         if selected is None:
-            raise ValueError("a mesh cone requires a chart")
+            raise ValueError("a mesh window requires a chart")
         domain = (0.0, 1.0, 0.0, 1.0)
     if np.iscomplexobj(bounds):
         raise ValueError("bounds must be real")
