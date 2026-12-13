@@ -12,6 +12,39 @@ def _quality(a, b, c):
     return (x[:, 0] * y[:, 1] - x[:, 1] * y[:, 0]) / np.where(scale > 0, scale, 1)
 
 
+def center_fan(state, rim, features, limit):
+    """Give a star-shaped disk its own interior vertex before face refinement."""
+    tri, uv, charts, regions = state
+    if (
+        len(features)
+        or len(tri) + 2 > limit
+        or len(rim) != len(tri) + 2
+        or (charts != charts[0]).any()
+        or (regions != regions[0]).any()
+    ):
+        return state
+    _, _, boundary = _edges(tri)
+    if len(boundary) != len(rim):
+        return state
+    i, k = divmod(boundary, 3)
+    j = (k + 1) % 3
+    a, b = tri[i, k], tri[i, j]
+    if len(np.unique(a)) != len(rim) or set(a) != rim.keys() or tri.max() + 1 != len(rim):
+        return state
+    # Use a translated mean and require strict visibility of every edge.
+    p, q = uv[i, k], uv[i, j]
+    center = p[0] + (p - p[0]).mean(axis=0)
+    points = np.broadcast_to(center, p.shape)
+    if not (_quality(p, q, points) > 1e-12).all():
+        return state
+    return (
+        np.column_stack((a, b, np.full(len(a), len(a)))),
+        np.stack((p, q, points), axis=1),
+        charts[i],
+        regions[i],
+    )
+
+
 def improve(state, spans, rim, features):
     """Flip independent interior diagonals, keeping seam and knot topology."""
     tri, uv, charts, regions = state
@@ -51,7 +84,9 @@ def improve(state, spans, rim, features):
             break
         # A new edge must not duplicate an edge on another chart.
         proposed = _key(c[candidates], d[candidates], stride)
-        candidates = candidates[~np.isin(proposed, _key(a, b, stride))]
+        unique, counts = np.unique(proposed, return_counts=True)
+        occupied = np.concatenate((_key(a, b, stride), unique[counts > 1]))
+        candidates = candidates[~np.isin(proposed, occupied)]
         if not len(candidates):
             break
         # Both incident triangles must select the same improving edge.

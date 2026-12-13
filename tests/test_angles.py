@@ -17,13 +17,13 @@ from mesh_surf import (
 if __package__:
     from .test_creases import ridge
     from .test_shell import box
-    from .test_spatial import bowl
+    from .test_spatial import bowl, plane
     from .test_sync import views, wall
     from .test_trim import whole
 else:
     from test_creases import ridge
     from test_shell import box
-    from test_spatial import bowl
+    from test_spatial import bowl, plane
     from test_sync import views, wall
     from test_trim import whole
 
@@ -135,3 +135,27 @@ class AngleTests(unittest.TestCase):
             self.assertIsNone(bad.first)
         with self.assertRaisesRegex(ValueError, "normal_tolerance"):
             synchronize_trims(*pair, normal_tolerance=-1)
+
+    def test_closed_rim_with_stored_bounds_and_tight_angle(self):
+        a, b = bowl(-0.04), plane()
+        center = 0.33, 0.67
+        pair = views(a, b, intersection_graph(a, b, chord_tolerance=0.005), center, center)
+        result = synchronize_trims(
+            *pair,
+            normal_tolerance=0.05,
+            gap_tolerance=0.01,
+            chord_tolerance=0.05,
+            max_depth=6,
+            max_triangles=1000,
+            bounded=True,
+        )
+        self.assertFalse(result.issues)
+        for face, view in zip((result.first, result.second), result.views, strict=True):
+            self.assertLessEqual(face.max_normal_error, 0.05)
+            self.assertLessEqual(face.error_bound, 0.05)
+            twice = np.linalg.det(face.uv[:, 1:] - face.uv[:, :1])
+            self.assertTrue((twice > 0).all())
+            self.assertAlmostEqual(twice.sum() / 2, view.regions[0].uv_area, places=12)
+        shell = assemble_shell(result)
+        self.assertTrue(shell.watertight)
+        self.assertTrue(classify_solid(shell).valid)
