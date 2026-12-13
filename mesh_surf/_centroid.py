@@ -107,7 +107,7 @@ def _minimum_mean(x, a, b):
     return max(x.min(), t + residual / (total if residual >= 0 else minimum) - _PAD * abs(t))
 
 
-def summarize(origin, values, checked, previous):
+def local_mean(values):
     # Normalize positions and weights before forming any products.
     a, b = values[:, 0], values[:, 1]
     if not np.isfinite(values).all() or not np.any(a > 0):
@@ -122,8 +122,15 @@ def summarize(origin, values, checked, previous):
         else:
             lo = [_minimum_mean(x, a, b) for x in coords[:, :3].T]
             hi = [-_minimum_mean(-x, a, b) for x in coords[:, 3:].T]
-        lo, hi = origin + lo * size[:3], origin + hi * size[3:]
-        lo, hi = np.nextafter(lo, -np.inf), np.nextafter(hi, np.inf)
+        lo, hi = lo * size[:3], hi * size[3:]
+    return Bounds(lo, hi)
+
+
+def summarize(origin, values, checked, previous, *, local=None):
+    if local is None:
+        local = local_mean(values)
+    lo = np.nextafter(origin + local.lo, -np.inf)
+    hi = np.nextafter(origin + local.hi, np.inf)
     if previous is not None:
         lo, hi = np.maximum(lo, previous.lower), np.minimum(hi, previous.upper)
     if (lo > hi).any():

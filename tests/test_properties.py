@@ -50,3 +50,12 @@ class PropertyTests(unittest.TestCase):
         for invalid in (0, -1, np.inf, [1], True):
             with self.assertRaisesRegex(ValueError, "inertia_tolerance"):
                 surface_properties(s, inertia_tolerance=invalid)
+
+    def test_shared_local_center(self):
+        from mesh_surf import _centroid
+
+        with patch.object(_centroid, "local_mean", wraps=_centroid.local_mean) as solve:
+            r = surface_properties(plane((2**48, 0, 0)))
+        self.assertEqual(solve.call_count, 1)
+        self.assertLess(r.inertia.width, 1e-9)
+        self.assertEqual(r.inertia.error_interval(np.diag([1, 1, 2]) / 12)[0], 0)

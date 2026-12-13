@@ -69,7 +69,7 @@ def _normalized(values, reference):
     if np.any((scaled == 0) & (values != 0)):
         raise OverflowError("incompatible scales in surface moments")
     site = None if reference is None else np.ldexp(reference, -length)
-    return scaled, site, area + 2 * length
+    return scaled, site, area + 2 * length, length
 
 
 def priority(values):
@@ -77,7 +77,7 @@ def priority(values):
     result = np.full(len(values), np.inf)
     if finite.any():
         try:
-            scaled, _, _ = _normalized(values[finite], None)
+            scaled, _, _, _ = _normalized(values[finite], None)
         except OverflowError:
             return result
         q = _terms(scaled, 0.0)
@@ -97,12 +97,17 @@ def _tensor(q, density, exponent):
     return np.ldexp(lo * fraction, power), np.ldexp(hi * fraction, power)
 
 
-def _sum(values, reference, density):
-    values, reference, exponent = _normalized(values, reference)
+def _sum(values, reference, density, local):
+    values, reference, exponent, length = _normalized(values, reference)
     if reference is None:
-        c = _centroid.summarize(np.zeros(3), values[:, :8], 0, None)
-        reference = 0.5 * c.lower + 0.5 * c.upper
-        offset = Bounds(c.lower[None] - reference, c.upper[None] - reference)
+        if local is None:
+            c = _centroid.local_mean(values[:, :8])
+        else:
+            # Share the local mean before translating and rounding into model coordinates.
+            c = Bounds(np.ldexp(local.lo, -length), np.ldexp(local.hi, -length))
+        lo, hi = np.nextafter(c.lo, -np.inf), np.nextafter(c.hi, np.inf)
+        reference = 0.5 * lo + 0.5 * hi
+        offset = Bounds(lo[None] - reference, hi[None] - reference)
         correction = Bounds(fsum(values[:, 0]), fsum(values[:, 1])) * _outer(offset)[0]
     else:
         correction = 0.0
@@ -115,11 +120,11 @@ def _sum(values, reference, density):
     return _tensor(Bounds(lower, upper) - correction, density, exponent)
 
 
-def summarize(origin, about, density, values, checked, previous):
+def summarize(origin, about, density, values, checked, previous, *, local=None):
     lo, hi = np.full((3, 3), -np.inf), np.full((3, 3), np.inf)
     if np.isfinite(values).all() and (values[:, 0] > 0).any():
         try:
-            a, b = _sum(values, None if about is None else about - origin, density)
+            a, b = _sum(values, None if about is None else about - origin, density, local)
             if np.isfinite(a).all() and np.isfinite(b).all():
                 lo, hi = np.nextafter(a, -np.inf), np.nextafter(b, np.inf)
         except (ValueError, OverflowError):
