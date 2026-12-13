@@ -54,11 +54,10 @@ class ChartBasis:
         try:
             continuity = index(continuity)
         except TypeError as exc:
-            raise ValueError("continuity must be 0, 1 or 2") from exc
-        if continuity not in (0, 1, 2):
-            raise ValueError("continuity must be 0, 1 or 2")
-        line = Line(int(axis == "v"), x, a, b, 3 - continuity)
-        return line
+            raise ValueError("continuity must be 0, 1, 2 or 3") from exc
+        if continuity not in (0, 1, 2, 3):
+            raise ValueError("continuity must be 0, 1, 2 or 3")
+        return Line(int(axis == "v"), x, a, b, 3 - continuity)
 
     def insert(self, line, mesh, values, next_id, seed):
         old = self.layout

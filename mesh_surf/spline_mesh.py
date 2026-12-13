@@ -465,6 +465,8 @@ class SplineMesh:
             seed = self._values[detail.handles[0]]
             previous = set(detail.handles)
         lr = detail.lr or ChartBasis.initial()
+        if not line.multiplicity and (not allow_smoothing or not lr.ids):
+            raise RefinementError("removal requires an active chart and edit_segment")
         mesh, smooth = lr.layout.mesh.edit(line)
         bound = required = 0.0
         if smooth:

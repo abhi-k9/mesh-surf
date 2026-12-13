@@ -115,3 +115,26 @@ class ChartEditTests(unittest.TestCase):
         change = np.linalg.norm(old - s.point(4, u, v), axis=2).max()
         self.assertGreater(change, 0)
         self.assertLessEqual(change, p.deviation_bound)
+
+    def test_remove_added_knot_and_preserve_backbone(self):
+        s = cube(corner_rule="g2")
+        line = (0, "v", 0.47, 0.375, 0.625)
+        with self.assertRaises(RefinementError):
+            s.edit_segment(*line, continuity=3)
+        s.insert_segment(0, "u", 0.5)
+        t = np.linspace(0, 1, 47)
+        h = max(s.chart_knots(0), key=lambda i: s.basis(0, 0.5, 0.5).get(i, 0))
+        s.set_weight(h, 1.35)
+        s.set_control_point(h, [1, 2, 3])
+        old = s.frame(0, t, 0.5)
+        s.insert_segment(*line, continuity=0)
+        with self.assertRaises(RefinementError):
+            s.insert_segment(*line, continuity=3)
+        s.edit_segment(*line, continuity=3)
+        self.assertEqual(len(s.chart_knots(0)), 25)
+        for a, b in zip(old, s.frame(0, t, 0.5)):
+            np.testing.assert_allclose(a, b, atol=5e-13)
+        with self.assertRaisesRegex(RefinementError, "profile"):
+            s.edit_segment(0, "u", 0.5, continuity=3)
+        with self.assertRaises(RefinementError):
+            s.edit_segment(*line, continuity=3)
