@@ -6,9 +6,11 @@ import numpy as np
 
 from ._angles import CornerAngles, normal_angles
 from ._arrangement import _cross
+from ._cell_bounds import native_cells
 from ._creases import conform, crease_edges
 from ._diagonals import center_fan, improve
 from ._mesh_bounds import mesh_layout
+from ._normal_bounds import normal_bounds
 from ._spatial import count
 from ._tessellation_bounds import TessellationBounds, local_points
 from ._trace import _positive
@@ -46,6 +48,12 @@ class TrimMesh(CornerAngles):
     corner_normals: np.ndarray | None = None
     crease_edges: np.ndarray | None = None
     normal_errors: np.ndarray | None = None
+    normal_bounds: np.ndarray | None = None
+
+    @property
+    def normal_bound(self):
+        """Largest numerical angular bound in radians, or None without bound_normals."""
+        return None if self.normal_bounds is None else float(self.normal_bounds.max())
 
     @property
     def max_normal_error(self):
@@ -164,7 +172,11 @@ def check_options(bounded, normals, conform_creases=False):
             raise TypeError(f"{name} must be a boolean")
 
 
-def check_angle(value):
+def check_angle(value, bound_normals=False):
+    if not isinstance(bound_normals, (bool, np.bool_)):
+        raise TypeError("bound_normals must be a boolean")
+    if bound_normals and value is None:
+        raise ValueError("bound_normals requires normal_tolerance")
     if value is None:
         return None
     if np.ndim(value) or isinstance(value, (bool, np.bool_)) or not 0 < float(value) <= np.pi:
@@ -216,9 +228,10 @@ def tessellate(
     normals=False,
     conform_creases=False,
     normal_tolerance=None,
+    bound_normals=False,
 ):
     check_options(bounded, normals, conform_creases)
-    normal_tolerance = check_angle(normal_tolerance)
+    normal_tolerance = check_angle(normal_tolerance, bound_normals)
     if normal_tolerance is not None:
         conform_creases = normals = True
     tolerance = _positive(tolerance, "chord_tolerance")
@@ -237,6 +250,7 @@ def tessellate(
         normals=normals,
         conform_creases=conform_creases,
         normal_tolerance=normal_tolerance,
+        bound_normals=bound_normals,
     )
 
 
@@ -313,6 +327,7 @@ def _refine(
     normals=False,
     conform_creases=False,
     normal_tolerance=None,
+    bound_normals=False,
 ):
     """Append new vertices while keeping any paired boundary segments intact."""
     origin = surface._origin
@@ -326,6 +341,11 @@ def _refine(
     u0, u1, v0, v1 = surface.domain if charts[0] == -1 else (0, 1, 0, 1)
     spans = np.array([u1 - u0, v1 - v0])
     bounds = TessellationBounds(surface, charts) if bounded else None
+    cells = None
+    if bound_normals:
+        selected = None if charts[0] == -1 else np.unique(charts)
+        cells = bounds.cells if bounded else native_cells(surface, selected, origin)
+    angular_upper = tested_angle = None
     upper, kept = None, ()
     angular, corner_normals = None, None
     reason = None
@@ -372,10 +392,16 @@ def _refine(
             angular = normal_angles(vertices[triangles], directions).max(axis=1)
             angular.setflags(write=False)
             corner_normals = directions[:, :3]
+            tested_angle = angular
+            if bound_normals:
+                angular_upper = normal_bounds(
+                    cells, _groups(charts), uv, vertices[triangles], angular
+                )
+                tested_angle = angular_upper
         if (
             worst <= tolerance
             and (upper is None or upper.max() <= tolerance)
-            and (angular is None or angular.max() <= normal_tolerance)
+            and (tested_angle is None or tested_angle.max() <= normal_tolerance)
             and not separate
         ):
             break
@@ -392,7 +418,7 @@ def _refine(
 
         failed = _mark_edges(uv, spans, error, upper, tolerance)
         if angular is not None:
-            failed[angular > normal_tolerance] = True
+            failed[tested_angle > normal_tolerance] = True
         split = np.zeros(first.size, dtype=bool)
         split[edges[failed]] = True
         if constraints is not None:
@@ -456,4 +482,5 @@ def _refine(
         corner_normals,
         crease_edges(surface, state, _groups(charts)) if conform_creases else None,
         angular,
+        angular_upper,
     )

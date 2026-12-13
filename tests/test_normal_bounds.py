@@ -1,0 +1,55 @@
+"""Full-domain angular checks on rational spline facets."""
+
+import unittest
+
+import numpy as np
+
+from mesh_surf import SplinePanel
+
+if __package__:
+    from .test_creases import ridge
+    from .test_trim import whole
+else:
+    from test_creases import ridge
+    from test_trim import whole
+
+
+def peak():
+    z = (0, 0, 1 / 270, -1 / 360, 1 / 270, 0, 0)
+    return SplinePanel([[[i / 6, v, h] for v in (0, 1)] for i, h in enumerate(z)], degree=(6, 1))
+
+
+class NormalBoundTests(unittest.TestCase):
+    def test_interior_peak(self):
+        view = whole(peak())
+        opts = {"normal_tolerance": 0.001, "chord_tolerance": 0.02}
+        sampled = view.tessellate(**opts)
+        self.assertLess(sampled.max_normal_error, 1e-14)
+        self.assertIsNone(sampled.normal_bound)
+        first = view.tessellate(**opts, bound_normals=True, max_depth=0)
+        self.assertEqual(first.reason, "depth_limit")
+        self.assertGreater(first.normal_bound, 0.00476)
+        m = view.tessellate(**opts, bound_normals=True, bounded=True)
+        self.assertFalse(m.truncated)
+        self.assertLessEqual(m.normal_bound, 0.001)
+        self.assertLessEqual(m.error_bound, 0.02)
+        self.assertFalse(m.normal_bounds.flags.writeable)
+        self.assertTrue((m.normal_bounds >= m.normal_errors).all())
+        x = m.uv[..., 0]
+        u = np.linspace(x.min(axis=1), x.max(axis=1), 43)
+        slopes = u * (u - 1 / 3) * (u - 0.5) * (u - 2 / 3) * (u - 1)
+        f = m.vertices[m.triangles]
+        delta = f[:, 1:] - f[:, :1]
+        n = np.cross(delta[:, 0], delta[:, 1])
+        error = abs(np.arctan(slopes) + np.arctan2(n[:, 0], n[:, 2]))
+        self.assertTrue((error <= m.normal_bounds).all())
+
+    def test_crease_and_options(self):
+        view = whole(ridge())
+        m = view.tessellate(normal_tolerance=1e-9, bound_normals=True, max_depth=0)
+        self.assertFalse(m.truncated)
+        self.assertLess(m.normal_bound, 1e-9)
+        with self.assertRaisesRegex(TypeError, "bound_normals"):
+            view.tessellate(bound_normals=1)
+        with self.assertRaisesRegex(ValueError, "normal_tolerance"):
+            view.tessellate(bound_normals=True)
