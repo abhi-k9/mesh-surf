@@ -247,14 +247,21 @@ class LimitedMove:
     rejected_fraction: float | None
     trials: int
     boxes_checked: int
+    budget_exhausted: bool = False
 
     def apply(self, **limits):
         """Commit just the confirmed prefix."""
         return self.move.apply(guard=self.check, **limits)
 
 
-def limit_motion(move, steps, **options):
+def limit_motion(move, steps, total_boxes=None, **options):
     steps = count(steps, "steps")
+    per_trial = count(options.get("max_boxes", 4096), "max_boxes")
+    if total_boxes is not None:
+        total_boxes = count(total_boxes, "total_boxes")
+        if total_boxes < 1:
+            raise ValueError("total_boxes must be positive")
+        options["max_boxes"] = min(per_trial, total_boxes)
     full = move.check_motion(**options)
     total = full.boxes_checked
     if full.clear:
@@ -263,16 +270,25 @@ def limit_motion(move, steps, **options):
     best = move.scaled(0.0)
     guard = best.check_motion(**options)
     trials = 1
+    limited = total_boxes is not None and total_boxes < per_trial and full.budget_exhausted
     for _ in range(steps):
+        if total_boxes is not None:
+            remaining = total_boxes - total
+            if remaining == 0 or limited:
+                limited = True
+                break
+            options["max_boxes"] = min(per_trial, remaining)
         mid = 0.5 * (left + right)
         if not left < mid < right:
             break
         trial = move.scaled(mid)
         report = trial.check_motion(**options)
         total += report.boxes_checked
+        if total_boxes is not None and options["max_boxes"] < per_trial and report.budget_exhausted:
+            limited = True
         trials += 1
         if report.clear:
             best, guard, left = trial, report, mid
         else:
             right = mid
-    return LimitedMove(best, guard, left, right, trials, total)
+    return LimitedMove(best, guard, left, right, trials, total, limited)

@@ -41,3 +41,5 @@ All three checks clear after adaptive subdivision. The script also tests a colla
 ## Shorten a drag
 
 `move.scaled(fraction)` previews a fraction between zero and one from the original cage. This scales every requested offset, including zero offsets at pins. The preview recomputes residuals after rounding. Check the shortened move with its own guard.
+
+Use `total_boxes` with `limit_motion` for a combined search budget. The per-trial `max_boxes` still applies. A global budget stop returns the best confirmed prefix found so far and sets `budget_exhausted`.
