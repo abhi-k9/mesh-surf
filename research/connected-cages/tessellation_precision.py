@@ -21,8 +21,8 @@ def strip(offset, heights):
     return TrimmedSurface(s, surface_regions(s, intersection_graph(s, tool)), keep=0)
 
 
-def reference(mesh, offset, rise):
-    """Return vertex, probe and continuous maxima in units of H."""
+def extrema(mesh, offset, rise):
+    """Per-triangle vertex, probe and continuous maxima in units of H."""
     xyz = (mesh.vertices[mesh.triangles] - offset) / H
     # Dyadic UVs keep x and y exact throughout this sweep.
     np.testing.assert_array_equal(xyz[..., :2], 96 * mesh.uv)
@@ -30,15 +30,19 @@ def reference(mesh, offset, rise):
     end = 2 * rise * u * (1 - u) - xyz[..., 2]
     other = end[:, [1, 2, 0]]
     curvature = 2 * rise * (u - u[:, [1, 2, 0]]) ** 2
-    corners = np.abs(end).max()
+    corners = np.abs(end).max(axis=1)
     mid = (end + other) / 2 + curvature / 4
     center = end.mean(axis=1) + curvature.sum(axis=1) / 9
-    sampled = max(corners, np.abs(mid).max(), np.abs(center).max())
+    sampled = np.maximum.reduce((corners, np.abs(mid).max(axis=1), np.abs(center)))
     # At fixed u the residual is affine in v. Optimize each edge quadratic.
     t = np.divide(other - end, 2 * curvature, out=np.zeros_like(end), where=curvature > 0)
     t = np.clip(0.5 + t, 0, 1)
     peak = end + t * (other - end + curvature * (1 - t))
-    return corners, sampled, max(corners, peak.max())
+    return corners, sampled, np.maximum(corners, peak.max(axis=1))
+
+
+def reference(mesh, offset, rise):
+    return tuple(x.max() for x in extrema(mesh, offset, rise))
 
 
 def sweep(offset, check):
