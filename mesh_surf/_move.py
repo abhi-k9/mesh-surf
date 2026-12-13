@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from ._blocks import matrix_blocks
+from ._chart_coarsen import compact_motion_bound
 from ._lr import RefinementError
 from .panel import SplinePanel
 from .spline_mesh import SplineMesh
@@ -33,13 +34,26 @@ class PointMove:
         row = self._owner.basis(*site)
         return _offset(row, dict(self.motions))
 
-    def apply(self, *, max_motion=None, max_residual=None):
+    def position_bound(self):
+        """Tighten the global movement bound for compact chart handles."""
+        if self.stale:
+            raise ValueError("stale point move")
+        if isinstance(self._owner, SplineMesh):
+            return compact_motion_bound(self._owner, self._updates, self.deviation_bound)
+        return self.deviation_bound
+
+    def apply(self, *, max_motion=None, max_residual=None, max_deviation=None):
         """Commit the checked homogeneous rows and return moved control IDs."""
         if self.stale:
             raise ValueError("stale point move")
         for name, limit, value in (
             ("max_motion", max_motion, self.deviation_bound),
             ("max_residual", max_residual, self.residual),
+            (
+                "max_deviation",
+                max_deviation,
+                self.position_bound() if max_deviation is not None else None,
+            ),
         ):
             if limit is None:
                 continue

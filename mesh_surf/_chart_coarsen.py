@@ -74,6 +74,33 @@ def chart_error(detail, candidate, created, values, controls):
     bound = float(np.hypot.reduce(gain * residual / denominator, axis=1).max())
     if not np.isfinite(bound) or np.any(after[:, 3] <= 0):
         raise RefinementError("could not bound the change in surface position")
+    bound = _cell_bound(detail, delta, after, floor, bound, lo, hi)
+    slack = 128 * np.finfo(float).eps * np.max(hi - lo)
+    return bound, max(0.0, bound - slack)
+
+
+def compact_motion_bound(surface, updates, fallback):
+    """Bound fixed-weight moves when only compact chart functions change."""
+    changes = dict(updates)
+    charts = {f for i in changes for f in surface.control_charts(i)}
+    bound = 0.0
+    for f in charts:
+        detail = surface._chart_detail(f)
+        if detail is None or detail.lr is None:
+            return fallback
+        ids = detail.lr.ids.values()
+        before = np.array([surface._values[i] for i in ids])
+        after = np.array([changes.pop(i, surface._values[i]) for i in ids])
+        other = surface._chart_controls(f).difference(detail.handles)
+        floor = min(surface._values[i][3] for i in other)
+        bound = max(bound, _cell_bound(detail, after - before, after, floor, fallback))
+    # A shared or noncompact control may have moved as well.
+    return fallback if changes else bound
+
+
+def _cell_bound(detail, delta, after, floor, bound, lo=None, hi=None):
+    old = detail.lr
+    gain = detail.gain
     # Combine the signed residuals before taking absolute values. On a
     # detail cell the profile and its weight contribution are bicubic.
     # Their Bernstein coefficients enclose the ratio when the denominator
@@ -90,8 +117,12 @@ def chart_error(detail, candidate, created, values, controls):
         if np.any(w <= 0) or not np.isfinite(w).all():
             local = bound
             break
-        r = np.maximum(*(np.abs(d[:, :3] - x * d[:, 3:]) for x in (lo, hi)))
-        local = max(local, float(np.hypot.reduce(r / w, axis=1).max()))
-    bound = min(bound, local)
-    slack = 128 * np.finfo(float).eps * np.max(hi - lo)
-    return bound, max(0.0, bound - slack)
+        if lo is None:
+            r = d[:, :3]
+        else:
+            r = np.maximum(*(np.abs(d[:, :3] - x * d[:, 3:]) for x in (lo, hi)))
+        value = float(np.hypot.reduce(r / w, axis=1).max())
+        if not np.isfinite(value):
+            return bound
+        local = max(local, value)
+    return min(bound, local)

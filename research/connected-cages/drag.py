@@ -50,12 +50,14 @@ def audit():
     u, v = np.mgrid[0:1:65j, 0:1:65j]
     remote = s.point(1, u, v)
     local = s.point(0, u, v)
-    p.apply(max_residual=1e-13)
+    bound = p.position_bound()
+    p.apply(max_residual=1e-13, max_deviation=bound)
     observed = np.array([s.point(*site) for site in sites]) - old
     assert abs(observed - requested).max() < 1e-13
     assert np.array_equal(remote, s.point(1, u, v))
     peak = np.linalg.norm(local - s.point(0, u, v), axis=2).max()
-    assert 0 < peak <= p.deviation_bound
+    assert 0 < peak <= bound < p.deviation_bound
+    print("cell bound", bound)
     print("sites", len(sites), "controls", len(ids), "rank", rank)
     print(
         "motion error",

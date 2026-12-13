@@ -383,9 +383,12 @@ class SplineMesh:
             anchors = self._vertex_windows(self._base.face_point_id(f))
         return self._insert(("face", f), anchors)
 
-    def _chart_basis(self, chart):
+    def _chart_detail(self, chart):
         f = valid_id(chart, len(self._topology.faces), "chart")
-        detail = self._details.get(("face" if self._base is self._topology else "chart", f))
+        return self._details.get(("face" if self._base is self._topology else "chart", f))
+
+    def _chart_basis(self, chart):
+        detail = self._chart_detail(chart)
         return detail.lr if detail else None
 
     def chart_segments(self, chart):

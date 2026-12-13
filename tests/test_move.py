@@ -214,3 +214,30 @@ class MoveTests(unittest.TestCase):
         left.apply()
         with self.assertRaisesRegex(ValueError, "stale"):
             editor.plan_normal([0.02, 0])
+
+    def test_compact_bound_on_several_charts(self):
+        s = mixed(corner_rule="g2")
+        sites = [(4, 0.51, 0.5), (2, 0.48, 0.49)]
+        controls = []
+        for f, _, _ in sites:
+            controls.extend(s.insert_segment(f, "v", 0.47).created)
+        for i in controls[::6]:
+            s.set_weight(i, 1.6)
+        u, v = np.mgrid[0:1:43j, 0:1:43j]
+        old = [s.point(f, u, v) for f, _, _ in sites]
+        p = plan_point_moves(
+            s, sites, [[0, 0, 0.02], [0, 0.03, 0]], relative=True, controls=controls
+        )
+        bound = p.position_bound()
+        self.assertLess(bound, p.deviation_bound)
+        with self.assertRaisesRegex(RefinementError, "max_deviation"):
+            p.apply(max_deviation=bound / 2)
+        self.assertFalse(p.stale)
+        p.apply(max_deviation=bound)
+        for x, (f, _, _) in zip(old, sites):
+            self.assertLessEqual(np.linalg.norm(x - s.point(f, u, v), axis=2).max(), bound)
+        with self.assertRaisesRegex(ValueError, "stale"):
+            p.position_bound()
+        for surface, site in [(s, sites[0]), (panel(), (0.5, 0.6))]:
+            p = plan_point_move(surface, site, [0, 0, 0.1], relative=True)
+            self.assertEqual(p.deviation_bound, p.position_bound())
