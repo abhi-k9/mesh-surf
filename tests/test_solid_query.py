@@ -52,6 +52,22 @@ class SolidQueryTests(unittest.TestCase):
             self.assertTrue(np.isin(result.faces[result.components == i], c.faces).all())
         return result
 
+    def test_unsigned_source_enclosures(self):
+        meshes, joins = box()
+        s = classify_solid(
+            assemble_shell(
+                *[replace(m, error_bounds=np.full(2, 0.01)) for m in meshes], joins=joins
+            )
+        )
+        pts = np.array([[[0.5, 0.5, 0.5], [0.5, 0.5, 1], [0.5, 0.5, 2]]])
+        r = self.checked(s, pts)
+        assert_allclose(
+            r.source_distance_bounds, [[[0.49, 0.51], [0, 0.01], [0.99, 1.01]]], atol=1e-15
+        )
+        self.assertEqual(query_solid(s, pts[0, 0]).source_distance_bounds.shape, (2,))
+        self.assertEqual(query_solid(s, pts[:0]).source_distance_bounds.shape, (0, 3, 2))
+        self.assertIsNone(query_solid(solid(cube(1)), pts).source_distance_bounds)
+
     def test_nested_layers_and_face_ties(self):
         s = solid(cube(5), cube(3), cube(1))
         x = [0, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 6]
