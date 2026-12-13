@@ -52,3 +52,19 @@ class ChartEditTests(unittest.TestCase):
         self.assertEqual(s.chart_knots(3), {})
         with self.assertRaisesRegex(ValueError, "chart"):
             s.chart_segments(8)
+
+    def test_cursor_insertion(self):
+        for axis in ("u", "v"):
+            s = mixed()
+            site = (4, 0.53125, 0.53125)
+            old = s.point(*site)
+            p = s.plan_insertion(*site, axis=axis)
+            self.assertEqual(p.actual.end - p.actual.start, 0.25)
+            self.assertLess(p.requested.end - p.requested.start, 0.25)
+            p.apply()
+            np.testing.assert_allclose(s.point(*site), old, atol=1e-13)
+            self.assertGreater(max(s.basis(*site).get(k, 0) for k in p.created), 0)
+            with self.assertRaisesRegex(ValueError, "knot"):
+                s.plan_insertion(*site, axis=axis)
+        with self.assertRaisesRegex(ValueError, "cursor"):
+            s.plan_insertion(0, 0.25, 0.5)

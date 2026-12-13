@@ -3,6 +3,7 @@
 from bisect import bisect_left, bisect_right
 from collections import Counter
 from functools import lru_cache
+from heapq import merge
 from itertools import pairwise, product
 from typing import NamedTuple
 
@@ -193,6 +194,26 @@ class KnotMesh:
                 )
             )
         return self.split(tensor_basis(*full, degrees))
+
+
+def extensions(mesh, line, cursor=None):
+    """Yield possible transverse spans in increasing length and cursor distance."""
+    d, x, lo, hi, _ = line
+    endpoints = [
+        y for y in mesh.coordinates[1 - d] if any(a <= x <= b for a, b, _ in mesh.lines[1 - d, y])
+    ]
+    lower, upper = mesh.domain.span(1 - d)
+    left = [a for a in reversed(endpoints) if a <= lo and (a != cursor or a == lower)]
+    right = [b for b in endpoints if b >= hi and (b != cursor or b == upper)]
+
+    # Merge by increasing length without materializing every endpoint pair.
+    def from_left(a):
+        for b in right:
+            distance = 0 if cursor is None else abs((cursor - a) - (b - cursor))
+            yield b - a, distance, a, b
+
+    for _, _, a, b in merge(*(from_left(a) for a in left)):
+        yield a, b
 
 
 class CellIndex:

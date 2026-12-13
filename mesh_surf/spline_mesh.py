@@ -1,6 +1,7 @@
 """A single rational control basis over connected quad charts."""
 
 from collections import defaultdict
+from dataclasses import replace
 from operator import index
 
 import numpy as np
@@ -13,7 +14,7 @@ from ._curvature import principal_curvatures, shape_operator
 from ._detail import Detail, Window, fields_for
 from ._diagnostics import diagnostics
 from ._fan import CORNERS, extract, quadrangulate
-from ._lr import Line, RefinementError
+from ._lr import Line, RefinementError, extensions
 from ._mesh import Revision, Topology, edge, valid_id
 from ._patch import unit_normal
 from ._regions import check_chart
@@ -407,6 +408,30 @@ class SplineMesh:
         its LR expansion. Other controls, seams and chart coordinates survive.
         """
         return self.plan_segment(chart, axis, value, start, end, continuity=continuity).apply()
+
+    def plan_insertion(self, chart, u, v, *, axis="u"):
+        """Find the shortest admissible simple local split through a chart site."""
+        if axis not in ("u", "v"):
+            raise ValueError("axis must be 'u' or 'v'")
+        u, v = float(u), float(v)
+        if not (0.25 < u < 0.75 and 0.25 < v < 0.75):
+            raise ValueError("cursor must be inside the central half of the chart")
+        basis = self._chart_basis(chart) or ChartBasis.initial()
+        d = int(axis == "v")
+        x, across = (u, v) if d == 0 else (v, u)
+        layout = basis.layout
+        mesh = layout.mesh
+        if any(a <= across <= b for a, b, _ in mesh.lines.get((d, x), ())):
+            raise RefinementError("cursor is on a knot in this direction")
+        cell = mesh.cells[layout.index.scalar(u, v, "++", mesh.domain)]
+        request = Line(d, x, *cell.span(1 - d), 1)
+        for a, b in extensions(mesh, request, across):
+            try:
+                plan = self.plan_segment(chart, axis, x, a, b)
+            except RefinementError:
+                continue
+            return replace(plan, requested=request)
+        raise RefinementError("no admissible extension found for this chart site")
 
     def plan_segment(self, chart, axis, value, start=0.25, end=0.75, *, continuity=2):
         """Preview chart activation or a local increase in knot multiplicity."""

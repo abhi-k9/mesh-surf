@@ -1,7 +1,6 @@
 """A flat, locally refinable rational B-spline control cage on one parameter chart."""
 
 from dataclasses import dataclass, field
-from heapq import merge
 from operator import index
 
 import numpy as np
@@ -16,6 +15,7 @@ from ._lr import (
     Layout,
     Line,
     RefinementError,
+    extensions,
     minimum_order,
     tensor_basis,
 )
@@ -470,26 +470,11 @@ class SplinePanel:
         return self._extend(line)
 
     def _extend(self, line, cursor=None):
-        d, x, lo, hi, _ = line
+        d, x = line.axis, line.value
         mesh = self._layout.mesh
         if line.multiplicity != 1 or any(m > 1 for _, _, m in mesh.lines.get((d, x), ())):
             raise ValueError("automatic extension is available only for simple refinement lines")
-        endpoints = [
-            y
-            for y in mesh.coordinates[1 - d]
-            if any(a <= x <= b for a, b, _ in mesh.lines[1 - d, y])
-        ]
-        lower, upper = mesh.domain.span(1 - d)
-        left = [a for a in reversed(endpoints) if a <= lo and (a != cursor or a == lower)]
-        right = [b for b in endpoints if b >= hi and (b != cursor or b == upper)]
-
-        # Merge by increasing length without materializing every endpoint pair.
-        def extensions(a):
-            for b in right:
-                distance = 0 if cursor is None else abs((cursor - a) - (b - cursor))
-                yield b - a, distance, a, b
-
-        for _, _, a, b in merge(*(extensions(a) for a in left)):
+        for a, b in extensions(mesh, line, cursor):
             try:
                 return self._make_plan(line, Line(d, x, a, b, 1))
             except RefinementError:
