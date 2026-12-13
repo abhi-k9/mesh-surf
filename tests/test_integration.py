@@ -8,8 +8,10 @@ from mesh_surf import SplinePanel, surface_area
 
 if __package__:
     from .test_panel import cylinder
+    from .test_trim import whole
 else:
     from test_panel import cylinder
+    from test_trim import whole
 
 
 class CenteredTests(unittest.TestCase):
@@ -29,3 +31,10 @@ class CenteredTests(unittest.TestCase):
         r = surface_area(fold, method="centered", area_tolerance=0.001)
         self.assertTrue(r.lower <= 1 <= r.upper)
         self.assertTrue(r.converged)
+
+    def test_triangle_centers(self):
+        trim = whole(cylinder())
+        r = surface_area(trim, area_tolerance=0.1, method="centered", max_elements=200)
+        self.assertTrue(r.converged)
+        self.assertTrue(r.lower <= np.pi / 2 <= r.upper)
+        self.assertFalse(surface_area(trim, area_tolerance=0.1, max_elements=200).converged)
