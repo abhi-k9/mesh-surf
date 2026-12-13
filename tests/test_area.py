@@ -10,10 +10,12 @@ if __package__:
     from .test_creases import ridge
     from .test_panel import cylinder
     from .test_spatial import sheet
+    from .test_spline_mesh import mixed
 else:
     from test_creases import ridge
     from test_panel import cylinder
     from test_spatial import sheet
+    from test_spline_mesh import mixed
 
 
 class AreaTests(unittest.TestCase):
@@ -59,3 +61,18 @@ class AreaTests(unittest.TestCase):
         for bad in (0, -1.0, np.nan, np.inf):
             with self.assertRaisesRegex(ValueError, "area_tolerance"):
                 surface_area(s, area_tolerance=bad)
+
+    def test_all_mixed_charts_share_one_accuracy_budget(self):
+        mesh = mixed(corner_rule="g2")
+        parts = [surface_area(mesh, chart=i) for i in range(7)]
+        whole = surface_area(mesh)
+        self.assertAlmostEqual(whole.lower, sum(x.lower for x in parts))
+        self.assertAlmostEqual(whole.upper, sum(x.upper for x in parts))
+        limited = surface_area(mesh, area_tolerance=1e-5, max_elements=200)
+        self.assertLessEqual(limited.elements_checked, 200)
+        self.assertLess(limited.width, whole.width)
+        self.assertEqual(limited.reason, "element_limit")
+        with self.assertRaisesRegex(ValueError, "chart"):
+            surface_area(mesh, (0.1, 0.5, 0.1, 0.8))
+        with self.assertRaisesRegex(ValueError, "max_elements"):
+            surface_area(mesh, max_elements=2)

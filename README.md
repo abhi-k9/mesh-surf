@@ -481,7 +481,7 @@ on_floor = surface_regions(floor, g, side="second")
 
 ## Measure surface area
 
-`surface_area(surface, bounds)` returns numerical `lower` and `upper` area bounds in squared model units. Supply a native rectangle `(u0, u1, v0, v1)` or omit it for the full panel. Use `chart=0` for one mesh chart. The method integrates the length of the tangent cross product, splitting at cell boundaries. Overlapping parameter regions count with multiplicity. These floating-point enclosures use a numerical margin.
+`surface_area(surface, bounds)` returns numerical `lower` and `upper` area bounds in squared model units. Supply a native rectangle `(u0, u1, v0, v1)` or omit it for the full panel. For a connected cage, `surface_area(mesh)` includes every chart once under a shared work budget. Use `chart=0` for one mesh chart. A rectangular mesh window requires an explicit chart. The method integrates the length of the tangent cross product, splitting at cell boundaries. Overlapping parameter regions count with multiplicity. These floating-point enclosures use a numerical margin.
 
 Set `area_tolerance` to request an absolute interval width. Without it the initial cell enclosures are returned. `max_depth` (8) and `max_elements` (100000) limit refinement. The latter counts initial elements and every evaluated child. A budget too small to cover the initial domain raises `ValueError`. Otherwise inspect `converged`, `reason` and `width`. Even an unfinished check covers the whole requested domain.
 

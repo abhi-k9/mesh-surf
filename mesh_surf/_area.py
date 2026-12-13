@@ -9,6 +9,8 @@ from ._cell_bounds import native_cells, overlaps
 from ._normal_bounds import _cross_box
 from ._normal_cone import _window
 from ._spatial import count
+from ._tessellate import _groups
+from .spline_mesh import SplineMesh
 
 
 @dataclass(frozen=True)
@@ -74,11 +76,11 @@ def _quarters(boxes):
     return np.stack((a, b), axis=2).reshape(-1, 2, 2)
 
 
-def _integrate(elements, evaluate, tolerance, depth, limit):
+def _integrate(elements, labels, evaluate, tolerance, depth, limit):
     n = len(elements)
     if n > limit:
         raise ValueError("max_elements is too small for the initial cells")
-    values = evaluate(elements)
+    values = evaluate(elements, labels)
     levels = np.zeros(n, dtype=int)
     checked = n
     best = (0.0, np.inf)
@@ -106,7 +108,9 @@ def _integrate(elements, evaluate, tolerance, depth, limit):
             return AreaBounds(*best, checked, "parameter_precision")
         keep = np.ones(len(elements), dtype=bool)
         keep[rows] = False
-        values = np.concatenate((values[keep], evaluate(children)))
+        owners = labels[rows].repeat(4)
+        values = np.concatenate((values[keep], evaluate(children, owners)))
+        labels = np.concatenate((labels[keep], owners))
         elements = np.concatenate((elements[keep], children))
         levels = np.r_[levels[keep], np.repeat(levels[rows] + 1, 4)]
         checked += len(children)
@@ -115,7 +119,7 @@ def _integrate(elements, evaluate, tolerance, depth, limit):
 def surface_area(
     surface, bounds=None, *, chart=None, area_tolerance=None, max_depth=8, max_elements=100000
 ):
-    """Enclose area over a panel or one mesh chart in native coordinates.
+    """Enclose area over a panel, mesh or one mesh chart in native coordinates.
 
     Integrates the absolute Jacobian. Overlapping parameter regions count
     with multiplicity. No tessellation or direction of projection is needed.
@@ -126,15 +130,25 @@ def surface_area(
         area_tolerance = float(area_tolerance)
     depth = count(max_depth, "max_depth")
     limit = count(max_elements, "max_elements")
-    selected, rect = _window(surface, bounds, chart)
-    key = -1 if chart is None else chart
-    cells = native_cells(surface, selected, surface._origin, second_order=False)[key]
-    roots = _roots(cells, rect)
+    if isinstance(surface, SplineMesh) and chart is None and bounds is None:
+        selected = None
+        rect = np.array((0.0, 1.0, 0.0, 1.0))
+    else:
+        selected, rect = _window(surface, bounds, chart)
+    cells = native_cells(surface, selected, surface._origin, second_order=False)
+    roots = {key: _roots(group, rect) for key, group in cells.items()}
+    labels = np.concatenate(
+        [np.full(len(boxes), key, dtype=np.intp) for key, boxes in roots.items()]
+    )
+    elements = np.concatenate(list(roots.values()))
 
-    def evaluate(boxes):
-        return np.concatenate(
-            [_measure(cells, boxes[i : i + 512]) for i in range(0, len(boxes), 512)]
-        )
+    def evaluate(boxes, owners):
+        result = np.empty((len(boxes), 2))
+        for key, group in _groups(owners):
+            for i in range(0, len(group), 512):
+                rows = group[i : i + 512]
+                result[rows] = _measure(cells[key], boxes[rows])
+        return result
 
     with np.errstate(all="ignore"):
-        return _integrate(roots, evaluate, area_tolerance, depth, limit)
+        return _integrate(elements, labels, evaluate, area_tolerance, depth, limit)
