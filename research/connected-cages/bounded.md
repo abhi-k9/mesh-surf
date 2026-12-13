@@ -67,6 +67,8 @@ With the default budget, the cubic used 18.71 splits on average and at most 37. 
 
 ## Translation and precision
 
+The table below records the [original world-coordinate implementation](https://github.com/abhi-k9/mesh-surf/tree/1fb5918a1e616522346a2c651051f63bf2887279). The [follow-up study](precision.md) runs the same experiment with a local frame for each surface and an independent reference for the rounded inputs.
+
 The audit rotates a radius-two rational quarter cylinder and translates it by $(a,-a,a+6)$. Each run checks 24 points against the analytic radial and axial distance, including four points on the cylinder axis. All 72 intervals contained their references.
 
 | Offset $a$ | Met a $10^{-8}$ gap | Maximum gap | Maximum distance error |
@@ -75,11 +77,9 @@ The audit rotates a radius-two rational quarter cylinder and translates it by $(
 | 1,000 | 24/24 | 9.74e-9 | 1.03e-13 |
 | 1,000,000 | 0/24 | 9.05e-7 | 1.20e-10 |
 
-At the largest offset every query reported `precision_limit`. The world-coordinate rounding margins dominate the requested tolerance even when the returned positions are accurate. When the upper allowance alone exceeds the goal, the solver continues until the gap is within eight such allowances or another limit intervenes. This allows it to correct a poor initial solution first.
+At the largest offset every query originally reported `precision_limit`. The world-coordinate rounding margins dominate the requested tolerance even when the returned positions are accurate. When the upper allowance alone exceeds the goal, the solver continues until the gap is within eight such allowances or another limit intervenes. This allows it to correct a poor initial solution first.
 
-## Next step
-
-Evaluate the projection and its bounds in a common local coordinate frame before adding the model origin back to the reported XYZ. Account separately for input rounding, distance arithmetic and the precision of the final world position. Repeat the translation study with small features, extreme weights and competing minima, and compare with higher-precision references.
+The current [audit](bounded.py) checks the stored controls and probes using an [80-digit reference](_ruled_reference.py). At the largest offset all 24 queries now reach the requested gap. The two versions use the same factor of 512 machine epsilons in their distance allowances. The local calculation excludes the world translation from the scale.
 
 ## Reproduce
 

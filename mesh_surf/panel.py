@@ -248,14 +248,15 @@ class SplinePanel:
             return np.array([self._layout.index.scalar(u[0], v[0], side, self.domain)])
         return self._layout.index.locate(u, v, side, self.domain)
 
-    def _evaluate(self, u, v, side, order):
+    def _evaluate(self, u, v, side, order, *, local=False):
         u, v = np.broadcast_arrays(np.asarray(u, dtype=float), np.asarray(v, dtype=float))
         shape = u.shape + (3,)
         u, v = u.ravel(), v.ravel()
         ids = self._locate(u, v, side)
         if len(u) == 1:
             values = evaluate([self._cell(ids[0])], None, u, v, order)
-            values[0][:] += self._origin
+            if not local:
+                values[0][:] += self._origin
             return tuple(a.reshape(shape) for a in values)
         result = np.empty(((1, 3, 6)[order], len(u), 3))
         # Bound the workspace of the per-sample control net gather.
@@ -265,7 +266,8 @@ class SplinePanel:
             unique, inverse = np.unique(ids[part], return_inverse=True)
             cells = [self._cell(i) for i in unique]
             result[:, part] = evaluate(cells, inverse, u[part], v[part], order)
-        result[0] += self._origin
+        if not local:
+            result[0] += self._origin
         return tuple(a.reshape(shape) for a in result)
 
     def point(self, u, v, *, side="++"):

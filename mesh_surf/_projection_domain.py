@@ -68,7 +68,7 @@ def _wide(tangent):
 
 def _cells(surface, args, depth, retain):
     """Spend extra starts where a tangent can turn back inside a single cell."""
-    for root in roots(surface, args or None, derivative_widths=retain):
+    for root in roots(surface, args or None, derivative_widths=retain, local=True):
         stack = [root]
         while stack:
             part = stack.pop()
@@ -100,6 +100,8 @@ def _bounds(root, triangles):
 
 @dataclass
 class Domain:
+    """All XYZ samples, evaluations and boxes omit the source's world origin."""
+
     surface: object
     args: tuple
     regions: np.ndarray
@@ -117,18 +119,20 @@ class Domain:
         return self.args[0] if self.args else -1
 
     def point(self, uv):
-        return self.surface.point(*self.args, *uv.T)
+        return self.surface._evaluate(*self.args, *uv.T, "++", 0, local=True)[0]
 
     def derivatives(self, rows, uv):
         """Approach each upper cell endpoint from its interior."""
         minus = uv == self.high[rows]
         if not minus.any():
-            return self.surface.derivatives(*self.args, *uv.T)
+            return self.surface._evaluate(*self.args, *uv.T, "++", 2, local=True)
         fields = np.empty((6, len(rows), 3))
         for code, side in enumerate(("++", "+-", "-+", "--")):
             mask = (2 * minus[:, 0] + minus[:, 1]) == code
             if mask.any():
-                fields[:, mask] = self.surface.derivatives(*self.args, *uv[mask].T, side=side)
+                fields[:, mask] = self.surface._evaluate(
+                    *self.args, *uv[mask].T, side, 2, local=True
+                )
         return fields
 
 
@@ -166,7 +170,7 @@ def domains(view, depth, *, retain=False):
         # Include corners explicitly even when the surface has a singular jet.
         center = triangles[:, 0] + (triangles[:, 1:] - triangles[:, :1]).sum(axis=1) / 3
         samples = np.concatenate((triangles, center[:, None]), axis=1)
-        xyz = view.surface.point(*args, *samples.transpose(2, 0, 1))
+        xyz = view.surface._evaluate(*args, *samples.transpose(2, 0, 1), "++", 0, local=True)[0]
         yield Domain(
             view.surface,
             args,

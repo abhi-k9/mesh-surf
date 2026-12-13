@@ -95,15 +95,15 @@ def _chords(triangles, xyz, points, owners, widths):
     return np.where(np.isfinite(result), result, 0.0)
 
 
-def upper_bounds(points, distance):
+def upper_bounds(points, distance, scale):
     """Outward allowance for a rounded feasible point and its norm."""
-    magnitude = np.maximum(abs(points).max(axis=1), distance)
+    magnitude = np.maximum(np.maximum(abs(points).max(axis=1), distance), scale)
     return np.nextafter(distance + _PAD * magnitude, np.inf)
 
 
-def _support(pieces, points, witnesses):
+def _support(pieces, points, directions):
     """Project every coefficient box along a candidate separating direction."""
-    n = witnesses - points
+    n = directions
     scale = abs(n).max(axis=1)
     n = n / np.where(scale > 0, scale, 1.0)[:, None]
     norm = length(n)
@@ -114,14 +114,14 @@ def _support(pieces, points, witnesses):
     return np.einsum("ijk,ik->ij", extreme - points[:, None, :], n).min(axis=1)
 
 
-def lower_bounds(pieces, points, witnesses, triangles, xyz, owners):
+def lower_bounds(pieces, points, directions, triangles, xyz, owners):
     """One lower bound per cell/query pair. owners maps triangles to pairs."""
     lo = np.array([s.lower for s in pieces])
     hi = np.array([s.upper for s in pieces])
     widths = np.array([s.widths for s in pieces])
     with np.errstate(over="ignore", under="ignore", invalid="ignore", divide="ignore"):
         lower = length(np.maximum(0, np.maximum(lo - points, points - hi)))
-        lower = np.maximum(lower, _support(pieces, points, witnesses))
+        lower = np.maximum(lower, _support(pieces, points, directions))
         lower = np.maximum(lower, _chords(triangles, xyz, points, owners, widths))
         # Every piece here belongs to the same native cell. An edited
         # nonpolynomial profile is absent from its base Bernstein net.

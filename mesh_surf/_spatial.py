@@ -228,8 +228,9 @@ def cage_bounds(surface):
     )
 
 
-def _groups(surface, charts, second_order):
+def _groups(surface, charts, second_order, local):
     """Snapshot the current cell nets, local knots and active handle changes."""
+    origin = np.zeros(3) if local else surface._origin
     orders = _ORDERS if second_order else _ORDERS[:3]
     if isinstance(surface, SplinePanel):
         for i, box in enumerate(surface.cells):
@@ -242,13 +243,11 @@ def _groups(surface, charts, second_order):
                 for i, j in orders
             }
             scale = (
-                np.abs(surface._origin)
+                np.abs(origin)
                 + np.abs(cell.origin)
                 + np.max(np.abs(cell.net[..., :3] / cell.net[..., 3:]), axis=(0, 1))
             )
-            source = _Source(
-                surface, None, surface._origin + cell.origin, cell.net[..., 3].min(), scale
-            )
+            source = _Source(surface, None, origin + cell.origin, cell.net[..., 3].min(), scale)
             yield source, [box], nets
     else:
         size = len(surface._topology.faces)
@@ -261,17 +260,17 @@ def _groups(surface, charts, second_order):
                 for detail in surface._in_cell.get(key, ()):
                     ids.update(detail.handles)
                 h = np.array([surface._values[i] for i in ids])
-                scale = np.max(np.abs(h[:, :3] / h[:, 3:]), axis=0) + np.abs(surface._origin)
+                scale = np.max(np.abs(h[:, :3] / h[:, 3:]), axis=0) + np.abs(origin)
                 details = (
                     (changes, corner, surface._regular.get(key), surface.corner_rule == "g2")
                     if changes
                     else None
                 )
-                source = _Source(surface, chart, surface._origin, h[:, 3].min(), scale, details)
+                source = _Source(surface, chart, origin, h[:, 3].min(), scale, details)
                 yield source, cells, nets
 
 
-def roots(surface, charts=None, *, second_order=False, derivative_widths=False):
+def roots(surface, charts=None, *, second_order=False, derivative_widths=False, local=False):
     """Batch polynomial cells of matching degree, keeping detail maps local."""
     batch = []
 
@@ -281,7 +280,7 @@ def roots(surface, charts=None, *, second_order=False, derivative_widths=False):
         nets = {k: np.concatenate([g[k] for _, _, g in batch]) for k in batch[0][2]}
         return _pieces(sources, cells, nets, 0, derivative_widths=derivative_widths)
 
-    for source, cells, nets in _groups(surface, charts, second_order):
+    for source, cells, nets in _groups(surface, charts, second_order, local):
         if batch and (
             source.details
             or len(batch) >= 256
