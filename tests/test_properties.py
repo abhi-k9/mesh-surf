@@ -81,3 +81,18 @@ class PropertyTests(unittest.TestCase):
         )
         self.assertEqual(p.reason, "element_limit")
         self.assertIn("area", p.unmet)
+
+    def test_mass_target(self):
+        r = surface_properties(
+            cylinder(), density=4, mass_tolerance=0.04, subdivision="directional"
+        )
+        self.assertTrue(r.converged)
+        self.assertLessEqual(r.mass.width, 0.04)
+        self.assertEqual(r.mass.error_interval(2 * np.pi)[0], 0)
+        self.assertEqual(r.mass.elements_checked, r.area.elements_checked)
+        limited = surface_properties(
+            cylinder(), density=100, mass_tolerance=0.1, area_tolerance=0.1, max_elements=85
+        )
+        self.assertEqual(limited.unmet, ("mass",))
+        self.assertEqual(limited.mass.reason, "element_limit")
+        self.assertTrue(limited.area.converged)
