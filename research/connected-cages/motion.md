@@ -37,3 +37,7 @@ Run `PYTHONPATH=. python research/connected-cages/motion.py --audit`. A compact 
 | G² | 0.13498 | 0.18931 | 0.14918 | 88 |
 
 All three checks clear after adaptive subdivision. The script also tests a collapsing flat square with identical endpoint normals. Sampling supplies a lower estimate of the maximum angle. The upper estimates use floating-point interval arithmetic with numerical margins and no directed rounding. A clear result concerns the affected regions along a straight drag. It gives no global injectivity guarantee.
+
+## Shorten a drag
+
+`move.scaled(fraction)` previews a fraction between zero and one from the original cage. This scales every requested offset, including zero offsets at pins. The preview recomputes residuals after rounding. Check the shortened move with its own guard.

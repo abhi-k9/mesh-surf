@@ -24,10 +24,25 @@ class PointMove:
     _owner: object = field(repr=False)
     _revision: object = field(repr=False)
     _updates: tuple = field(repr=False)
+    _rows: tuple = field(repr=False)
+    _requested: np.ndarray = field(repr=False)
 
     @property
     def stale(self):
         return self._owner._revision is not self._revision
+
+    def scaled(self, fraction):
+        """Produce a new preview at a fraction of this straight drag."""
+        if self.stale:
+            raise ValueError("stale point move")
+        if np.ndim(fraction) or np.iscomplexobj(fraction) or not 0 <= float(fraction) <= 1:
+            raise ValueError("fraction must be a scalar in [0,1]")
+        factor = float(fraction)
+        if factor == 1:
+            return self
+        ids = [i for i, _ in self.motions]
+        delta = (factor * np.asarray(d) for _, d in self.motions)
+        return _preview(self._owner, ids, delta, self._rows, factor * self._requested, self.rank)
 
     def offset_at(self, *site):
         """Predict the displacement at any scalar site before committing."""
@@ -147,7 +162,15 @@ def _preview(surface, ids, displacements, rows, requested, rank):
     if not np.isfinite(residual) or not np.isfinite(bound):
         raise RefinementError("point move exceeds floating-point range")
     return PointMove(
-        tuple(motions), bound, residual, rank, surface, surface._revision, tuple(updates)
+        tuple(motions),
+        bound,
+        residual,
+        rank,
+        surface,
+        surface._revision,
+        tuple(updates),
+        tuple(rows),
+        requested.copy(),
     )
 
 
