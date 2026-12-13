@@ -6,7 +6,12 @@ import numpy as np
 from area import cylinder
 from creases import whole
 
-from mesh_surf import facet_mass_properties, surface_area, surface_centroid
+from mesh_surf import (
+    facet_mass_properties,
+    surface_area,
+    surface_centroid,
+    surface_inertia,
+)
 
 
 def reference():
@@ -24,7 +29,9 @@ def audit():
     mass, center, tensor = reference()
     area = surface_area(s, area_tolerance=0.001, method="centered", subdivision="directional")
     centroid = surface_centroid(s, tolerance=0.001, max_depth=10)
-    assert area.converged and centroid.converged
+    inertia = surface_inertia(s, tolerance=0.001, max_depth=10)
+    assert area.converged and centroid.converged and inertia.converged
+    assert inertia.error_interval(tensor)[0] == 0
     previous = np.full(3, np.inf)
     for chord in (1.0, 0.1, 0.01, 0.001):
         mesh = view.tessellate(chord_tolerance=chord)
@@ -37,8 +44,12 @@ def audit():
             ]
         )
         for bound, error in zip(
-            (area.error_interval(p.mass), centroid.error_interval(p.centroid)),
-            errors[:2],
+            (
+                area.error_interval(p.mass),
+                centroid.error_interval(p.centroid),
+                inertia.error_interval(p.inertia),
+            ),
+            errors,
             strict=True,
         ):
             assert bound[0] <= error <= bound[1]

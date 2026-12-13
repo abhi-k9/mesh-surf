@@ -11,6 +11,6 @@ For a unit-radius quarter cylinder of height one and unit areal density, the are
 | 0.01 | 56 | 0.00254 | 0.00295 | 0.00327 |
 | 0.001 | 640 | 0.00016 | 0.00018 | 0.00021 |
 
-Every error decreased in this example. Chord tolerance alone does not bound mass error on arbitrary geometry. The audit checks area and centroid discrepancies independently against numerical intervals from the rational spline.
+Every error decreased in this example. Chord tolerance alone does not bound mass error on arbitrary geometry. The audit checks area, centroid and inertia discrepancies independently against numerical intervals from the rational spline.
 
 For a triangular sheet the corner barycentric products integrate to the triangle area times 1/6 for squares or 1/12 for distinct corners. For a closed volume take oriented tetrahedra to the origin. The corresponding factors are 1/10 and 1/20 times signed volume. Both cases use integer coordinates on a common binary lattice per block. Sheet areas are first rounded to floating point. Volume determinants retain their exact integer numerators. The accumulator converts only the final mass, center and centroidal tensor to floating point.
