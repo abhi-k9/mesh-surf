@@ -1,11 +1,18 @@
 """Full-domain angular checks on rational spline facets."""
 
 import unittest
+from dataclasses import replace
 from unittest.mock import patch
 
 import numpy as np
 
-from mesh_surf import SplinePanel, intersection_graph, synchronize_trims
+from mesh_surf import (
+    SplinePanel,
+    assemble_shell,
+    classify_solid,
+    intersection_graph,
+    synchronize_trims,
+)
 from mesh_surf import _tessellate as tess
 from mesh_surf._bounds import Bounds
 from mesh_surf._cell_bounds import native_cells, overlaps
@@ -15,6 +22,7 @@ if __package__:
     from .test_chart_batches import edited
     from .test_creases import ridge
     from .test_panel import cylinder
+    from .test_shell import box
     from .test_spatial import bowl, plane
     from .test_sync import views
     from .test_trim import whole
@@ -22,6 +30,7 @@ else:
     from test_chart_batches import edited
     from test_creases import ridge
     from test_panel import cylinder
+    from test_shell import box
     from test_spatial import bowl, plane
     from test_sync import views
     from test_trim import whole
@@ -81,8 +90,8 @@ class NormalBoundTests(unittest.TestCase):
         angle = _cone(Bounds(lo, hi), center)[0]
         self.assertAlmostEqual(angle, np.arctan(1 / 3), places=12)
         self.assertEqual(_cone(Bounds(lo, hi), -center)[0], np.pi)
-        for box in (Bounds(-lo, hi), Bounds(hi, lo), Bounds(lo, hi * np.nan)):
-            self.assertTrue(np.isinf(_cone(box, center)[0]))
+        for candidate in (Bounds(-lo, hi), Bounds(hi, lo), Bounds(lo, hi * np.nan)):
+            self.assertTrue(np.isinf(_cone(candidate, center)[0]))
 
     def test_virtual_children_bound_the_original_cylinder_chord(self):
         m = whole(cylinder()).tessellate(
@@ -139,3 +148,17 @@ class NormalBoundTests(unittest.TestCase):
         self.assertTrue(any(c.args[-1] and len(c.args[-1][0]) for c in spy.call_args_list))
         for key in ("triangles", "normal_bounds", "normal_errors", "corner_normals"):
             np.testing.assert_allclose(getattr(m, key), getattr(baseline, key), atol=1e-13)
+
+    def test_joined_normals_include_the_actual_facet_turn(self):
+        meshes, joins = box()
+        tagged = [replace(m, normal_bounds=np.zeros(2)) for m in meshes]
+        tagged[-1] = replace(tagged[-1], vertices=tagged[-1].vertices.copy())
+        # Move just one corner to tilt the adjacent triangles.
+        tagged[-1].vertices[0, 0] = 0.01
+        shell = assemble_shell(*tagged, joins=joins, tolerance=0.011)
+        self.assertGreaterEqual(shell.normal_bound, np.arctan(0.01))
+        self.assertFalse(shell.normal_bounds.flags.writeable)
+        self.assertIs(classify_solid(shell).normal_bounds, shell.normal_bounds)
+        self.assertIsNone(assemble_shell(tagged[0], meshes[1]).normal_bound)
+        with self.assertRaisesRegex(ValueError, "normal_bounds"):
+            assemble_shell(replace(tagged[0], normal_bounds=[-1.0, 0.0]))
