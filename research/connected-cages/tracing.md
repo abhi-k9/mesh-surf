@@ -51,7 +51,7 @@ $$
 | Opposite signs | `branch` | Two candidate tangent lines satisfy the quadratic contact equation. |
 | At least one numerically zero eigenvalue | `tangent` | Higher derivatives or a coincidence test may be needed. |
 
-These are local numerical indications. A shallow crossing, a gap below working precision, a contact on a domain boundary or a one-sided derivative at a knot can change the interpretation. The implementation stops at ambiguous contacts. It does not trace along a tangential line or choose a branch through a junction. The separate [singular intersection search](singular.md) locates such events and reports candidate directions and supported overlap regions.
+These are local numerical indications. A shallow crossing, a gap below working precision, a contact on a domain boundary or a one-sided derivative at a knot can change the interpretation. The implementation stops at ambiguous contacts. It does not trace along a tangential line or choose a branch through a junction. The separate [singular intersection search](singular.md) locates such events and reports candidate directions and supported overlap regions. The [intersection graph](graph.md) uses those directions to restart the marcher on each admissible ray and reconnect opposite ends.
 
 To avoid retracing, find nearby chords with a compatible chart pair, including equivalent smooth seam coordinates and swapped self sites. Correct a candidate in the seed's normal plane and check both sets of UV coordinates scaled by partial lengths. The regression suite separates two parallel sections only $2\times10^{-5}$ apart at a chord target of $10^{-4}$. This check remains heuristic, especially for nearly singular sheets and partial traces.
 

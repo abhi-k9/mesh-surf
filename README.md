@@ -364,9 +364,43 @@ if report.unresolved or report.truncated:
 
 Each point gives both evaluated sites in `contact`, the sine of the angle between the normals in `normal_sine` and the two one-sided derivative choices in `sides`. A mesh vertex can have several chart addresses. To search one surface against itself, omit the second argument. To compare two copies including their common area, pass separate objects. Use `first_charts` and `second_charts` to limit mesh queries.
 
-The defaults are `tolerance=1e-8`, `max_depth=4` per side and `max_pairs=20000`. The tolerance limits position error. Near misses must also pass a much tighter numerical residual test. Check `unresolved` and `truncated` even after finding a contact. The search handles selected overlap maps and leaves higher-order tangencies open. It does not connect branches or build trim loops.
+The defaults are `tolerance=1e-8`, `max_depth=4` per side and `max_pairs=20000`. The tolerance limits position error. Near misses must also pass a much tighter numerical residual test. Check `unresolved` and `truncated` even after finding a contact. The search handles selected overlap maps and leaves higher-order tangencies open. Use the [intersection graph](#follow-paths-through-intersection-junctions) to connect the regular branches.
 
 [See the geometry, numerical checks and limitations](research/connected-cages/singular.md)
+
+## Follow paths through intersection junctions
+
+Use `intersection_graph` to split the intersection at crossings and follow each curve through them. The two panels below meet along a vertical line and a horizontal line. Each line has two edges because it passes through a junction.
+
+```python
+from mesh_surf import SplinePanel, intersection_graph
+
+saddle = SplinePanel(
+    [[[u, v, (u - 0.3) * (v - 0.6)] for v in (0, 1)] for u in (0, 1)],
+    degree=1,
+)
+floor = SplinePanel([[[u, v, 0] for v in (0, 1)] for u in (0, 1)], degree=1)
+g = intersection_graph(saddle, floor)
+print(len(g.nodes), len(g.edges), len(g.paths()))  # 5 4 2
+
+for path in g.paths():
+    for span in g.path_spans(path):
+        uv_on_saddle = [q.first.uv for q in span]
+        uv_on_floor = [q.second.uv for q in span]
+        points = [q.first.point for q in span]
+
+if g.issues or any(r.unresolved or r.truncated for r in (g.search, g.singular)):
+    print("The graph may be incomplete")
+```
+
+- `g.nodes` records each node's `kind`, representative `contact`, incident `ends`, `degree` and paired `continuations`. A closed curve without junctions gets one `closed` node. A loop uses two ends at the same node. Isolated touches have degree zero.
+- Each edge has `start` and `end` indices into `g.nodes`. Its `spans` retain both chart addresses at smooth seams. A crease stops continuation even when two edges meet there.
+- `g.paths()` groups the edges into ordered traversals. An `EdgeEnd` identifies an edge by index and specifies which end to enter. `g.path_spans(path)` handles reversal and preserves the repeated samples at joins. Interpolate UV only within one span.
+- Omit the second surface for a self query. Use `isolate=True` to look for additional disconnected curves. The [tracing options](#trace-intersection-curves) for distance, step and search limits apply. Each search gets its own `max_pairs` budget. `g.singular.regions` holds supported area overlaps separately.
+
+This numerical graph can miss components. Higher-order contacts and nearly parallel crossings can leave paths incomplete. Check both search reports even when every attempted trace succeeded. A closed path can cross itself, so it may need splitting before use as a trim boundary.
+
+[Compare two junctions, a line crossing a circle and a figure eight](research/connected-cages/graph.md)
 
 ## Try a folded sheet with Catmull–Clark subdivision
 

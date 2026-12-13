@@ -26,7 +26,7 @@ class IntersectionCurve:
 
 @dataclass(frozen=True)
 class TraceIssue:
-    """Contact that could not start a regular arc."""
+    """Contact where tracing failed to start or complete an arc."""
 
     contact: Contact
     reason: str
@@ -148,7 +148,7 @@ def _check(a, b, sign, h, limits):
     return h * min(2.0, 0.9 * np.sqrt(limits.chord / max(sag, 0.01 * limits.chord)))
 
 
-def _advance(a, sign, h, start, limits):
+def _advance(a, sign, h, start, limits, targets=None):
     """Adaptive tangent prediction with a separate corrected midpoint test."""
     tangent, velocity = a.frame.tangent, a.frame.velocity
     tangent = sign * tangent
@@ -158,6 +158,12 @@ def _advance(a, sign, h, start, limits):
     for _ in range(24):
         if h <= tol:
             break
+        if targets is not None:
+            # Give the graph a chance to finish at a regular point on an
+            # incoming branch before predicting across the rank loss.
+            goal = targets(a, sign, h, limits)
+            if goal is not None:
+                return goal, None
         # Reuse the original point at closure. Subject the closing chord
         # to exactly the same accuracy and direction tests as any other.
         if (
@@ -178,11 +184,12 @@ def _advance(a, sign, h, start, limits):
     return None
 
 
-def _walk(seed, sign, limits):
+def _walk(seed, sign, limits, *, targets=None, step=None):
     """March one way. Each span stores both UV descriptions of its own ends."""
     a = seed
     spans = [[a]]
-    step = limits.step
+    if step is None:
+        step = limits.step
     for i in range(limits.steps + 1):
         if a.domain.on_crease(a.x):
             return spans, "crease"
@@ -220,11 +227,13 @@ def _walk(seed, sign, limits):
             return spans, "closed"
         if i == limits.steps:
             return spans, "step_limit"
-        next_step = _advance(a, sign, step, start, limits)
+        next_step = _advance(a, sign, step, start, limits, targets)
         if next_step is None:
             return spans, "unresolved"
         a, step = next_step
         spans[-1].append(a)
+        if step is None:
+            return spans, "branch"
         if a is start:
             return spans, "closed"
     raise AssertionError("unreachable")
@@ -259,6 +268,21 @@ def _sample(surfaces, contact, tol):
     return sample
 
 
+def _limits(tolerance, chord_tolerance, max_step, max_steps):
+    return _Limits(
+        _positive(tolerance, "tolerance"),
+        _positive(chord_tolerance, "chord_tolerance"),
+        np.inf if max_step is None else _positive(max_step, "max_step"),
+        count(max_steps, "max_steps"),
+    )
+
+
+def _remember(spans, traced):
+    for span in spans:
+        if len(span) > 1:
+            traced[span[0].domain.charts].append(_Span(span))
+
+
 def trace_intersections(
     first,
     second=None,
@@ -289,12 +313,7 @@ def trace_intersections(
     surfaces = (first, first if second is None else second)
     for surface in surfaces:
         selection(surface, None)
-    limits = _Limits(
-        _positive(tolerance, "tolerance"),
-        _positive(chord_tolerance, "chord_tolerance"),
-        np.inf if max_step is None else _positive(max_step, "max_step"),
-        count(max_steps, "max_steps"),
-    )
+    limits = _limits(tolerance, chord_tolerance, max_step, max_steps)
     search = None
     if seeds is not None and isolate:
         raise ValueError("isolate requests a search and cannot be used with explicit seeds")
@@ -307,12 +326,20 @@ def trace_intersections(
             isolate=isolate,
         )
         seeds = search.contacts
-    issues, curves, traced = [], [], defaultdict(list)
+    issues = []
+    curves = _regular(surfaces, seeds, limits, issues, defaultdict(list))
+    return TraceReport(tuple(curves), tuple(issues), search)
+
+
+def _regular(surfaces, seeds, limits, issues, traced, skip=None):
+    """Trace seeds outside the spans already visited by either search."""
     for contact in seeds:
         sample = _sample(surfaces, contact, limits.tolerance)
         seed = polish(sample, limits.precision(sample))
         if seed is None or seed.domain.shared(seed.x):
             issues.append(TraceIssue(sample.contact, "unresolved"))
+            continue
+        if skip is not None and skip(seed):
             continue
         if isinstance(seed.frame, str):
             issues.append(TraceIssue(seed.contact, seed.frame))
@@ -328,9 +355,5 @@ def trace_intersections(
         if not spans:
             issues.append(TraceIssue(seed.contact, end))
             continue
-        for span in spans:
-            traced[span[0].domain.charts].append(_Span(span))
-        curves.append(
-            IntersectionCurve(tuple(tuple(p.contact for p in span) for span in spans), start, end)
-        )
-    return TraceReport(tuple(curves), tuple(issues), search)
+        _remember(spans, traced)
+        yield IntersectionCurve(tuple(tuple(p.contact for p in span) for span in spans), start, end)

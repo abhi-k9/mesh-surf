@@ -85,7 +85,7 @@ The [regression suite](../../tests/test_singular.py) also covers two singular po
 
 This is a floating-point search. Large coordinate offsets, nearly parallel transverse crossings, small gaps, multiple roots and poor parameter conditioning can defeat it. A small residual at a higher-order contact can give a poor location. A collapsed parameter frame can prevent classification. General nonlinear reparameterizations and arbitrary compact edits are outside the region tests. For example, a flat plateau made by raising a local handle toward a plane leaves unresolved contacts.
 
-Use `intersections` for proximity witnesses and `trace_intersections` for ordinary sections. Before trimming, start regular arcs along the admissible rays of each junction, correct them against both sheets and join their endpoints across smooth seams. Keep both parameter addresses at every node so that unrelated sheets crossing at one model position stay distinct.
+Use `intersections` for proximity witnesses and `trace_intersections` for ordinary sections. Use the [intersection graph](graph.md) to start regular arcs along admissible rays, correct them against both sheets and follow paths across smooth seams. The graph checks both parameter addresses so that unrelated sheets crossing at one model position stay distinct.
 
 ## Reproduce
 
