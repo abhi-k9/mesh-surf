@@ -43,7 +43,7 @@ def audit():
                 raise AssertionError("accepted a lossy edit at zero tolerance")
             plan.apply(tolerance=plan.deviation_bound)
             distance = np.linalg.norm(old - s.point(f, u, v), axis=2).max()
-            assert 0 < distance <= plan.deviation_bound
+            assert 0 < distance <= plan.deviation_bound < 1.3 * distance
             assert np.array_equal(other, s.point(1, u, v))
             print(
                 f,
