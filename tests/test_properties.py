@@ -207,3 +207,12 @@ class PropertyTests(unittest.TestCase):
         for invalid in ([0, 0, 0], [1, 2], [1, np.inf, 0]):
             with self.assertRaisesRegex(ValueError, "direction"):
                 r.inertia.axis_moment(invalid)
+
+    def test_principal_enclosures(self):
+        square = surface_properties(plane(), density=12).inertia.principal()
+        np.testing.assert_array_equal(square.isolated, [False, False, True])
+        self.assertLess(square.width, 1e-8)
+        r = surface_properties(plane(a=(2, 2, 0), b=(-1, 1, 0)), density=3).inertia.principal()
+        self.assertTrue(r.isolated.all())
+        self.assertTrue(np.all((r.lower <= [2, 8, 10]) & (r.upper >= [2, 8, 10])))
+        self.assertFalse(r.lower.flags.writeable)
