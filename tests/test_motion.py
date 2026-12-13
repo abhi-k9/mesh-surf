@@ -1,11 +1,13 @@
 """Continuity, orientation and conditioning during a proposed control drag."""
 
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 
 from mesh_surf import RefinementError, SplinePanel, plan_point_move, plan_point_moves
 from mesh_surf._bounds import Bounds
+from mesh_surf._cell_bounds import native_cells
 from mesh_surf._motion_bounds import swept
 
 if __package__:
@@ -248,3 +250,12 @@ class MotionTests(unittest.TestCase):
         self.assertTrue(r.check.clear)
         with self.assertRaisesRegex(ValueError, "total_boxes"):
             p.limit_motion(total_boxes=0)
+
+    def test_search_reuses_only_unchanged_nets(self):
+        s = square()
+        p = plan_point_move(s, (1, 1), [-2, 0, 0], relative=True)
+        with patch("mesh_surf._motion_bounds.native_cells", wraps=native_cells) as calls:
+            r = p.limit_motion(steps=5)
+        self.assertEqual(sum(c.args[0] is s for c in calls.call_args_list), 1)
+        self.assertEqual(calls.call_count, 1 + r.trials)
+        self.assertEqual(r.check, r.move.check_motion())

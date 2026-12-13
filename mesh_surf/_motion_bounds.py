@@ -168,7 +168,16 @@ def _probe(move, issues, area, angle, limit):
     return None
 
 
-def check_motion(move, max_angle, min_area_ratio, max_depth, max_boxes, max_probes):
+def check_motion(
+    move,
+    source,
+    /,
+    max_angle=np.pi / 2,
+    min_area_ratio=0.0,
+    max_depth=0,
+    max_boxes=4096,
+    max_probes=0,
+):
     probes = count(max_probes, "max_probes")
     depth = count(max_depth, "max_depth")
     budget = count(max_boxes, "max_boxes")
@@ -186,10 +195,10 @@ def check_motion(move, max_angle, min_area_ratio, max_depth, max_boxes, max_prob
     for chart, box in windows:
         groups.setdefault(-1 if chart is None else chart, []).append(box)
     charts = None if -1 in groups else tuple(groups)
-    fields = [
-        native_cells(s, charts, s._origin, second_order=False)
-        for s in (move._owner, displacement(move))
-    ]
+    if not groups.keys() <= source.keys():
+        source.update(native_cells(move._owner, charts, move._owner._origin, second_order=False))
+    delta = displacement(move)
+    fields = (source, native_cells(delta, charts, delta._origin, second_order=False))
     issues = []
     lower, upper = 1.0, 0.0
     checked = len(windows)
@@ -262,13 +271,14 @@ def limit_motion(move, steps, total_boxes=None, **options):
         if total_boxes < 1:
             raise ValueError("total_boxes must be positive")
         options["max_boxes"] = min(per_trial, total_boxes)
-    full = move.check_motion(**options)
+    source = {}
+    full = check_motion(move, source, **options)
     total = full.boxes_checked
     if full.clear:
         return LimitedMove(move, full, 1.0, None, 1, total)
     left, right = 0.0, 1.0
     best = move.scaled(0.0)
-    guard = best.check_motion(**options)
+    guard = check_motion(best, source, **options)
     trials = 1
     limited = total_boxes is not None and total_boxes < per_trial and full.budget_exhausted
     for _ in range(steps):
@@ -282,7 +292,7 @@ def limit_motion(move, steps, total_boxes=None, **options):
         if not left < mid < right:
             break
         trial = move.scaled(mid)
-        report = trial.check_motion(**options)
+        report = check_motion(trial, source, **options)
         total += report.boxes_checked
         if total_boxes is not None and options["max_boxes"] < per_trial and report.budget_exhausted:
             limited = True
