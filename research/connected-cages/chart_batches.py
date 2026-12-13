@@ -29,8 +29,7 @@ def cellwise(self, fields, u, v, values, order, side, detail):
         y = (v[selected] - c) / (d - c)
         bu = [bernstein(x, 3 - j) for j in range(order + 1)]
         bv = [bernstein(y, 3 - j) for j in range(order + 1)]
-        keys = [k for k in layout.support[i] if k in self.ids]
-        for (du, dv), net in self.field_nets(i, keys, fields, values, origin, detail.gain):
+        for (du, dv), net in self.field_nets(i, fields, values, origin, detail.gain):
             fields[du, dv][selected] += tensor_field(bu[du], bv[dv], net)
 
 
@@ -56,6 +55,37 @@ def compare(method, uv):
     )
 
 
+def reuse():
+    s = mixed().surface
+    chart = 2
+    lr = s._details["chart", chart].lr
+    uv = np.random.default_rng(81).uniform(0.26, 0.74, (2, 4096))
+    for method in (s.point, s.normal, s.derivatives):
+        lr._nets.clear()
+        expected = method(chart, *uv)
+        times = {False: [], True: []}
+        for _ in range(7):
+            for warm in (False, True):
+                if not warm:
+                    lr._nets.clear()
+                start = perf_counter()
+                actual = method(chart, *uv)
+                times[warm].append(1000 * (perf_counter() - start))
+                np.testing.assert_array_equal(actual, expected)
+        storage = sum(n.nbytes for nets in lr._nets.values() for n in nets.values())
+        print(
+            f"{method.__name__} correction arrays {storage} bytes "
+            f"cold {median(times[False]):.3f} ms warm {median(times[True]):.3f} ms"
+        )
+    h = max(lr.ids.values(), key=lambda k: s.basis(chart, 0.625, 0.5).get(k, 0))
+    n = len(lr._nets)
+    s.set_weight(h, 1.25)
+    print(f"One weight change retained {len(lr._nets)} of {n} cells")
+    changed = s.derivatives(chart, *uv)
+    lr._nets.clear()
+    np.testing.assert_array_equal(changed, s.derivatives(chart, *uv))
+
+
 def audit():
     s = mixed().surface
     rng = np.random.default_rng(448)
@@ -70,5 +100,6 @@ if __name__ == "__main__":
     parser.add_argument("--audit", action="store_true")
     if parser.parse_args().audit:
         audit()
+        reuse()
     else:
         parser.print_help()

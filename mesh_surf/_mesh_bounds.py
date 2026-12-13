@@ -100,8 +100,7 @@ def mesh_pieces(mesh, key, orders):
         for ij in orders:
             nets[ij].append(_subnet(base[ij], root, cell))
         if idx is not None:
-            keys = [k for k in lr.layout.support[idx] if k in lr.ids]
-            corrections = lr.field_nets(idx, keys, orders, mesh._values, origin, lr_detail.gain)
+            corrections = lr.field_nets(idx, orders, mesh._values, origin, lr_detail.gain)
             for (i, j), correction in corrections:
                 net = nets[i, j][-1]
                 p, q = net.shape[:2]

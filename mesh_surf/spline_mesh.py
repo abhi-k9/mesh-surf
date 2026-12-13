@@ -124,9 +124,16 @@ class SplineMesh:
             raise ValueError("control coordinates exceed floating-point range")
         self._values[i] = h
         self._revision = self._revision.advance()
-        if i < self._base.size:
-            for key in self._incident[i]:
+        # Refined face fields depend on their own handles and on a
+        # weighted blend of the original cage. Visit each basis once.
+        seen = set()
+        for key in self._incident[i]:
+            if i < self._base.size:
                 self._nets.pop(key, None)
+            for detail in self._in_cell.get(key, ()):
+                if detail.lr is not None and detail.lr not in seen:
+                    detail.lr.invalidate(i, detail.donors)
+                    seen.add(detail.lr)
 
     def set_control_point(self, control, position):
         i = self._control(control)
