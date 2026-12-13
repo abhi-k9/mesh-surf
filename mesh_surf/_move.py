@@ -8,6 +8,7 @@ from ._blocks import matrix_blocks
 from ._chart_coarsen import compact_motion_bound
 from ._lr import RefinementError
 from ._motion import displacement, fold_sample, preview, windows
+from ._motion_bounds import check_motion
 from .panel import SplinePanel
 from .spline_mesh import SplineMesh
 
@@ -66,6 +67,10 @@ class PointMove:
         if self.stale:
             raise ValueError("stale point move")
         return displacement(self).derivatives(*args, side=side)
+
+    def check_motion(self):
+        """Enclose the normal turn and projected area on all affected windows."""
+        return check_motion(self)
 
     def position_bound(self):
         """Tighten the global movement bound for compact chart handles."""
