@@ -7,19 +7,21 @@ import numpy as np
 from ._arrangement import _cross
 from ._mesh_bounds import mesh_layout
 from ._spatial import count
+from ._tessellation_bounds import TessellationBounds, check_bounded
 from ._trace import _positive
 from ._triangulate import TriangulationError, triangulate
 
 
 @dataclass(frozen=True, eq=False)
 class TrimMesh:
-    """A sampled snapshot. Panel triangles use chart -1.
+    """A tessellation snapshot. Panel triangles use chart -1.
 
     vertices is (V,3) in model space. triangles is (T,3) of vertex indices,
     uv is (T,3,2) in native parameters, and charts and regions are (T,).
     Oriented boundary_edges index vertices with the kept face on the left.
     max_error is the largest sampled residual against the stored triangles,
     including max_vertex_error at their corners. Both are in model units.
+    error_bounds holds one numerical upper bound per triangle if requested.
     A truncated result has a reason and retains the last complete pass.
     """
 
@@ -33,6 +35,12 @@ class TrimMesh:
     truncated: bool
     max_vertex_error: float = 0.0
     reason: str | None = None
+    error_bounds: np.ndarray | None = None
+
+    @property
+    def error_bound(self):
+        """Largest full-triangle bound, or None for sampled tessellation."""
+        return None if self.error_bounds is None else float(self.error_bounds.max())
 
 
 class TriangleLimit(ValueError):
@@ -186,6 +194,7 @@ def _fan(state, rows, centers, size):
 def _templates():
     # Local sites 0,1,2 are the corners. 3,4,5 bisect AB, BC and CA.
     # A marked edge is split on *both* incident triangles in the same pass.
+    # _enclose reuses the unchanged prefix, so keep pattern zero first.
     patterns = {0: [[0, 1, 2]], 7: [[0, 3, 5], [3, 1, 4], [5, 4, 2], [3, 4, 5]]}
     for i in range(3):
         a, b, c = i, (i + 1) % 3, (i + 2) % 3
@@ -226,11 +235,12 @@ def _split(state, mid, mid_ids, marked, xyz):
     return tuple(np.concatenate(parts) for parts in zip(*blocks))
 
 
-def tessellate(surface, selected, tolerance, max_depth, max_triangles):
+def tessellate(surface, selected, tolerance, max_depth, max_triangles, *, bounded=False):
+    check_bounded(bounded)
     tolerance = _positive(tolerance, "chord_tolerance")
     depth = count(max_depth, "max_depth")
     limit = count(max_triangles, "max_triangles")
-    return _refine(surface, _coarse(selected, limit), tolerance, depth, limit)
+    return _refine(surface, _coarse(selected, limit), tolerance, depth, limit, bounded=bounded)
 
 
 @dataclass(frozen=True)
@@ -260,13 +270,31 @@ def _initial_vertices(surface, state, constraints):
     return vertices, _vertex_error(corners, vertices[triangles], surface._origin)
 
 
-def _refine(surface, state, tolerance, depth, limit, constraints=None):
+def _enclose(surface, bounds, charts, uv, xyz, error, kept):
+    # _fan and _split both emit unchanged triangles first, in their input
+    # order. Their UVs and positions are immutable throughout refinement.
+    result = error.max(axis=1)
+    result[: len(kept)] = np.maximum(result[: len(kept)], kept)
+    for chart, rows in _groups(charts[len(kept) :]):
+        rows = rows + len(kept)
+        exact = _local_points(surface, chart, uv[rows])
+        corners = np.hypot.reduce(exact - xyz[rows], axis=-1).max(axis=1)
+        midpoints = error[rows, :3].max(axis=1)
+        upper = bounds.enclose(chart, uv[rows], corners, midpoints)
+        result[rows] = np.maximum(result[rows], upper)
+    result.setflags(write=False)
+    return result
+
+
+def _refine(surface, state, tolerance, depth, limit, constraints=None, *, bounded=False):
     """Append new vertices while keeping any paired boundary segments intact."""
     origin = surface._origin
     vertices, vertex_error = _initial_vertices(surface, state, constraints)
     separate = constraints is not None
     _, _, charts, _ = state
     probes = _probes(surface, charts)
+    bounds = TessellationBounds(surface, charts) if bounded else None
+    upper, kept = None, ()
     reason = None
     for level in range(depth + 1):
         triangles, uv, charts, _ = state
@@ -293,11 +321,16 @@ def _refine(surface, state, tolerance, depth, limit, constraints=None):
             # faces need an interior sample to avoid a duplicate triangle.
             enclosed = np.flatnonzero(fixed[edges].all(axis=1))
             separate = bool(enclosed.size or (separate and extra.any()))
-        if worst <= tolerance and not separate:
+        if bounds is not None:
+            upper = _enclose(surface, bounds, charts, uv, xyz, error, kept)
+        if worst <= tolerance and (upper is None or upper.max() <= tolerance) and not separate:
             break
         # Vertices are never replaced. A finer pass would inherit this error.
         if vertex_error > tolerance:
             reason = "position_precision"
+            break
+        if bounds is not None and bounds.exhausted(vertex_error, tolerance):
+            reason = "bound_precision"
             break
         if level == depth:
             reason = "depth_limit"
@@ -305,7 +338,8 @@ def _refine(surface, state, tolerance, depth, limit, constraints=None):
 
         # A high interior residual can expose a bulge invisible along all edges.
         failed = error[:, :3] > tolerance
-        failed[(error[:, 3] > tolerance) & ~failed.any(axis=1)] = True
+        interior = error[:, 3] if upper is None else upper
+        failed[(interior > tolerance) & ~failed.any(axis=1)] = True
         split = np.zeros(first.size, dtype=bool)
         split[edges[failed]] = True
         if constraints is not None:
@@ -317,6 +351,8 @@ def _refine(surface, state, tolerance, depth, limit, constraints=None):
                 if len(triangles) + 2 * len(enclosed) > limit:
                     reason = "triangle_limit"
                     break
+                if upper is not None:
+                    kept = np.delete(upper, enclosed)
                 state = _fan(state, enclosed, samples[enclosed, 3], len(vertices))
                 centers = exact[enclosed, 3]
                 new = centers + origin
@@ -337,6 +373,8 @@ def _refine(surface, state, tolerance, depth, limit, constraints=None):
         vertex_error = max(vertex_error, _vertex_error(exact[:, :3][marked], stored, origin))
         separate = False
         vertices = np.concatenate((vertices, new))
+        if upper is not None:
+            kept = upper[~marked.any(axis=1)]
         state = _split(state, mid, mid_ids, marked, xyz)
 
     a, b, c = uv.transpose(1, 2, 0)
@@ -345,4 +383,6 @@ def _refine(surface, state, tolerance, depth, limit, constraints=None):
     boundary = _pairs(triangles, boundary)
     for array in (vertices, *state, boundary):
         array.setflags(write=False)
-    return TrimMesh(vertices, *state, boundary, worst, reason is not None, vertex_error, reason)
+    return TrimMesh(
+        vertices, *state, boundary, worst, reason is not None, vertex_error, reason, upper
+    )

@@ -189,14 +189,22 @@ class TrimmedSurface:
             self.surface.diagnostics, args, side, offset=offset, reference_normal=reference_normal
         )
 
-    def tessellate(self, *, chord_tolerance=1e-3, max_depth=10, max_triangles=200000):
-        """Triangulate selected UV pieces, then refine by sampled model-space error.
+    def tessellate(
+        self, *, chord_tolerance=1e-3, max_depth=10, max_triangles=200000, bounded=False
+    ):
+        """Refine selected UV polygons by model-space interpolation error.
 
-        Check truncated and reason. The sampled error includes the rounding
-        of stored world vertices. Corners, edge midpoints, centroids and cell
-        probes cannot certify the error over the entire spline.
+        The default tests sampled residuals against stored triangles. With
+        bounded=True, also require a numerical upper bound on the error over
+        each entire UV triangle. This does not bound the original cut or
+        certify floating-point arithmetic. Check truncated and reason.
         """
         self._check()
         return tessellate(
-            self.surface, zip(self._keep, self.regions), chord_tolerance, max_depth, max_triangles
+            self.surface,
+            zip(self._keep, self.regions),
+            chord_tolerance,
+            max_depth,
+            max_triangles,
+            bounded=bounded,
         )
