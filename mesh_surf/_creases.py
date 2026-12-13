@@ -1,0 +1,88 @@
+"""Embed finite C0 intervals as indexed edges before chord refinement."""
+
+import numpy as np
+
+from ._arrangement import _cross
+from ._trace_domain import _grid
+from ._triangle_split import TriangleLimit, _edges, _fan, _split
+from ._triangulate import TriangulationError
+
+
+def intervals(surface, chart):
+    lines, degree = _grid(surface, None if chart == -1 else int(chart))
+    for (axis, value), spans in sorted(lines.items()):
+        for lo, hi, multiplicity in spans:
+            if multiplicity == degree[axis]:
+                yield axis, value, lo, hi
+
+
+def _check_budget(total, limit):
+    if total > limit:
+        raise TriangleLimit("max_triangles is too small for the crease constraints")
+
+
+def _insert(state, marked, sites, limit):
+    triangles, uv, _, _ = state
+    _check_budget(len(triangles) + marked.sum(), limit)
+    edges, first, _ = _edges(triangles)
+    split = marked.ravel()[first]
+    if not np.array_equal(marked, split[edges]):
+        raise TriangulationError("inconsistent crease across chart boundary")
+    ids = (triangles.max() + np.cumsum(split))[edges]
+    return _split(state, sites, ids, marked, uv)
+
+
+def _endpoint(state, chart, point, limit):
+    # Insert in every selected bank independently, even at a shared UV.
+    _, uv, charts, _ = state
+    a = uv.transpose(2, 0, 1)
+    det = _cross(a, a[:, :, [1, 2, 0]], point)
+    inside = (charts == chart) & (det >= 0).all(axis=1)
+    rows = np.flatnonzero(inside & (det > 0).all(axis=1))
+    marked = (det == 0) & (inside & ((det == 0).sum(axis=1) == 1))[:, None]
+    if marked.any():
+        state = _insert(state, marked, np.broadcast_to(point, uv.shape), limit)
+    if len(rows):
+        # Uncut rows form the prefix after an edge split.
+        if marked.any():
+            rows = np.cumsum(~marked.any(axis=1))[rows] - 1
+        _check_budget(len(state[0]) + 2 * len(rows), limit)
+        state = _fan(state, rows, np.broadcast_to(point, (len(rows), 2)), state[0].max() + 1)
+    return state
+
+
+def _cut(state, chart, axis, value, lo, hi, limit):
+    for end in (lo, hi):
+        state = _endpoint(state, chart, (value, end) if axis == 0 else (end, value), limit)
+    _, uv, charts, _ = state
+    # Compute each crossing in increasing axis order on both incident
+    # triangles. The split templates connect the two cuts within a triangle.
+    x, y = uv[..., axis], uv[..., 1 - axis]
+    end_x = x[:, [1, 2, 0]]
+    rows, slots = np.nonzero(
+        (charts == chart)[:, None] & (np.minimum(x, end_x) < value) & (np.maximum(x, end_x) > value)
+    )
+    if not len(rows):
+        return state
+    forward = x[rows, slots] < value
+    next_slot = (slots + 1) % 3
+    a = np.where(forward, slots, next_slot)
+    b = np.where(forward, next_slot, slots)
+    t = (value - x[rows, a]) / (x[rows, b] - x[rows, a])
+    other = y[rows, a] + t * (y[rows, b] - y[rows, a])
+    active = (lo < other) & (other < hi)
+    if not active.any():
+        return state
+    sites = uv.copy()
+    sites[rows, slots, axis] = value
+    sites[rows, slots, 1 - axis] = other
+    marked = np.zeros(x.shape, dtype=bool)
+    marked[rows, slots] = active
+    return _insert(state, marked, sites, limit)
+
+
+def conform(surface, state, limit):
+    for chart in np.unique(state[2]):
+        for segment in intervals(surface, chart):
+            state = _cut(state, chart, *segment, limit)
+    return state

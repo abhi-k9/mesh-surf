@@ -21,15 +21,14 @@ from ._seam_bounds import SeamBounds
 from ._spatial import common_frame, count
 from ._tessellate import (
     Constraints,
-    TriangleLimit,
     TrimMesh,
     _coarse,
-    _edges,
     _groups,
     _refine,
     check_options,
 )
 from ._trace import _positive
+from ._triangle_split import TriangleLimit, _edges
 from ._triangulate import TriangulationError
 from ._trim import TrimmedSurface
 

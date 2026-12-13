@@ -521,6 +521,8 @@ Pass `normals=True` to `tessellate` or `synchronize_trims`. On a complete mesh, 
 
 The option samples the source surface after meshing. It does not insert edges along knots or bound angular variation within a triangle. A triangle spanning a crease may still shade across it. The field is `None` by default and on truncated meshes. Undefined normals raise `ValueError` for a single trim. Synchronization reports `undefined_normal` and withholds both meshes. [Examples and checks](research/connected-cages/frames.md#triangle-corners)
 
+Use `conform_creases=True` on `trim.tessellate` to put edges along interior C⁰ knot segments before adaptive refinement. This follows the selected multiplicity even when the current control points happen to give a smooth shape. Finite segments stop at their endpoints and clip to the kept regions. Chart boundaries already follow mesh edges. The required edges count toward `max_triangles` and an insufficient initial budget raises `ValueError`. Combine with `normals=True` for [separate directions on each side of a ridge](research/connected-cages/creases.md).
+
 ### Check tessellation accuracy and limits
 
 Set `chord_tolerance` on `intersection_graph` to control how finely the cut is traced. Tessellation refines the **existing UV polygons** using a separate model-space `chord_tolerance` (default `0.001`). The tessellator measures `max_error` at triangle corners, edge midpoints, centroids and spline cell probes. It compares the spline in local coordinates with the **actual stored triangles**. The default can miss peaks between probes. Neither mode can recover missing cut detail.
