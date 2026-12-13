@@ -6,10 +6,12 @@ from math import fsum, isfinite
 
 import numpy as np
 
+from ._creases import canonical_edges
 from ._shell_join import join_chains
 from ._shell_topology import ShellIssue, boundaries, loops, topology
 from ._sync import TrimSyncReport
 from ._tessellate import TrimMesh, _groups
+from ._triangle_split import _key
 
 _ROUNDOFF = 64 * np.finfo(float).eps
 _MANIFOLD_ERRORS = {"duplicate_face", "disconnected_fan", "nonmanifold_edge"}
@@ -77,6 +79,7 @@ class ShellReport:
     vertex_maps: tuple[np.ndarray, ...] = ()
     max_join_gap: float = 0.0
     corner_normals: np.ndarray | None = None
+    crease_edges: np.ndarray | None = None
 
     @property
     def boundary_loops(self):
@@ -225,6 +228,27 @@ def _parts(inputs):
             raise TypeError("expected a TrimMesh or successful TrimSyncReport")
 
 
+def _crease_edges(mesh, triangles):
+    if mesh.crease_edges is None:
+        return None
+    pairs = np.asarray(mesh.crease_edges)
+    size = len(mesh.vertices)
+    if (
+        pairs.ndim != 2
+        or pairs.shape[1] != 2
+        or pairs.dtype.kind not in "iu"
+        or (pairs < 0).any()
+        or (pairs >= size).any()
+    ):
+        raise ValueError("invalid trim crease edges")
+    pairs = pairs.astype(np.intp, copy=False)
+    if len(pairs):
+        actual = _key(triangles, triangles[:, [1, 2, 0]], size)
+        if not np.isin(_key(*pairs.T, size), actual).all():
+            raise ValueError("crease edges must belong to the trim triangles")
+    return pairs
+
+
 def assemble_shell(*parts, joins=(), tolerance=1e-8):
     """Assemble trim meshes and synchronized pairs. Keep shared vertex tables.
 
@@ -233,6 +257,7 @@ def assemble_shell(*parts, joins=(), tolerance=1e-8):
     of (source, vertex_ids) chains in corresponding order. Every vertex
     group must fit the model-space diameter tolerance. No proximity search.
     If all sources supply corner normals, reorient them with the faces.
+    Complete crease edge tables are remapped through joins and deduplicated.
     """
     if np.ndim(tolerance) or not isfinite(float(tolerance)) or float(tolerance) < 0:
         raise ValueError("tolerance must be finite and nonnegative")
@@ -240,7 +265,7 @@ def assemble_shell(*parts, joins=(), tolerance=1e-8):
     if not meshes:
         raise ValueError("provide at least one trim mesh")
     offsets = {}
-    tables, faces, sources = [], [], []
+    tables, faces, sources, features = [], [], [], []
     size = 0
     for i, mesh in enumerate(meshes):
         if mesh.truncated:
@@ -262,6 +287,7 @@ def assemble_shell(*parts, joins=(), tolerance=1e-8):
         normals = mesh.corner_normals
         if normals is not None and (normals.shape != (n, 3, 3) or not np.isfinite(normals).all()):
             raise ValueError("invalid trim corner normals")
+        features.append(_crease_edges(mesh, tri))
         faces.append(tri + offsets[key])
         sources.append(np.full(n, i, dtype=np.intp))
     maps = [np.arange(len(m.vertices), dtype=np.intp) + offsets[id(m.vertices)] for m in meshes]
@@ -271,6 +297,10 @@ def assemble_shell(*parts, joins=(), tolerance=1e-8):
     report = _analyze(vertices, triangles)
     uv = np.concatenate([mesh.uv for mesh in meshes])
     uv[report.flipped] = uv[report.flipped, ::-1]
+    creases = None
+    if all(pairs is not None for pairs in features):
+        remapped = [ids[pairs] for ids, pairs in zip(maps, features, strict=True)]
+        creases = canonical_edges(np.concatenate(remapped))
     normals = None
     if all(m.corner_normals is not None for m in meshes):
         normals = np.concatenate([m.corner_normals for m in meshes])
@@ -285,4 +315,5 @@ def assemble_shell(*parts, joins=(), tolerance=1e-8):
         vertex_maps=tuple(map(_freeze, maps)),
         max_join_gap=gap,
         corner_normals=normals,
+        crease_edges=creases,
     )

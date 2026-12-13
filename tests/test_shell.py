@@ -12,6 +12,7 @@ from mesh_surf import (
     TrimMesh,
     assemble_shell,
     check_shell,
+    classify_solid,
     intersection_graph,
     synchronize_trims,
 )
@@ -300,6 +301,25 @@ class ShellTests(unittest.TestCase):
         self.assertFalse(b.watertight)
         self.assertEqual(a.genus, 0)
         self.assertEqual(len(s.boundary_loops), 1)
+
+    def test_crease_edges_follow_join_maps_and_solid_orientation(self):
+        meshes, joins = box()
+        tagged = [replace(m, crease_edges=m.boundary_edges) for m in meshes]
+        self.assertIsNone(assemble_shell(meshes[0], tagged[1]).crease_edges)
+        shell = assemble_shell(*tagged, joins=joins)
+        self.assertTrue(shell.watertight)
+        self.assertFalse(shell.crease_edges.flags.writeable)
+        self.assertEqual(shell.crease_edges.shape, (12, 2))
+        edges = set(map(tuple, shell.crease_edges))
+        for ids, m in zip(shell.vertex_maps, tagged, strict=True):
+            for pair in ids[m.crease_edges]:
+                self.assertIn(tuple(sorted(pair)), edges)
+        solid = classify_solid(shell)
+        self.assertTrue(solid.valid)
+        self.assertIs(solid.crease_edges, shell.crease_edges)
+        for invalid in ([-1, 2], [[0, -1]], [[0, 4]], [[1, 3]], [[0.0, 1.0]], [[0, 0]]):
+            with self.assertRaisesRegex(ValueError, "crease edges"):
+                assemble_shell(replace(meshes[0], crease_edges=np.array(invalid)))
 
     def test_six_disjoint_tables_need_explicit_joins(self):
         meshes, joins = box()
