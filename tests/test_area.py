@@ -99,3 +99,15 @@ class AreaTests(unittest.TestCase):
         self.assertTrue(r.converged)
         self.contains(r, np.pi / 2)
         self.assertGreater(r.elements_checked, 2)
+
+    def test_axis_selection_and_trial_accounting(self):
+        s = cylinder()
+        r = surface_area(s, area_tolerance=0.1, max_elements=300, subdivision="directional")
+        self.assertTrue(r.converged)
+        self.contains(r, np.pi / 2)
+        self.assertLessEqual(r.elements_checked, 300)
+        limited = surface_area(s, area_tolerance=0.1, max_elements=5, subdivision="directional")
+        self.assertEqual(limited.elements_checked, 5)
+        self.assertEqual(limited.reason, "element_limit")
+        with self.assertRaisesRegex(ValueError, "subdivision"):
+            surface_area(s, subdivision="bad")
