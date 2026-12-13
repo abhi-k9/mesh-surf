@@ -816,6 +816,16 @@ assert solid.volume == 792
 
 Set `body=i` to measure only `solid.bodies[i]`. This index selects its outer boundary and immediate cavities. Islands enclosed by those cavities have their own body indices.
 
+A vector of positive densities follows `solid.bodies` order, even if selecting an individual body. For the nested cubes above the surrounding wall has volume 784 and the island has volume 8.
+
+```python
+from mesh_surf import solid_mass_properties
+
+part = solid_mass_properties(solid, density=[1.0, 3.0])
+assert part.mass == 808
+print(part.centroid, part.inertia)
+```
+
 ## Query points and signed distances
 
 Use `query_solid(solid, points)` after `classify_solid`. The report reuses its search tree across calls. For example, sample the three cubes above along their common X axis.
