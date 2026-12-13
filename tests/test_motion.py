@@ -115,3 +115,18 @@ class MotionTests(unittest.TestCase):
         ratio, angle = swept(x, y, -x * 2, -y * 2)
         self.assertLessEqual(ratio[0], 0)
         self.assertTrue(np.isinf(angle[0]))
+
+    def test_native_motion_check(self):
+        s = square()
+        p = plan_point_move(s, (1, 1), [0, 0, 0.1], relative=True)
+        r = p.check_motion()
+        self.assertTrue(r.clear)
+        self.assertEqual(r.boxes_checked, 1)
+        self.assertAlmostEqual(r.area_lower, 1)
+        self.assertAlmostEqual(r.angle_upper, np.arctan(np.sqrt(2) * 0.1))
+        p = plan_point_move(s, (1, 1), [-1.5, 0, 0], relative=True)
+        self.assertFalse(p.check_motion().clear)
+        s = mixed()
+        ids = s.insert_segment(4, "u", 0.47).created
+        p = plan_point_move(s, (4, 0.5, 0.5), [0, 0, 0.0001], controls=ids, relative=True)
+        self.assertTrue(p.check_motion().clear)

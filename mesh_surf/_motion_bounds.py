@@ -1,9 +1,12 @@
 """Numerical enclosures for the whole straight path of a fixed-weight edit."""
 
+from dataclasses import dataclass
+
 import numpy as np
 
 from ._bounds import Bounds
-from ._cell_bounds import _PAD
+from ._cell_bounds import _PAD, native_cells, overlaps
+from ._motion import displacement
 
 
 def _cross(a, b):
@@ -36,3 +39,58 @@ def swept(u, v, du, dv):
     valid = (squared.lo > _PAD**2) & np.isfinite(lower) & np.isfinite(transverse)
     angle = np.arctan2(transverse + _PAD, lower) + _PAD
     return np.where(valid, lower, -np.inf), np.where(valid & (lower > 0), angle, np.inf)
+
+
+@dataclass(frozen=True)
+class MotionCheck:
+    """Numerical bounds on a proposed motion, including all intermediate states."""
+
+    area_lower: float
+    angle_upper: float
+    boxes_checked: int
+
+    @property
+    def clear(self):
+        return self.area_lower > 0 and np.isfinite(self.angle_upper)
+
+
+def _tangents(cells, lo, hi):
+    lower = np.full((2, len(lo), 3), np.inf)
+    upper = -lower
+    for rows, _, _, fields in overlaps(cells, lo, hi):
+        for j, values in enumerate(fields[1:3]):
+            np.minimum.at(lower[j], rows, values.lo)
+            np.maximum.at(upper[j], rows, values.hi)
+    missing = lower > upper
+    lower[missing] = np.nan
+    upper[missing] = np.nan
+    return tuple(Bounds(a, b) for a, b in zip(lower, upper))
+
+
+def check_motion(move):
+    windows = move.affected_windows()
+    if not windows:
+        return MotionCheck(1.0, 0.0, 0)
+    groups = {}
+    for chart, box in windows:
+        groups.setdefault(-1 if chart is None else chart, []).append(box)
+    charts = None if -1 in groups else tuple(groups)
+    fields = [
+        native_cells(s, charts, s._origin, second_order=False)
+        for s in (move._owner, displacement(move))
+    ]
+    lower, upper = 1.0, 0.0
+    with np.errstate(all="ignore"):
+        for chart, boxes in groups.items():
+            for start in range(0, len(boxes), 256):
+                rect = np.asarray(boxes[start : start + 256])
+                a, b = swept(
+                    *[
+                        t
+                        for cells in fields
+                        for t in _tangents(cells[chart], rect[:, ::2], rect[:, 1::2])
+                    ]
+                )
+                lower = min(lower, float(a.min()))
+                upper = max(upper, float(b.max()))
+    return MotionCheck(lower, upper, len(windows))
