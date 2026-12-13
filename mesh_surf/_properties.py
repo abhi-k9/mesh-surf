@@ -192,8 +192,21 @@ class SurfaceIntegration:
         checked = state.checked + len(rows)
         if checked > limit:
             raise ValueError("max_elements is too small to refresh the changed leaves")
+        if not len(rows):
+            self._revision = source._revision
+            self._saved = snapshot(source)
+            self._work = replace(self._work, new_evaluations=0)
+            return 0
         _, roots, labels, evaluate, _ = _prepare(
-            source, self._bounds, self._chart, limit, self._subdivision, "centered", 2
+            source,
+            self._bounds,
+            self._chart,
+            limit,
+            self._subdivision,
+            "centered",
+            2,
+            previous=self._evaluate,
+            changed=state.labels[rows],
         )
         if needs_recut(source, self._saved):
             state, rows = recut(state, rows, roots, labels, limit - state.checked)

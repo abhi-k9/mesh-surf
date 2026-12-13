@@ -420,7 +420,28 @@ def _integral(
         return result
 
 
-def _prepare(surface, bounds, chart, limit, subdivision, method, order):
+@dataclass(frozen=True)
+class _Evaluator:
+    surface: object
+    cells: dict
+    order: int
+    centered: bool
+    trimmed: bool
+
+    def __call__(self, boxes, owners):
+        result = np.empty((len(boxes), (2, 8, 20)[self.order]))
+        measure = _triangle_measure if self.trimmed else _measure
+        for key, group in _groups(owners):
+            options = ((self.surface, key), self.order) if self.centered else ()
+            for i in range(0, len(group), 512):
+                rows = group[i : i + 512]
+                result[rows] = measure(self.cells[key], boxes[rows], *options)
+        return result
+
+
+def _prepare(
+    surface, bounds, chart, limit, subdivision, method, order, *, previous=None, changed=None
+):
     """Construct one native domain and its batched evaluation closure."""
     trimmed = isinstance(surface, TrimmedSurface)
     if subdivision not in ("quarters", "directional"):
@@ -452,6 +473,8 @@ def _prepare(surface, bounds, chart, limit, subdivision, method, order):
         rect = np.array((0.0, 1.0, 0.0, 1.0))
     else:
         selected, rect = _window(surface, bounds, chart)
+    if previous is not None and isinstance(surface, SplineMesh):
+        selected = np.unique(changed)
     cells = native_cells(surface, selected, surface._origin, second_order=use_center)
     if not trimmed:
         roots = {key: _roots(group, rect) for key, group in cells.items()}
@@ -459,18 +482,9 @@ def _prepare(surface, bounds, chart, limit, subdivision, method, order):
             [np.full(len(boxes), key, dtype=np.intp) for key, boxes in roots.items()]
         )
         elements = np.concatenate(list(roots.values()))
-    measure, split = (_triangle_measure, _triangle_children) if trimmed else (_measure, _quarters)
-
+    if previous is not None:
+        cells = {**previous.cells, **cells}
+    split = _triangle_children if trimmed else _quarters
     if subdivision == "directional":
         split = _bisect_triangles if trimmed else _halves
-
-    def evaluate(boxes, owners):
-        result = np.empty((len(boxes), (2, 8, 20)[order]))
-        for key, group in _groups(owners):
-            for i in range(0, len(group), 512):
-                rows = group[i : i + 512]
-                options = ((surface, key), order) if use_center else ()
-                result[rows] = measure(cells[key], boxes[rows], *options)
-        return result
-
-    return surface, elements, labels, evaluate, split
+    return surface, elements, labels, _Evaluator(surface, cells, order, use_center, trimmed), split
