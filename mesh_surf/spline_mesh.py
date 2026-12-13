@@ -6,13 +6,14 @@ from operator import index
 import numpy as np
 
 from ._bezier import Derivatives, SurfaceFrame, bernstein, rational_jet
-from ._chart import ChartBasis, ChartEdit
+from ._chart import ChartBasis
+from ._chart_edit import ChartEditPlan
 from ._corner import add_transformed, detail_coordinates
 from ._curvature import principal_curvatures, shape_operator
 from ._detail import Detail, Window, fields_for
 from ._diagnostics import diagnostics
 from ._fan import CORNERS, extract, quadrangulate
-from ._lr import RefinementError
+from ._lr import Line, RefinementError
 from ._mesh import Revision, Topology, edge, valid_id
 from ._patch import unit_normal
 from ._regions import check_chart
@@ -383,6 +384,10 @@ class SplineMesh:
         The first call replaces a single central detail, if present, with
         its LR expansion. Other controls, seams and chart coordinates survive.
         """
+        return self.plan_segment(chart, axis, value, start, end, continuity=continuity).apply()
+
+    def plan_segment(self, chart, axis, value, start=0.25, end=0.75, *, continuity=2):
+        """Preview chart activation or a local increase in knot multiplicity."""
         f = valid_id(chart, len(self._topology.faces), "chart")
         site = ("face" if self._base is self._topology else "chart", f)
         detail = self._details.get(site)
@@ -400,10 +405,15 @@ class SplineMesh:
         candidate, created = lr.insert(
             axis, value, start, end, continuity, self._values, self._next, seed
         )
-        if candidate is detail.lr:
-            return ChartEdit((), ())
+        line = Line(int(axis == "v"), float(value), float(start), float(end), 3 - index(continuity))
         retired = tuple(sorted(previous - set(candidate.ids.values())))
-        if not previous:
+        state = () if candidate is detail.lr else (site, detail, candidate, created, retired)
+        return ChartEditPlan(
+            f, line, line, tuple(created), retired, 0.0, self, self._revision, state
+        )
+
+    def _apply_chart(self, site, detail, candidate, created, retired):
+        if site not in self._details:
             self._details[site] = detail
             for key in detail.windows:
                 self._in_cell[key].append(detail)
@@ -416,7 +426,6 @@ class SplineMesh:
         detail.handles = list(candidate.ids.values())
         detail.lr = candidate
         self._revision = self._revision.advance()
-        return ChartEdit(tuple(created), retired)
 
     def _edge(self, a, b):
         t = self._base

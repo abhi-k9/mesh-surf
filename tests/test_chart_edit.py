@@ -1,0 +1,39 @@
+"""Connected chart continuity editing and local transfer checks."""
+
+import unittest
+
+import numpy as np
+
+if __package__:
+    from .test_spline_mesh import cube, mixed
+else:
+    from test_spline_mesh import cube, mixed
+
+
+class ChartEditTests(unittest.TestCase):
+    def test_preview_then_apply(self):
+        s = mixed()
+        uv = np.linspace(0.25, 0.75, 17)
+        before = s.point(4, uv, 0.5)
+        keys = set(s.control_points)
+        plan = s.plan_segment(4, "u", 0.53125, 0.375, 0.625)
+        self.assertEqual(len(plan.created), 26)
+        self.assertEqual(plan.actual.multiplicity, 1)
+        self.assertEqual(set(s.control_points), keys)
+        self.assertFalse(plan.stale)
+        self.assertEqual(plan.apply().created, plan.created)
+        np.testing.assert_allclose(s.point(4, uv, 0.5), before, atol=1e-13)
+        self.assertTrue(plan.stale)
+        with self.assertRaisesRegex(ValueError, "stale"):
+            plan.apply()
+
+    def test_intervening_move_and_noop(self):
+        s = cube()
+        plan = s.plan_segment(0, "v", 0.45)
+        s.set_weight(0, 1.2)
+        with self.assertRaisesRegex(ValueError, "stale"):
+            plan.apply()
+        s.insert_segment(0, "v", 0.45)
+        noop = s.plan_segment(0, "v", 0.45)
+        self.assertEqual(noop.apply(), ((), ()))
+        self.assertFalse(noop.stale)
