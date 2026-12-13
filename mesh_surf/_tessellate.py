@@ -230,7 +230,6 @@ def tessellate(surface, selected, tolerance, max_depth, max_triangles):
 class Constraints:
     segments: np.ndarray
     targets: dict
-    separate: bool
 
     def masks(self, triangles, first, size, separate):
         pairs = _pairs(triangles, first)
@@ -245,9 +244,8 @@ def _refine(surface, state, tolerance, depth, limit, constraints=None):
     vertices = np.empty((int(triangles.max()) + 1, 3))
     vertices[triangles] = _sample(surface, charts, uv)
     vertex_error = 0.0
-    separate = False
+    separate = constraints is not None
     if constraints is not None:
-        separate = constraints.separate
         ids = list(constraints.targets)
         shared = np.array(list(constraints.targets.values()))
         vertex_error = float(np.hypot.reduce(vertices[ids] - shared, axis=1).max())
@@ -268,11 +266,14 @@ def _refine(surface, state, tolerance, depth, limit, constraints=None):
         worst = max(float(error.max()), vertex_error)
         if not np.isfinite(worst):
             raise TriangulationError("nonfinite tessellation residual")
-        # Two disks can choose the same interior diagonal between seam
-        # vertices. Subdivide such chords on one operand before welding.
+        # A rim-to-rim diagonal can cut through the opposite face even
+        # when only one side uses it. Sample both interiors independently.
         if constraints is not None:
             fixed, extra = constraints.masks(triangles, first, len(vertices), separate)
-            separate = separate and bool(extra.any())
+            # With a triangular rim there is no diagonal to split. Both
+            # faces need an interior sample to avoid a duplicate triangle.
+            enclosed = np.flatnonzero(fixed[edges].all(axis=1))
+            separate = bool(enclosed.size or (separate and extra.any()))
         if (worst <= tolerance and not separate) or level == depth:
             break
 
@@ -285,15 +286,14 @@ def _refine(surface, state, tolerance, depth, limit, constraints=None):
             if (fixed[edges] & (error[:, :3] > tolerance)).any():
                 break
             split[fixed] = False
-            rows = np.flatnonzero(fixed[edges].all(axis=1) & (error[:, 3] > tolerance))
+            if enclosed.size:
+                if len(triangles) + 2 * len(enclosed) > limit:
+                    break
+                state = _fan(state, enclosed, samples[enclosed, 3], len(vertices))
+                vertices = np.concatenate((vertices, exact[enclosed, 3]))
+                continue
             if separate:
                 split |= extra
-            elif rows.size:
-                if len(triangles) + 2 * len(rows) > limit:
-                    break
-                state = _fan(state, rows, samples[rows, 3], len(vertices))
-                vertices = np.concatenate((vertices, exact[rows, 3]))
-                continue
         marked = split[edges]
         if len(triangles) + marked.sum() > limit:
             break

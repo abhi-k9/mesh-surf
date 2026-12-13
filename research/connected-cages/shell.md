@@ -47,10 +47,10 @@ If the magnitude of the scaled determinant sum is at most $64\epsilon$ times the
 
 | Chord tolerance | Triangles | Mesh volume | Relative error |
 | ---: | ---: | ---: | ---: |
-| 0.008 | 608 | 0.0280295983 | 2.75685% |
-| 0.002 | 3,196 | 0.0286258406 | 0.68830% |
-| 0.0005 | 18,516 | 0.0287752983 | 0.16979% |
-| 0.000125 | 110,468 | 0.0288120165 | 0.04240% |
+| 0.008 | 614 | 0.0280323891 | 2.74716% |
+| 0.002 | 3,202 | 0.0286259014 | 0.68809% |
+| 0.0005 | 18,522 | 0.0287753002 | 0.16978% |
+| 0.000125 | 110,474 | 0.0288120166 | 0.04240% |
 
 **Shuffled torus.** Sample $n$ equal angles around a circle of radius 2 and $n$ around its normal disk of radius 1. The polygonal section has area $n\sin(2\pi/n)/2$. Sweeping it between successive angular planes gives total polyhedral volume $(n\sin(2\pi/n))^2$, approaching the smooth volume $4\pi^2$. This reference separates summation errors from discretization errors.
 
@@ -68,7 +68,7 @@ The topology pass sorts edge and face keys and uses flat arrays for connectivity
 
 ## Next step
 
-`watertight` means every component is closed and passes the local checks above. A surface can still cross itself or overlap another component. Add a triangle bounding-box hierarchy and classify contacts, allowing exactly the shared vertex or edge where expected. Adjacent triangles can also overlap beyond that edge. Keep ambiguous near-coplanar cases visible. Test for interference before assigning containment, cavities or a solid volume.
+`watertight` means every component is closed and passes the local checks above. A surface can still cross itself or overlap another component. Run the [triangle interference check](interference.md) before inferring containment, cavities or solid volume. The capped bowl measurements above include the extra interior samples introduced after finding four crossings near the rim.
 
 ## Reproduce
 

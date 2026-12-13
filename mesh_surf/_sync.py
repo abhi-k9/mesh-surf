@@ -232,7 +232,9 @@ def synchronize_trims(
     the two UV traces at vertices and quarter points. chord_tolerance tests
     both meshes in model units. These are sampled checks. max_segments is
     shared across common edges, max_triangles is per face mesh, and max_depth
-    applies separately to boundary and interior refinement.
+    applies separately to boundary and interior refinement. Both meshes
+    sample unpaired diagonals connecting two seam vertices, even if the
+    initial chord error passes. Check the resulting shell for interference.
 
     Check issues before accessing the meshes. A failed check withholds both.
     """
@@ -275,7 +277,7 @@ def synchronize_trims(
                 chord,
                 depth,
                 limit,
-                Constraints(np.array(protected[i]), targets[i], separate=i == 1),
+                Constraints(np.array(protected[i]), targets[i]),
             )
             if mesh.truncated:
                 raise SyncFailure("mesh_limit", error=mesh.max_error)
