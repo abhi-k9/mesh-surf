@@ -74,6 +74,21 @@ Use `mesh.edit_segment(chart, axis, value, start, end, continuity=3)` to remove 
 
 `mesh.plan_chart_collapse(chart)` previews replacing the whole active compact grid with one central handle. Its `requested` and `actual` lines are `None`. The same position tolerance applies. Reinsert a segment to expand this handle again.
 
+### Drag a surface point
+
+```python
+from mesh_surf import plan_point_move
+
+site = (tri, 0.54, 0.5)
+target = mesh.point(*site) + 0.01 * mesh.normal(*site)
+move = plan_point_move(mesh, site, target, controls=mesh.chart_knots(tri))
+print(move.deviation_bound, move.motions)
+move.apply()
+np.testing.assert_allclose(mesh.point(*site), target, atol=1e-13)
+```
+
+Use `(u,v)` for a panel. With fixed weights, the minimum sum of squared control movements is obtained by moving each available control in proportion to its rational basis value. By default all influencing controls are available, including any shared with adjacent charts. To keep a move local, supply active control IDs. The largest control displacement bounds position change anywhere on the surface. The plan expires on any intervening edit.
+
 ### Evaluate a point, tangents and normal together
 
 Call `frame(chart, u, v)` on a connected mesh or `frame(u, v)` on a panel. Trimmed views accept the same arguments as their source. The returned `SurfaceFrame` holds four XYZ arrays with the broadcast shape of the parameters.
