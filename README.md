@@ -814,6 +814,8 @@ assert solid.volume == 792
 
 `inertia` is a read-only symmetric 3×3 tensor about the mass centroid in model axes. Units are mass times squared model length. Off-diagonal entries use the negative product of inertia convention. Centralization and cavity subtraction happen before rounding. An unrepresentable mass or diagonal inertia raises `ArithmeticError`.
 
+Set `body=i` to measure only `solid.bodies[i]`. This index selects its outer boundary and immediate cavities. Islands enclosed by those cavities have their own body indices.
+
 ## Query points and signed distances
 
 Use `query_solid(solid, points)` after `classify_solid`. The report reuses its search tree across calls. For example, sample the three cubes above along their common X axis.

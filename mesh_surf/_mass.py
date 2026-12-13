@@ -9,6 +9,7 @@ import numpy as np
 from ._dyadic import cross, dot, lattice
 from ._shell import _freeze
 from ._solid import SolidReport
+from ._spatial import count
 
 
 @dataclass(frozen=True, eq=False)
@@ -74,11 +75,26 @@ def _properties(integrals):
     return MassProperties(float(m), _freeze(np.asarray(center, dtype=float)), _freeze(tensor))
 
 
-def solid_mass_properties(solid, *, density=1.0):
+def _body_moments(solid, body):
+    # An island inside a cavity is a separate material body. Preserve
+    # the material winding from the classification on each selected bank.
+    total = np.full(10, Fraction(0), dtype=object)
+    for component in (body.outer, *body.cavities):
+        rows = solid.shell.components[component].faces
+        total += _tetrahedra(solid.vertices, solid.triangles[rows])
+    return total
+
+
+def solid_mass_properties(solid, *, density=1.0, body=None):
     """Integrate uniform volume density on the stored, material-oriented solid."""
     if not isinstance(solid, SolidReport):
         raise TypeError("expected a SolidReport from classify_solid")
     if not solid.valid or solid._index is None:
         raise ValueError("mass properties require a successfully classified solid")
     rho = _density(density)
-    return _properties(_tetrahedra(solid.vertices, solid.triangles) * rho)
+    if body is None:
+        return _properties(_tetrahedra(solid.vertices, solid.triangles) * rho)
+    i = count(body, "body")
+    if isinstance(body, (bool, np.bool_)) or i >= len(solid.bodies):
+        raise ValueError("body must index solid.bodies")
+    return _properties(_body_moments(solid, solid.bodies[i]) * rho)
