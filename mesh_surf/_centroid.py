@@ -23,6 +23,19 @@ class CentroidBounds:
     def width(self):
         return float(np.max(self.upper - self.lower))
 
+    def error_interval(self, point):
+        """Lower and upper Euclidean distances to a candidate centroid."""
+        point = np.asarray(point, dtype=float)
+        if point.shape != (3,) or not np.isfinite(point).all():
+            raise ValueError("point must be a finite XYZ vector")
+        with np.errstate(all="ignore"):
+            delta = Bounds(self.lower - point, self.upper - point)
+            low = np.hypot.reduce(delta.min_abs())
+            high = np.hypot.reduce(delta.max_abs())
+            return float(np.nextafter(low * (1 - _PAD), 0)), float(
+                np.nextafter(high * (1 + _PAD), np.inf)
+            )
+
     @property
     def converged(self):
         return self.reason is None
