@@ -71,3 +71,16 @@ class MotionTests(unittest.TestCase):
         charts = {w.chart for w in p.affected_windows()}
         self.assertEqual(charts, set(s.control_charts(i)))
         self.assertTrue({1, 4} <= charts)
+
+    def test_compact_windows_do_not_include_chart_poles(self):
+        s = mixed()
+        ids = s.insert_segment(4, "u", 0.47).created
+        p = plan_point_move(s, (4, 0.48, 0.53), [0, 0, 0.1], controls=ids, relative=True)
+        boxes = p.affected_windows()
+        self.assertTrue(boxes)
+        self.assertEqual(len(set(boxes)), len(boxes))
+        for chart, (a, b, c, d) in boxes:
+            self.assertEqual(chart, 4)
+            self.assertTrue(0.25 <= a < b <= 0.75 and 0.25 <= c < d <= 0.75)
+        q = plan_point_move(s, (4, 0.48, 0.53), [0, 0, 0.1], relative=True)
+        self.assertEqual(sum(w.chart == 4 for w in q.affected_windows()), 4)
