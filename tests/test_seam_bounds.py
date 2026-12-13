@@ -212,6 +212,22 @@ class SeamBoundTests(unittest.TestCase):
         self.assertIsNone(limited.first)
         self.assertIsNone(limited.second)
 
+    def test_seam_triangle_bounds_keep_the_eight_valid_segments(self):
+        pair = quintic_pair()
+        graph = pair[0]._report._graph
+        for target in (0.002, 0.001679):
+            with self.subTest(target=target):
+                result = self.checked(pair, gap=0.0001, chord=target, max_segments=8, max_depth=6)
+                self.assertIs(result.views[0]._report._graph, graph)
+                self.assertEqual(len(result.seams[0].chord_bounds), 8)
+                self.assertGreaterEqual(result.first.error_bound, 0.001677267)
+                self.assertGreaterEqual(result.second.error_bound, 0.001677267)
+                self.dense(result)
+
+    def test_two_short_edges_can_also_stall(self):
+        result = self.checked(quintic_pair(), gap=0.0001, chord=0.0001)
+        self.dense(result)
+
     def test_fixed_axis_on_knot_and_tangent_jump_between_probes(self):
         a = plane()
         # All cells are affine. Dropping the derivative jump gives zero.

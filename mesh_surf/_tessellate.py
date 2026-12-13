@@ -7,7 +7,7 @@ import numpy as np
 from ._arrangement import _cross
 from ._mesh_bounds import mesh_layout
 from ._spatial import count
-from ._tessellation_bounds import TessellationBounds, check_bounded
+from ._tessellation_bounds import TessellationBounds, check_bounded, local_points
 from ._trace import _positive
 from ._triangulate import TriangulationError, triangulate
 
@@ -85,17 +85,10 @@ def _groups(charts):
         yield charts[rows[0]], rows
 
 
-def _local_points(surface, chart, uv):
-    """Evaluate before world rounding, including for the cell probe cache."""
-    args = () if chart == -1 else (int(chart),)
-    x, y = np.moveaxis(uv, -1, 0)
-    return surface._evaluate(*args, x, y, "++", 0, local=True)[0]
-
-
 def _sample(surface, charts, uv):
     points = np.empty((*uv.shape[:-1], 3))
     for chart, rows in _groups(charts):
-        points[rows] = _local_points(surface, chart, uv[rows])
+        points[rows] = local_points(surface, chart, uv[rows])
     return points
 
 
@@ -112,7 +105,7 @@ def _probes(surface, charts):
         for a, b, c, d in cells:
             sites.update(((a, c), (b, c), (b, d), (a, d), (a + (b - a) * 0.5, c + (d - c) * 0.5)))
         uv = np.array(sorted(sites))
-        probes[chart] = uv, _local_points(surface, chart, uv)
+        probes[chart] = uv, local_points(surface, chart, uv)
     return probes
 
 
@@ -270,17 +263,16 @@ def _initial_vertices(surface, state, constraints):
     return vertices, _vertex_error(corners, vertices[triangles], surface._origin)
 
 
-def _enclose(surface, bounds, charts, uv, xyz, error, kept):
+def _enclose(bounds, charts, uv, xyz, error, kept, targets):
     # _fan and _split both emit unchanged triangles first, in their input
     # order. Their UVs and positions are immutable throughout refinement.
     result = error.max(axis=1)
     result[: len(kept)] = np.maximum(result[: len(kept)], kept)
     for chart, rows in _groups(charts[len(kept) :]):
         rows = rows + len(kept)
-        exact = _local_points(surface, chart, uv[rows])
-        corners = np.hypot.reduce(exact - xyz[rows], axis=-1).max(axis=1)
-        midpoints = error[rows, :3].max(axis=1)
-        upper = bounds.enclose(chart, uv[rows], corners, midpoints)
+        upper = bounds.enclose(
+            chart, uv[rows], xyz[rows], error[rows], None if targets is None else targets[rows]
+        )
         result[rows] = np.maximum(result[rows], upper)
     result.setflags(write=False)
     return result
@@ -292,10 +284,10 @@ def _mark_edges(uv, spans, error, upper, tolerance):
     interior = error[:, 3] if upper is None else upper
     # An isolated interior failure can be invisible along all three sides.
     failed[(interior > tolerance) & ~failed.any(axis=1)] = True
-    # An obtuse triangle can retain the same long diagonal forever as a
-    # shorter side keeps failing. Split opposite the obtuse angle too.
+    # An obtuse triangle can retain the same long diagonal forever as its
+    # shorter sides keep failing. Split opposite the obtuse angle too.
     # Compare in normalized chart coordinates to ignore native axis units.
-    rows = np.flatnonzero(failed.sum(axis=1) == 1)
+    rows = np.flatnonzero(failed.any(axis=1) & ~failed.all(axis=1))
     if len(rows):
         corners = uv[rows]
         delta = (corners - corners[:, [1, 2, 0]]) / spans
@@ -343,7 +335,14 @@ def _refine(surface, state, tolerance, depth, limit, constraints=None, *, bounde
             enclosed = np.flatnonzero(fixed[edges].all(axis=1))
             separate = bool(enclosed.size or (separate and extra.any()))
         if bounds is not None:
-            upper = _enclose(surface, bounds, charts, uv, xyz, error, kept)
+            # Ordinary edges can split. A triangle on a fixed seam can
+            # retain a long edge at every level, so tighten its bound first.
+            targets = (
+                None
+                if constraints is None
+                else np.where(fixed[edges].any(axis=1), tolerance, np.inf)
+            )
+            upper = _enclose(bounds, charts, uv, xyz, error, kept, targets)
         if worst <= tolerance and (upper is None or upper.max() <= tolerance) and not separate:
             break
         # Vertices are never replaced. A finer pass would inherit this error.

@@ -502,7 +502,7 @@ triangles_xyz = mesh.vertices[mesh.triangles]
 
 Set `chord_tolerance` on `intersection_graph` to control how finely the cut is traced. Tessellation refines the **existing UV polygons** using a separate model-space `chord_tolerance` (default `0.001`). The tessellator measures `max_error` at triangle corners, edge midpoints, centroids and spline cell probes. It compares the spline in local coordinates with the **actual stored triangles**. The default can miss peaks between probes. Neither mode can recover missing cut detail.
 
-When just one edge fails in an obtuse UV triangle, the tessellator also marks the side opposite the obtuse angle. This prevents repeated short-edge splits from leaving a [long diagonal untouched](research/connected-cages/seam_bounds.md#an-interior-diagonal-that-survives-every-pass). The split is shared by both incident triangles. Synchronized trim edges remain fixed during face refinement.
+When a shorter edge fails in an obtuse UV triangle, the tessellator also marks the side opposite the obtuse angle. This prevents repeated short-edge splits from leaving a [long diagonal untouched](research/connected-cages/seam_bounds.md#an-interior-diagonal-that-survives-every-pass). The split is shared by both incident triangles. Synchronized trim edges remain fixed during face refinement.
 
 Check `truncated` before using a mesh. The last complete pass is available for inspection. A budget too small for the initial triangulation raises `ValueError`.
 
@@ -602,6 +602,7 @@ for seam in checked_pair.seams:
 - The check compares positions at matching fractions of the two UV traces, before welding. It can add shared vertices and repartition the selected faces. It uses floating-point derivative intervals with a roundoff allowance. It cannot establish the accuracy of the original intersection graph.
 - When a budget prevents refinement, `issue.gap` may be below the target while `issue.gap_bound` is above it. Inspect `issue.edge` and `issue.chord` when available. A failed pair withholds both meshes.
 - Two traces can agree everywhere while bending away from their shared straight edge. `chord_bound` limits the deviation of **either** trace from the stored edge, including rounding at its endpoints. `seam.chord_bounds` follows the same indexing as `seam.gap_bounds`. Bounded synchronization splits the shared edge if either test requires it, before meshing the faces. Compare `max_chord_error` with `chord_bound` on a successful pair or `issue.error` with `issue.chord_bound` on a failed segment.
+- Beside a shared edge the tessellator can [tighten a triangle bound](research/connected-cages/seam_bounds.md#checking-the-face-beside-a-fixed-edge) using additional evaluations, without inserting vertices. This check stops at 64 intervals per side. If a bound remains inconclusive and the mesh budget runs out, synchronization still withholds both faces.
 
 [Examples with analytic seam gaps, costs and limitations](research/connected-cages/seam_bounds.md)
 

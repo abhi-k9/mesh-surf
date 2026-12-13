@@ -13,6 +13,7 @@ from mesh_surf import (
     synchronize_trims,
 )
 from mesh_surf._tessellate import _mark_edges
+from mesh_surf._tessellation_bounds import _LEVELS, TessellationBounds
 
 if __package__:
     from .test_spatial import bowl, plane, sheet
@@ -81,6 +82,30 @@ class TessellationBoundTests(unittest.TestCase):
                 assert_array_equal(_mark_edges(row, scale, errors, None, 1.0)[0], expected)
         uv[2] = [0.5, 0.75]
         assert_array_equal(_mark_edges(uv[None], [1, 1], error, None, 1.0)[0], [False, True, False])
+
+    def test_nested_lattice_reuses_samples_and_covers_every_corner(self):
+        points = {tuple(w) for w in np.vstack((np.eye(3), 0.5 * (1 - np.eye(3))))}
+        for n, weights in _LEVELS.items():
+            self.assertTrue((weights >= 0).all())
+            self.assertTrue((weights.sum(axis=1) == 1).all())
+            self.assertEqual(len(weights) + len(points), (n + 1) * (n + 2) // 2)
+            points.update(map(tuple, weights))
+            self.assertEqual(len(points), (n + 1) * (n + 2) // 2)
+            self.assertTrue((np.mod(np.array(list(points)) * n, 1) == 0).all())
+
+    def test_virtual_checks_use_stored_vertices_and_preserve_hidden_peak(self):
+        s = cubic()
+        uv = np.array([[[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]]] * 3)
+        xyz = s.point(*uv.transpose(2, 0, 1)) - s._origin
+        xyz[2, :, 2] += 0.08
+        bounds = TessellationBounds(s, np.array([-1]))
+        # Two triangles share identical UVs. Only the second requests a
+        # tighter enclosure. The last includes a displaced interpolant.
+        result = bounds.enclose(-1, uv, xyz, np.zeros((3, 4)), np.array([np.inf, 0.3, 0.3]))
+        self.assertGreater(result[0], 0.3)
+        self.assertLessEqual(result[1], 0.3)
+        self.assertGreaterEqual(result[1], np.sqrt(3) / 6)
+        self.assertGreaterEqual(result[2], np.sqrt(3) / 6 + 0.08)
 
     def test_cubic_false_pass_and_budget_diagnostics(self):
         s = cubic()

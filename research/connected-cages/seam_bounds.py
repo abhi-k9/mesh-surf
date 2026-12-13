@@ -230,6 +230,11 @@ def protected():
     print(f"Original {len(s) - 1} chords  sampled {sampled:.10g}  actual {max(peaks):.10g}")
     report = check_protected(views, 0.001665)
     assert len(report.seams[0].chord_bounds) == 10
+    for target in (0.001679, 0.00168, 0.002):
+        kept = check_protected(views, target)
+        assert kept.views[0]._report._graph is g
+        assert len(kept.seams[0].chord_bounds) == 8
+    check_protected(views, 0.0001)
 
 
 def figure(path, edge, issue, f):

@@ -104,13 +104,37 @@ Give both faces the quintic coordinate $s+f(s)$ above. The eight original graph 
 
 At a chord tolerance of 0.001665 paired refinement splits both end segments. One face contains a diagonal from $(1,0)$ to $(0.5,0.5)$. Its midpoint has zero residual. On the adjacent triangle a shorter edge fails. Splitting that edge alone makes a new triangle with the same diagonal and a failing shorter edge on the other side. After ten passes the measured error is still 0.0028931.
 
-When only one edge fails in an obtuse triangle, also mark the edge opposite the obtuse angle. Detect the angle by a negative dot product of the two outgoing sides after dividing UV differences by the full native axis spans. This keeps the decision independent of parameter units. Both incident triangles use the same split. The existing constraints still take priority over additional marks, so the faces cannot change their shared boundary independently.
+When one or both shorter edges fail in an obtuse triangle, also mark the edge opposite the obtuse angle. Detect the angle by a negative dot product of the two outgoing sides after dividing UV differences by the full native axis spans. This keeps the decision independent of parameter units. Both incident triangles use the same split. The existing constraints still take priority over additional marks, so the faces cannot change their shared boundary independently.
 
-Both faces now finish in four passes with 219 triangles each and ten shared segments. The highest bound is 0.00156637. The largest continuous error is 0.00112624. To check each triangle, hold $u$ fixed. The residual is affine along that slice and its norm attains a maximum on the boundary. The audit finds stationary points of the quintic minus the stored line on each edge and allows for transverse endpoint rounding.
+Both faces now finish in four passes with 215 triangles each and ten shared segments. The highest bound is 0.00156637. The largest continuous error is 0.00112624. To check each triangle, hold $u$ fixed. The residual is affine along that slice and its norm attains a maximum on the boundary. The audit finds stationary points of the quintic minus the stored line on each edge and allows for transverse endpoint rounding.
+
+## Checking the face beside a fixed edge
+
+At a looser target of 0.002 the eight original segments already satisfy the seam check. Even as the height of an adjacent triangle tends to zero, its width still spans the fixed edge. The original [triangle bound](tessellation_bounds.md#reuse-and-stopping-rules) stayed at 0.00238946 through ten passes.
+
+If a triangle has a fixed side, passes its ordinary probes and fails the bound, subdivide it **only in the calculation**. Use a triangular lattice with $n=4,8,16,32,64$ intervals per side. Its small triangles are similar to the original at scale $1/n$. The affine interpolant is always the one through the three stored vertices. If $P_n$ is the largest observed residual through this level, use
+
+$
+P_n+\left\|\min(B_1/n,B_2/n^2)\right\|_2.
+$
+
+Here $B_1$ and $B_2$ are the original componentwise remainders. Only $B_1$ applies across tangent jumps. Every subtriangle corner has been checked, so interpolation of its residuals costs at most $P_n$. Account for six spacings per interpolated UV component, weighted by the norm of the corresponding partial bound, and retain the existing floating-point allowance.
+
+Reuse coarse sites and evaluate at most 8,192 new points in one batch. Stop when the bound passes or when the measured peak plus the smallest available remainder already rules out a pass by this method. The lattice changes neither the triangle budget nor the standard `max_error` probes. If the check remains inconclusive, ordinary refinement still applies.
+
+| Target | Shared chords | Triangles per face | Continuous maximum | Largest triangle bound |
+| ---: | ---: | ---: | ---: | ---: |
+| 0.002 | 8 | 161 | 0.001677267 | 0.001983643 |
+| 0.00168 | 8 | 175 | 0.001677267 | 0.001679738 |
+| 0.001679 | 8 | 175 | 0.001677267 | 0.001677591 |
+| 0.001665 | 10 | 215 | 0.001126245 | 0.001566366 |
+| 0.0001 | 28 | 2,959 | 0.000095144 | 0.000099662 |
+
+The first three runs preserve the graph object. At the tightest target, two short edges can fail together while the long diagonal passes its midpoint check. The obtuse-angle rule above covers that case as well.
 
 ## Next step
 
-At a looser target of 0.002, the eight original segments already satisfy the seam check. The adjacent triangle bound can remain at 0.00238946 even when its height tends to zero. Tighten the triangle estimate without adding vertices to an already shared edge.
+Profile derivative restrictions on the tightest case. The two meshes contain 5,918 triangles with many distinct native intervals. Constructing Bernstein split matrices one interval at a time dominates the synchronization cost.
 
 ## Reproduce
 
