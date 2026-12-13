@@ -598,7 +598,7 @@ assert fit.converged and fit.check.passed
 assert sum(p.new_evaluations for p in fit.history) == fit.elements_checked
 ```
 
-For a comparison close to its threshold try `strategy="adaptive"`. When all unresolved error intervals are at most one tolerance wide, the search may defer the decision and try a finer candidate. A `deferred` comparison in `history` remains undecided. The last pass uses the remaining integration budget. The default `"decisive"` strategy resolves each comparison before tightening the chord target.
+For a comparison close to its threshold try `strategy="adaptive"`. When all unresolved error intervals are at most one tolerance wide, the search may defer the decision and try a finer candidate. Adaptive chord targets step below the current measured or bounded residual to avoid repeating the same mesh after angular refinement. A `deferred` comparison in `history` remains undecided. The last pass uses the remaining integration budget. The default `"decisive"` strategy resolves each comparison before tightening the chord target.
 
 ## Check normal variation before meshing
 

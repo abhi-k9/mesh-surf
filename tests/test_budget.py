@@ -39,3 +39,12 @@ class BudgetTests(unittest.TestCase):
         self.assertEqual(r.reason, "integration_element_limit")
         with self.assertRaisesRegex(ValueError, "strategy"):
             fit(strategy="bad")
+
+    def test_skip_satisfied_chords(self):
+        r = fit(strategy="adaptive", max_passes=2)
+        self.assertTrue(r.converged)
+        self.assertEqual(r.passes, 2)
+        self.assertGreater(r.history[1].triangles, r.history[0].triangles)
+        self.assertEqual(r.history[1].new_evaluations, 0)
+        self.assertLessEqual(r.mesh.error_bound, r.chord_tolerance)
+        self.assertLessEqual(r.mesh.normal_bound, 0.35)
