@@ -95,7 +95,7 @@ def _halves(boxes):
     return trials.reshape(-1, 2, 2)
 
 
-def _triangle_children(tri):
+def _triangle_sites(tri):
     """Keep outward UV intervals for true edge midpoints during integration."""
     other = tri[:, [1, 2, 0]]
     mid = tri * 0.5 + other * 0.5
@@ -103,7 +103,18 @@ def _triangle_children(tri):
     for _ in range(2):
         mid = np.nextafter(mid, np.array([-np.inf, np.inf])[:, None])
     mid = np.clip(mid, np.minimum(tri, other), np.maximum(tri, other))
-    sites = np.concatenate((tri, mid), axis=1)
+    return np.concatenate((tri, mid), axis=1)
+
+
+def _bisect_triangles(tri):
+    """Try each opposite-vertex bisection, preserving orientation."""
+    sites = _triangle_sites(tri)
+    pattern = [[0, 3, 2], [3, 1, 2], [1, 4, 0], [4, 2, 0], [2, 5, 1], [5, 0, 1]]
+    return sites[:, pattern].reshape(-1, 3, 2, 2)
+
+
+def _triangle_children(tri):
+    sites = _triangle_sites(tri)
     pattern = [[0, 3, 5], [3, 1, 4], [5, 4, 2], [3, 4, 5]]
     return sites[:, pattern].reshape(-1, 3, 2, 2)
 
@@ -125,6 +136,7 @@ def _triangle_measure(cells, tri):
 
 
 def _integrate(elements, labels, evaluate, tolerance, depth, limit, split):
+    trials = 6 if split is _bisect_triangles else 4
     n = len(elements)
     if n > limit:
         raise ValueError("max_elements is too small for the initial cells")
@@ -142,7 +154,7 @@ def _integrate(elements, labels, evaluate, tolerance, depth, limit, split):
         pending = np.flatnonzero(levels < depth)
         if not len(pending):
             return AreaBounds(*best, checked, "depth_limit")
-        capacity = (limit - checked) // 4
+        capacity = (limit - checked) // trials
         if capacity < 1:
             return AreaBounds(*best, checked, "element_limit")
         widths = values[pending, 1] - values[pending, 0]
@@ -152,21 +164,21 @@ def _integrate(elements, labels, evaluate, tolerance, depth, limit, split):
             chosen = chosen[np.argsort(-widths[chosen], kind="stable")[:capacity]]
         rows = pending[chosen]
         children = split(elements[rows])
-        if split is not _triangle_children and (children[:, 0] >= children[:, 1]).any():
+        if elements.ndim == 3 and (children[:, 0] >= children[:, 1]).any():
             return AreaBounds(*best, checked, "parameter_precision")
         keep = np.ones(len(elements), dtype=bool)
         keep[rows] = False
-        owners = labels[rows].repeat(4)
+        owners = labels[rows].repeat(trials)
         estimates = evaluate(children, owners)
         checked += len(children)
         repeat = 4
-        if split is _halves:
-            # Charge both trial cuts, retaining just the tighter partition.
-            widths = (estimates[:, 1] - estimates[:, 0]).reshape(-1, 2, 2).sum(axis=2)
+        if split in (_halves, _bisect_triangles):
+            # Charge all trial cuts, retaining just the tighter partition.
+            widths = (estimates[:, 1] - estimates[:, 0]).reshape(-1, trials // 2, 2).sum(axis=2)
             choice = widths.argmin(axis=1)
-            equal = widths[:, 0] == widths[:, 1]
-            choice[equal] = levels[rows[equal]] % 2
-            take = (4 * np.arange(len(rows))[:, None] + 2 * choice[:, None] + [0, 1]).ravel()
+            equal = (widths == widths[:, :1]).all(axis=1)
+            choice[equal] = levels[rows[equal]] % (trials // 2)
+            take = (trials * np.arange(len(rows))[:, None] + 2 * choice[:, None] + [0, 1]).ravel()
             children, owners, estimates = children[take], owners[take], estimates[take]
             repeat = 2
         values = np.concatenate((values[keep], estimates))
@@ -199,8 +211,6 @@ def surface_area(
     trimmed = isinstance(surface, TrimmedSurface)
     if subdivision not in ("quarters", "directional"):
         raise ValueError("subdivision must be quarters or directional")
-    if subdivision == "directional" and trimmed:
-        raise ValueError("directional subdivision requires rectangular cells")
     if trimmed:
         if chart is not None or bounds is not None:
             raise ValueError("a trim already selects its domain")
@@ -224,7 +234,7 @@ def surface_area(
     measure, split = (_triangle_measure, _triangle_children) if trimmed else (_measure, _quarters)
 
     if subdivision == "directional":
-        split = _halves
+        split = _bisect_triangles if trimmed else _halves
 
     def evaluate(boxes, owners):
         result = np.empty((len(boxes), 2))

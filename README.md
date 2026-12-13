@@ -487,6 +487,8 @@ Set `area_tolerance` to request an absolute interval width. Without it the initi
 
 For rectangular cells with most variation in one direction, try `subdivision="directional"`. Each pass evaluates both ways of bisecting a cell and keeps the pair with the narrower total interval. All four evaluations count. The default `"quarters"` splits both axes together. [Area experiments](research/connected-cages/area.md)
 
+On a trim, `subdivision="directional"` tries the three edge bisections of each selected triangle and keeps the tightest pair. The six trial children count toward the budget. This can save work on extrusions with a dominant direction. Use a higher depth limit since each retained split has only two children.
+
 `surface_area(trim)` integrates over all selected UV polygons, including holes. It uses the current spline derivatives over parameter triangles. The interval applies to the existing polygonal cut. It excludes uncertainty in tracing the original intersection. Rebuild a stale trim before measuring it.
 
 ## Check normal variation before meshing
