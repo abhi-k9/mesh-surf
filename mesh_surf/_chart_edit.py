@@ -12,15 +12,14 @@ class ChartEditPlan:
     """A proposed knot edit. No control IDs are allocated until application."""
 
     chart: int
-    requested: Line
-    actual: Line
+    requested: Line | None
+    actual: Line | None
     created: tuple[int, ...]
     retired: tuple[int, ...]
     deviation_bound: float
     _owner: object = field(repr=False)
     _revision: object = field(repr=False)
     _state: tuple = field(repr=False)
-
     _required: float = field(default=0.0, repr=False)
 
     @property

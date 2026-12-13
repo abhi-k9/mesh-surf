@@ -72,6 +72,8 @@ For cursor placement use `mesh.plan_insertion(chart, u, v, axis="u")` inside the
 
 Use `mesh.edit_segment(chart, axis, value, start, end, continuity=3)` to remove an added line. The original simple knots define the compact profile and must remain. Adjacent cells must match and transverse segments must retain support. Use separate requests to raise and lower multiplicity on adjacent spans.
 
+`mesh.plan_chart_collapse(chart)` previews replacing the whole active compact grid with one central handle. Its `requested` and `actual` lines are `None`. The same position tolerance applies. Reinsert a segment to expand this handle again.
+
 ### Evaluate a point, tangents and normal together
 
 Call `frame(chart, u, v)` on a connected mesh or `frame(u, v)` on a panel. Trimmed views accept the same arguments as their source. The returned `SurfaceFrame` holds four XYZ arrays with the broadcast shape of the parameters.
