@@ -85,6 +85,15 @@ def _batch(solid, points, depths):
     return location, distance, closest, faces, components, barycentric
 
 
+def _model_points(points):
+    if np.iscomplexobj(points):
+        raise ValueError("points must be real")
+    points = np.asarray(points, dtype=float)
+    if points.shape[-1:] != (3,) or not np.isfinite(points).all():
+        raise ValueError("points must be a finite (..., 3) array")
+    return points
+
+
 def query_solid(solid, points):
     """Locate finite model-space points of shape (..., 3) on a valid SolidReport.
 
@@ -97,11 +106,7 @@ def query_solid(solid, points):
         raise TypeError("expected a SolidReport from classify_solid")
     if not solid.valid or solid._index is None:
         raise ValueError("query requires a successfully classified solid")
-    if np.iscomplexobj(points):
-        raise ValueError("points must be real")
-    points = np.asarray(points, dtype=float)
-    if points.shape[-1:] != (3,) or not np.isfinite(points).all():
-        raise ValueError("points must be a finite (..., 3) array")
+    points = _model_points(points)
     shape = points.shape[:-1]
     points = points.reshape(-1, 3)
     size = len(points)
