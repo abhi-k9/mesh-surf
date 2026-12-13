@@ -145,3 +145,14 @@ class MotionTests(unittest.TestCase):
         ):
             with self.assertRaises(ValueError):
                 p.check_motion(**kw)
+
+    def test_isolate_issue(self):
+        s = SplinePanel([[[i, j, 0] for j in range(3)] for i in range(3)], degree=1)
+        p = plan_point_move(s, (0, 0), [0, 0, 0.4], relative=True)
+        self.assertEqual(p.check_motion().issues, ())
+        r = p.check_motion(max_angle=0.1)
+        (issue,) = r.issues
+        self.assertIsNone(issue.chart)
+        self.assertEqual(issue.bounds, s.cells[0])
+        self.assertEqual(issue.angle_upper, r.angle_upper)
+        self.assertGreater(issue.area_lower, 0.9)

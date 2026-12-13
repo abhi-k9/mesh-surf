@@ -6,6 +6,7 @@ import numpy as np
 
 from ._bounds import Bounds
 from ._cell_bounds import _PAD, native_cells, overlaps
+from ._lr import Cell
 from ._motion import displacement
 
 
@@ -42,6 +43,16 @@ def swept(u, v, du, dv):
 
 
 @dataclass(frozen=True)
+class MotionIssue:
+    """One rectangle where at least one requested bound remains unconfirmed."""
+
+    chart: int | None
+    bounds: Cell
+    area_lower: float
+    angle_upper: float
+
+
+@dataclass(frozen=True)
 class MotionCheck:
     """Numerical bounds on a proposed motion, including all intermediate states."""
 
@@ -50,6 +61,7 @@ class MotionCheck:
     boxes_checked: int
     max_angle: float
     min_area_ratio: float
+    issues: tuple[MotionIssue, ...] = ()
 
     @property
     def clear(self):
@@ -92,6 +104,7 @@ def check_motion(move, max_angle, min_area_ratio):
         native_cells(s, charts, s._origin, second_order=False)
         for s in (move._owner, displacement(move))
     ]
+    issues = []
     lower, upper = 1.0, 0.0
     with np.errstate(all="ignore"):
         for chart, boxes in groups.items():
@@ -104,6 +117,15 @@ def check_motion(move, max_angle, min_area_ratio):
                         for t in _tangents(cells[chart], rect[:, ::2], rect[:, 1::2])
                     ]
                 )
+                for j in np.flatnonzero((a <= area) | (b > angle)):
+                    issues.append(
+                        MotionIssue(
+                            None if chart == -1 else chart,
+                            Cell(*map(float, rect[j])),
+                            float(a[j]),
+                            float(b[j]),
+                        )
+                    )
                 lower = min(lower, float(a.min()))
                 upper = max(upper, float(b.max()))
-    return MotionCheck(lower, upper, len(windows), angle, area)
+    return MotionCheck(lower, upper, len(windows), angle, area, tuple(issues))

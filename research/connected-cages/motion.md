@@ -17,3 +17,5 @@ At fixed weights the entire displacement field uses the original rational basis.
 For tangent fields U and V and displacement partials A and B, the oriented area vector is N(t) = N + tL + t²Q, with N = U × V, L = U × B + A × V and Q = A × B. The change is enclosed by the convex hull of zero, L/2 and L + Q. Interval dot products with N bound projected area. Interval cross products with N bound the transverse term of the normal angle. Use a positive projected area lower bound before taking the angle. Each tangent and its corresponding change share a positive scale factor.
 
 `move.check_motion(max_angle=0.2, min_area_ratio=0.65)` requests a turn of at most 0.2 radians and a signed projected area fraction strictly above 0.65. The angle limit ranges from zero through π/2. The ratio threshold can range from zero up to, but excluding, one. The defaults test positive orientation.
+
+`check.issues` locates rectangles where a limit is unconfirmed. Each `MotionIssue` carries its chart, native bounds and both numerical limits. A panel uses chart `None`.
