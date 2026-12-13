@@ -8,6 +8,20 @@ import numpy as np
 from ._lr import extraction
 
 
+class SurfaceFrame(NamedTuple):
+    """Position, native first partials and an oriented unit normal.
+
+    The last dimension is XYZ. The two tangents keep their parameter
+    speed and angle. At an irregular cubic corner they can both be zero
+    while the surface has a limiting normal.
+    """
+
+    point: np.ndarray
+    du: np.ndarray
+    dv: np.ndarray
+    normal: np.ndarray
+
+
 class Derivatives(NamedTuple):
     point: np.ndarray
     du: np.ndarray

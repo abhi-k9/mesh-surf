@@ -175,6 +175,10 @@ class TrimmedSurface:
     def derivatives(self, *args, side="++"):
         return self._eval(self.surface.derivatives, args, side)
 
+    def frame(self, *args, side="++"):
+        """Evaluate position, native tangents and unit normal on the selected regions."""
+        return self._eval(self.surface.frame, args, side)
+
     def normal(self, *args, side="++"):
         return self._eval(self.surface.normal, args, side)
 

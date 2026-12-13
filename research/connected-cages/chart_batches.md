@@ -42,9 +42,9 @@ On 4,096 sites the following seven-run medians compare clearing just the correct
 | Normals | 92,160 | 8.685 ms | 6.989 ms |
 | Second-order derivatives | 149,760 | 12.372 ms | 10.909 ms |
 
-## Next step
+## First-order queries
 
-A caller needing the point, both parameter tangents and the unit normal currently evaluates some of the same data twice. Add a first-order query sharing that work, including the limiting normal at singular cubic corners.
+The [frame comparison](frames.md) measures how much work a single call saves when a caller needs both tangents, position and an oriented normal.
 
 ## Reproduce
 

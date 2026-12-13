@@ -6,7 +6,7 @@ from operator import index
 
 import numpy as np
 
-from ._bezier import BezierCell, Derivatives, bernstein, evaluate
+from ._bezier import BezierCell, Derivatives, SurfaceFrame, bernstein, evaluate
 from ._coarsen import coarsen
 from ._curvature import principal_curvatures, shape_operator
 from ._diagnostics import diagnostics
@@ -273,6 +273,14 @@ class SplinePanel:
     def point(self, u, v, *, side="++"):
         """Scalar or broadcast-array evaluation. An interior knot defaults to the plus side."""
         return self._evaluate(u, v, side, 0)[0]
+
+    def frame(self, u, v, *, side="++"):
+        """Evaluate position, both native tangents and the unit normal together.
+
+        As with normal(), an undefined normal raises ValueError.
+        """
+        point, du, dv = self._evaluate(u, v, side, 1)
+        return SurfaceFrame(point, du, dv, unit_normal(du, dv))
 
     def derivatives(self, u, v, *, side="++"):
         """Position and first and second partials, in the original knot coordinates."""

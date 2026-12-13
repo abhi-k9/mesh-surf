@@ -1,5 +1,6 @@
 """Editable mesh and locally refined spline surfaces."""
 
+from ._bezier import SurfaceFrame
 from ._bounded_projection import BoundedProjection, project_trimmed_bounded
 from ._coincidence import CoincidentRegion
 from ._diagnostics import SurfaceDiagnostics
@@ -72,6 +73,7 @@ __all__ = [
     "SplinePanel",
     "SurfaceBox",
     "SurfaceDiagnostics",
+    "SurfaceFrame",
     "SurfaceRegion",
     "SurfaceRegionReport",
     "SurfaceSite",
