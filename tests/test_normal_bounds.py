@@ -1,10 +1,12 @@
 """Full-domain angular checks on rational spline facets."""
 
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 
 from mesh_surf import SplinePanel, intersection_graph, synchronize_trims
+from mesh_surf import _tessellate as tess
 from mesh_surf._bounds import Bounds
 from mesh_surf._cell_bounds import native_cells, overlaps
 from mesh_surf._normal_bounds import _cone
@@ -121,3 +123,19 @@ class NormalBoundTests(unittest.TestCase):
         self.assertIsNone(bad.normal_bound)
         self.assertIsNone(bad.second)
         self.assertGreater(bad.issues[0].normal_bound, 0.2)
+
+    def test_unchanged_triangles_reuse_angle_results(self):
+        view = whole(peak())
+        opts = {"normal_tolerance": 0.001, "bound_normals": True, "chord_tolerance": 0.02}
+        original = tess._angle_pass
+
+        def fresh(*args):
+            return original(*args[:-1], ())
+
+        with patch.object(tess, "_angle_pass", side_effect=fresh):
+            baseline = view.tessellate(**opts)
+        with patch.object(tess, "_angle_pass", wraps=original) as spy:
+            m = view.tessellate(**opts)
+        self.assertTrue(any(c.args[-1] and len(c.args[-1][0]) for c in spy.call_args_list))
+        for key in ("triangles", "normal_bounds", "normal_errors", "corner_normals"):
+            np.testing.assert_allclose(getattr(m, key), getattr(baseline, key), atol=1e-13)

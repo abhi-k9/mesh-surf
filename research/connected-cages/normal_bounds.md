@@ -17,3 +17,5 @@ When samples pass but the box fails, test four UV children against the same face
 ## Derivative work
 
 Normal checks use only position and the first two partials. An angular-only snapshot therefore requests three homogeneous fields per cell. A combined positional and angular check shares the same snapshot and skips Hessian restrictions during angular evaluation. The tests compare interval endpoints with the six-field path on a rational cylinder and an edited mixed chart.
+
+Unchanged triangles retain their angular samples, analytic corners and bounds between passes. Splits and interior insertions keep unchanged rows in input order. A diagonal change invalidates the cache. A regression test compares every returned row against a fresh evaluation on the degree-six extrusion.

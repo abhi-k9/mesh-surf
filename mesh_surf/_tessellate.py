@@ -315,6 +315,23 @@ def _mark_edges(uv, spans, error, upper, tolerance):
     return failed
 
 
+def _angle_pass(surface, state, vertices, samples, cells, target, saved):
+    """Evaluate only new triangles. Both split templates emit unchanged rows first."""
+    triangles, uv, charts, _ = state
+    new = slice(len(saved[0]) if saved else 0, None)
+    directions = _corner_normals(surface, charts[new], uv[new], samples[new])
+    xyz = vertices[triangles[new]]
+    measured = normal_angles(xyz, directions).max(axis=1)
+    values = [measured, directions[:, :3].copy()]
+    if cells is not None:
+        values.append(normal_bounds(cells, _groups(charts[new]), uv[new], xyz, measured, target))
+    if saved:
+        values = [np.concatenate((old, part)) for old, part in zip(saved, values, strict=True)]
+    for value in values:
+        value.setflags(write=False)
+    return values
+
+
 def _refine(
     surface,
     state,
@@ -349,6 +366,7 @@ def _refine(
         )
     angular_upper = tested_angle = None
     upper, kept = None, ()
+    angle_rows = saved = ()
     angular, corner_normals = None, None
     reason = None
     for level in range(depth + 1):
@@ -356,7 +374,7 @@ def _refine(
         if normal_tolerance is not None and constraints is not None:
             features = crease_edges(surface, state, _groups(charts))
             if improve(state, spans, constraints.targets, features):
-                kept = ()
+                kept = saved = ()
         edges, first, boundary = _edges(triangles)
         # Interpolate the actual binary64 output in the spline frame. Keeping
         # ideal spline vertices here would hide storage and seam errors.
@@ -390,16 +408,13 @@ def _refine(
             )
             upper = _enclose(bounds, charts, uv, xyz, error, kept, targets)
         if normal_tolerance is not None:
-            directions = _corner_normals(surface, charts, uv, samples)
-            angular = normal_angles(vertices[triangles], directions).max(axis=1)
-            angular.setflags(write=False)
-            corner_normals = directions[:, :3]
-            tested_angle = angular
+            angle_rows = _angle_pass(
+                surface, state, vertices, samples, cells, normal_tolerance, saved
+            )
+            angular, corner_normals = angle_rows[:2]
             if bound_normals:
-                angular_upper = normal_bounds(
-                    cells, _groups(charts), uv, vertices[triangles], angular, normal_tolerance
-                )
-                tested_angle = angular_upper
+                angular_upper = angle_rows[2]
+            tested_angle = angle_rows[-1] if bound_normals else angular
         if (
             worst <= tolerance
             and (upper is None or upper.max() <= tolerance)
@@ -434,6 +449,7 @@ def _refine(
                     break
                 if upper is not None:
                     kept = np.delete(upper, enclosed)
+                saved = [np.delete(x, enclosed, axis=0) for x in angle_rows]
                 state = _fan(state, enclosed, samples[enclosed, 3], len(vertices))
                 centers = exact[enclosed, 3]
                 new = centers + origin
@@ -456,6 +472,7 @@ def _refine(
         vertices = np.concatenate((vertices, new))
         if upper is not None:
             kept = upper[~marked.any(axis=1)]
+        saved = [x[~marked.any(axis=1)] for x in angle_rows]
         state = _split(state, mid, mid_ids, marked, xyz)
 
     a, b, c = uv.transpose(1, 2, 0)
@@ -466,11 +483,7 @@ def _refine(
         array.setflags(write=False)
     if reason is not None:
         corner_normals = None
-    elif angular is not None:
-        # Release the additional four samples on a successful snapshot.
-        corner_normals = corner_normals.copy()
-        corner_normals.setflags(write=False)
-    elif normals:
+    elif normals and angular is None:
         corner_normals = _corner_normals(surface, charts, uv)
     return TrimMesh(
         vertices,
