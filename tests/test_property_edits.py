@@ -75,3 +75,16 @@ class EditTests(unittest.TestCase):
         s.set_control_point(h, [1, 0, 0.5])
         self.assertEqual(plan.refresh(), 0)
         self.assertEqual(plan.measure().area, before.area)
+
+    def test_insert_while_measuring(self):
+        s = grid()
+        p = SurfaceIntegration(s)
+        start = p.measure()
+        s.plan_insertion(0.125, 0.125).apply()
+        n = p.refresh()
+        self.assertTrue(0 < n < start.elements_checked)
+        now = p.measure()
+        self.assertEqual(now.area.error_interval(16.0)[0], 0)
+        self.assertGreater(p.work.active_elements, start.elements_checked)
+        self.assertEqual(now.centroid.error_interval([2, 2, 0])[0], 0)
+        self.assertEqual(now.inertia.error_interval(np.diag([64 / 3, 64 / 3, 128 / 3]))[0], 0)

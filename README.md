@@ -537,6 +537,8 @@ See the [joint integration audit](research/connected-cages/properties.md) for wo
 
 Inspect `plan.work` after a measurement. `new_evaluations` counts work on that call, `elements_checked` is cumulative, and `active_elements` and `deepest_level` describe the retained partition. Discarded directional trial children count toward work only.
 
+After panel knot insertion or continuity edits, `refresh` compares both old and new basis supports and splits affected rectangles at new knots. Existing refinements elsewhere remain active.
+
 ## Check normal variation before meshing
 
 `normal_cone(surface, bounds, chart=0)` returns a `NormalCone` over `(u0, u1, v0, v1)`. Omit `chart` for a panel and omit `bounds` for the whole native domain. By default the axis follows the center normal. Pass `direction=(0, 0, 1)` for a fixed orientation or if the center normal is undefined. `half_angle` is a numerical upper angle in radians. Infinity means regularity is unresolved. A crease on the perimeter contributes only the inward limit. The query covers the full rectangle, including both sides of any crease strictly inside.
