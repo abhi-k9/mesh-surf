@@ -73,18 +73,19 @@ def _enclose(cells, surface, chart, uv, xyz, error, targets):
     for rows, size, inside, fields in overlaps(cells, low, high):
         _, du, dv, uu, mixed, vv = fields
         for axis, field in enumerate((du, dv)):
-            lower[rows, axis] = np.minimum(lower[rows, axis], field.lo)
-            upper[rows, axis] = np.maximum(upper[rows, axis], field.hi)
-        scale[rows] = np.maximum(scale[rows], size)
+            np.minimum.at(lower[:, axis], rows, field.lo)
+            np.maximum.at(upper[:, axis], rows, field.hi)
+        np.maximum.at(scale, rows, size)
         # Taylor's linear part cancels. Each barycentric variance is at
         # most span²/4 and the absolute mixed moment obeys Cauchy-Schwarz.
         if inside.any():
             x, y = spans[rows[inside]].T[:, :, None]
-            second[rows[inside]] = (
+            remainder = (
                 x * (x * uu.max_abs()[inside])
                 + 2 * x * (y * mixed.max_abs()[inside])
                 + y * (y * vv.max_abs()[inside])
             ) / 8
+            np.minimum.at(second, rows[inside], remainder)
 
     # This enclosure only uses continuity of position between cells. Bound
     # the average absolute deviation along each axis by half its span.

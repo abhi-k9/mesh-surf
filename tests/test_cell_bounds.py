@@ -6,8 +6,10 @@ from math import comb
 import numpy as np
 from numpy.testing import assert_allclose, assert_array_equal
 
-from mesh_surf._cell_bounds import _transforms
+from mesh_surf import SplineMesh
+from mesh_surf._cell_bounds import _hits, _transforms, native_cells
 from mesh_surf._mesh_bounds import _restriction
+from mesh_surf._seam_bounds import _directional
 
 
 def basis(p, x):
@@ -57,3 +59,49 @@ class RestrictionTests(unittest.TestCase):
                     expected = np.stack([_restriction(size - 1, a, b) for a, b in spans])
                     assert_allclose(matrix, expected, atol=3e-15, rtol=0)
         assert_array_equal(data, copy)
+
+
+class OverlapTests(unittest.TestCase):
+    def test_many_cells_and_both_sides_of_constant_knots(self):
+        roots = np.array([[i, i + 1, 0, 1] for i in range(257)])
+        low = np.array([[0.0, 0.0]] * 9 + [[128.0, 0.0], [257.0, 1.0], [15.0, 0.0]])
+        high = np.array([[257.0, 1.0]] * 9 + [[128.0, 1.0], [257.0, 1.0], [16.0, 1.0]])
+        seen = []
+        for cells, rows in _hits(roots, low, high):
+            self.assertLessEqual(len(rows), 1024)
+            seen.extend(zip(rows, cells, strict=True))
+        expected = [(r, i) for r in range(9) for i in range(257)]
+        self.assertCountEqual(seen, expected + [(9, 127), (9, 128), (10, 256), (11, 15)])
+
+    def test_grouped_intervals_match_independent_cells_with_edits(self):
+        s = SplineMesh(
+            [(0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0), (2, 0, 0.5)],
+            [(0, 1, 2, 3), (1, 4, 2)],
+            corner_rule="g2",
+        )
+        crease = s.set_crease(1, 2)
+        s.set_weight(crease, 1.25)
+        handles = s.insert_segment(2, "u", 0.39).created
+        h = max(handles, key=lambda i: s.basis(2, 0.625, 0.5).get(i, 0))
+        s.set_control_point(h, s.control_points[h] + [0, 0, 0.7])
+        s.set_weight(h, 1.125)
+        groups = native_cells(s, [2], s._origin)[2]
+        self.assertTrue(any(len(c) > 1 and src.details for c, _, src in groups))
+        separate = [
+            (boxes[i : i + 1], {k: v[i : i + 1] for k, v in nets.items()}, src)
+            for boxes, nets, src in groups
+            for i in range(len(boxes))
+        ]
+        rng = np.random.default_rng(94)
+        path = rng.random((49, 2, 2))
+        path[:3, :, 0] = np.array([0.39, 0.5, 0.75])[:, None]
+        path[3:12, 1] = path[3:12, 0] + 0.01 * (path[3:12, 1] - path[3:12, 0])
+        a, b = _directional(groups, path), _directional(separate, path)
+        for left, right in (
+            (a.width, b.width),
+            (a.scale, b.scale),
+            (a.shift, b.shift),
+            (a.bend.lo, b.bend.lo),
+            (a.bend.hi, b.bend.hi),
+        ):
+            assert_allclose(left, right, rtol=1e-12, atol=1e-13)
