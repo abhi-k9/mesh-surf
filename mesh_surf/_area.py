@@ -8,6 +8,7 @@ import numpy as np
 from ._cell_bounds import native_cells, overlaps
 from ._normal_bounds import _cross_box
 from ._normal_cone import _window
+from ._spatial import count
 
 
 @dataclass(frozen=True)
@@ -17,6 +18,11 @@ class AreaBounds:
     lower: float
     upper: float
     elements_checked: int
+    reason: str | None = None
+
+    @property
+    def converged(self):
+        return self.reason is None
 
     @property
     def width(self):
@@ -59,18 +65,76 @@ def _total(values):
     return lower, upper
 
 
-def surface_area(surface, bounds=None, *, chart=None):
+def _quarters(boxes):
+    lo, hi = boxes.transpose(1, 0, 2)
+    mid = 0.5 * lo + 0.5 * hi
+    halves = np.array([[0, 0], [0, 1], [1, 0], [1, 1]], dtype=bool)
+    a = np.where(halves, mid[:, None], lo[:, None])
+    b = np.where(halves, hi[:, None], mid[:, None])
+    return np.stack((a, b), axis=2).reshape(-1, 2, 2)
+
+
+def _integrate(elements, evaluate, tolerance, depth, limit):
+    n = len(elements)
+    if n > limit:
+        raise ValueError("max_elements is too small for the initial cells")
+    values = evaluate(elements)
+    levels = np.zeros(n, dtype=int)
+    checked = n
+    best = (0.0, np.inf)
+    while True:
+        lo, hi = _total(values)
+        best = max(best[0], lo), min(best[1], hi)
+        if best[1] < best[0]:
+            raise ArithmeticError("inconsistent numerical area bounds")
+        if tolerance is None or best[1] - best[0] <= tolerance:
+            return AreaBounds(*best, checked)
+        pending = np.flatnonzero(levels < depth)
+        if not len(pending):
+            return AreaBounds(*best, checked, "depth_limit")
+        capacity = (limit - checked) // 4
+        if capacity < 1:
+            return AreaBounds(*best, checked, "element_limit")
+        widths = values[pending, 1] - values[pending, 0]
+        # Prefer the largest contributions to global uncertainty.
+        chosen = np.flatnonzero(widths >= widths.max() * 0.25)
+        if len(chosen) > capacity:
+            chosen = chosen[np.argsort(-widths[chosen], kind="stable")[:capacity]]
+        rows = pending[chosen]
+        children = _quarters(elements[rows])
+        if (children[:, 0] >= children[:, 1]).any():
+            return AreaBounds(*best, checked, "parameter_precision")
+        keep = np.ones(len(elements), dtype=bool)
+        keep[rows] = False
+        values = np.concatenate((values[keep], evaluate(children)))
+        elements = np.concatenate((elements[keep], children))
+        levels = np.r_[levels[keep], np.repeat(levels[rows] + 1, 4)]
+        checked += len(children)
+
+
+def surface_area(
+    surface, bounds=None, *, chart=None, area_tolerance=None, max_depth=8, max_elements=100000
+):
     """Enclose area over a panel or one mesh chart in native coordinates.
 
     Integrates the absolute Jacobian. Overlapping parameter regions count
     with multiplicity. No tessellation or direction of projection is needed.
     """
+    if area_tolerance is not None:
+        if np.ndim(area_tolerance) or not 0 < float(area_tolerance) < np.inf:
+            raise ValueError("area_tolerance must be positive and finite")
+        area_tolerance = float(area_tolerance)
+    depth = count(max_depth, "max_depth")
+    limit = count(max_elements, "max_elements")
     selected, rect = _window(surface, bounds, chart)
     key = -1 if chart is None else chart
     cells = native_cells(surface, selected, surface._origin, second_order=False)[key]
     roots = _roots(cells, rect)
-    with np.errstate(all="ignore"):
-        values = np.concatenate(
-            [_measure(cells, roots[i : i + 512]) for i in range(0, len(roots), 512)]
+
+    def evaluate(boxes):
+        return np.concatenate(
+            [_measure(cells, boxes[i : i + 512]) for i in range(0, len(boxes), 512)]
         )
-        return AreaBounds(*_total(values), len(roots))
+
+    with np.errstate(all="ignore"):
+        return _integrate(roots, evaluate, area_tolerance, depth, limit)
