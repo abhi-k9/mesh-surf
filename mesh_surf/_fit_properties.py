@@ -36,6 +36,18 @@ class PropertyMesh:
         return self.reason is None
 
 
+def _next_chord(mesh, chord, strategy):
+    target = chord * 0.25
+    if strategy == "adaptive":
+        # Angular refinement can already satisfy several tighter chord targets.
+        # Step below the measured maximum so a new pass can change the mesh.
+        residual = max(mesh.max_error, mesh.error_bound or 0.0)
+        target = min(target, 0.5 * residual)
+        if target <= mesh.max_vertex_error:
+            return 0.0
+    return target
+
+
 def tessellate_to_properties(
     trim,
     *,
@@ -109,6 +121,7 @@ def tessellate_to_properties(
                 bound_normals=bound_normals,
             )
         check = None
+        next_chord = _next_chord(mesh, chord, strategy)
         if mesh.truncated:
             reason = "mesh_" + mesh.reason
         else:
@@ -119,7 +132,7 @@ def tessellate_to_properties(
                 targets,
                 integration_depth,
                 max_elements,
-                allow_deferral=strategy == "adaptive" and step < passes and chord * 0.25 > 0,
+                allow_deferral=strategy == "adaptive" and step < passes and next_chord > 0,
             )
         history.append(
             PropertyPass(chord, len(mesh.triangles), plan.work.elements_checked - before, check)
@@ -128,16 +141,16 @@ def tessellate_to_properties(
             if check.passed:
                 reason = None
             elif check.reason == "deferred":
-                chord *= 0.25
+                chord = next_chord
                 continue
             elif not check.decided:
                 reason = "integration_" + check.reason
             elif step == passes:
                 reason = "pass_limit"
-            elif chord * 0.25 == 0:
+            elif next_chord == 0:
                 reason = "chord_precision"
             else:
-                chord *= 0.25
+                chord = next_chord
                 continue
         return PropertyMesh(
             mesh, check, chord, step, plan.work.elements_checked, reason, tuple(history)
