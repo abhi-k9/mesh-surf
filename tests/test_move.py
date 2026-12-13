@@ -4,7 +4,7 @@ import unittest
 
 import numpy as np
 
-from mesh_surf import RefinementError, SplinePanel, plan_point_move
+from mesh_surf import RefinementError, SplinePanel, plan_point_move, plan_point_moves
 
 if __package__:
     from .test_spline_mesh import mixed
@@ -74,3 +74,31 @@ class MoveTests(unittest.TestCase):
         with self.assertRaisesRegex(RefinementError, "range"):
             plan_point_move(s, (0.5, 0.5), [0, 0, 1e308], controls=[0], relative=True)
         self.assertEqual(s.point(0, 0)[2], 0)
+
+    def test_pin_and_drag(self):
+        s = panel()
+        sites = [(0.3, 0.3), (0.4, 0.6), (0.76, 0.9)]
+        old = np.array([s.point(*site) for site in sites])
+        d = np.zeros_like(old)
+        d[1, 2] = 0.2
+        p = plan_point_moves(s, sites, d, relative=True)
+        self.assertEqual(p.rank, 3)
+        self.assertLess(p.residual, 1e-14)
+        p.apply()
+        np.testing.assert_allclose(
+            np.array([s.point(*site) for site in sites]), old + d, atol=1e-14
+        )
+
+    def test_duplicate_seam_constraints(self):
+        s = mixed()
+        sites = [(1, 0.7, 0), (4, 0, 0.7)]
+        d = [0.1, 0.02, 0]
+        p = plan_point_moves(s, sites, [d, d], relative=True)
+        self.assertEqual(p.rank, 1)
+        with self.assertRaisesRegex(RefinementError, "incompatible"):
+            plan_point_moves(s, sites, [d, [0, 0, 0]], relative=True)
+        self.assertFalse(p.stale)
+        old = s.point(*sites[0])
+        p.apply()
+        for site in sites:
+            np.testing.assert_allclose(s.point(*site), old + d, atol=1e-14)
