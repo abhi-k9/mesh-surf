@@ -583,9 +583,44 @@ for hit in result.contacts:
 - Within a shell, contact confined to an indexed shared vertex or edge is expected. A pair that overlaps beyond that feature still appears, with the common IDs in `hit.shared_vertices`. Distinct reports have independent IDs even at identical positions.
 - `clear` requires a complete search with no contacts or `unresolved` pairs. Overlapping boxes involving degenerate faces remain unresolved. `max_pairs` defaults to 2,000,000 candidate triangle pairs. If `truncated` is true, raise the limit to continue with a larger search. `pairs_checked` counts candidates and `exact_pairs` counts those sent to exact arithmetic.
 
-The check uses the stored triangles without a clearance tolerance. Small gaps in the triangulation can differ from gaps on the original splines. A nested shell can be completely inside another with no boundary contact. Use the [spline queries](#find-contacts-and-self-intersections) to investigate the original surfaces.
+The check uses the stored triangles without a clearance tolerance. Small gaps in the triangulation can differ from gaps on the original splines. A nested shell can be completely inside another with no boundary contact. Use [solid classification](#classify-solids-and-cavities) to determine enclosure. Use the [spline queries](#find-contacts-and-self-intersections) to investigate the original surfaces.
 
 [See contact examples, the rim repair and performance measurements](research/connected-cages/interference.md)
+
+## Classify solids and cavities
+
+`classify_solid(shell)` checks a `ShellReport` from `check_shell` or `assemble_shell` and assigns each closed boundary to its nearest enclosing component. It runs the interference check internally. The **even–odd fill rule** treats the outermost boundary as material, its children as cavities, and islands inside those cavities as separate bodies. Classify independent nested parts separately if both should retain their full volumes.
+
+This example builds three concentric cubes with side lengths 10, 6 and 2.
+
+```python
+import numpy as np
+from mesh_surf import check_shell, classify_solid
+
+corners = np.array([[x, y, z] for z in (-1, 1) for y in (-1, 1) for x in (-1, 1)])
+quads = np.array([
+    [0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4],
+    [1, 3, 7, 5], [3, 2, 6, 7], [2, 0, 4, 6],
+])
+faces = quads[:, [0, 1, 2, 0, 2, 3]].reshape(-1, 3)
+points = np.vstack([radius * corners for radius in (5, 3, 1)])
+triangles = np.vstack([faces + offset for offset in (0, 8, 16)])
+
+solid = classify_solid(check_shell(points, triangles))
+if not solid.valid:
+    raise RuntimeError(solid.reason)
+assert [b.parent for b in solid.boundaries] == [None, 0, 1]
+assert [b.signed_volume for b in solid.boundaries] == [1000, -216, 8]
+assert [body.volume for body in solid.bodies] == [784, 8]
+assert solid.volume == 792
+```
+
+- `boundaries` follows the input component order. Each entry gives its `parent`, `children`, `depth`, `cavity` flag and signed enclosed volume. Each body lists its `outer` component and immediate `cavities` by ID.
+- Use `solid.vertices` and `solid.triangles` for normals pointing out of material, including into cavities. `solid.flipped` marks rows reversed **relative to the checked shell**. The same permutation applies to `solid.uv`. Row numbers still index `solid.shell.sources`, `charts` and `regions`. The input stays unchanged.
+- An open or defective shell, unexpected contact or incomplete check withholds the entire classification. Inspect `solid.reason`, `solid.shell.issues`, `solid.shell.boundary_edges` and, if available, `solid.intersections`. A `pair_limit` result means the interference check exceeded `max_pairs` (default 2,000,000).
+- Volumes are in cubed model units for the supplied triangles. The calculation subtracts cavities before rounding, so thin walls can retain more accuracy than a sum of the displayed boundary volumes. Refine the tessellation to check convergence to the spline volume.
+
+[See cross sections, numerical checks and timings](research/connected-cages/solid.md)
 
 ## Try a folded sheet with Catmull–Clark subdivision
 

@@ -40,6 +40,20 @@ class TriangleTree:
             hi = np.maximum.reduceat(hi, starts, axis=0)
             self.levels.append((lo, hi))
 
+    def upward(self, point):
+        """Rows whose boxes can meet a +Z ray shifted infinitesimally in +X,+Y."""
+        rows = np.zeros(1, dtype=np.intp)
+        for level, (lo, hi) in enumerate(reversed(self.levels)):
+            if level:
+                rows, valid = _children(rows, len(lo))
+                rows = rows[valid]
+            a, b = lo[rows], hi[rows]
+            keep = ((a[:, :2] <= point[:2]) & (point[:2] < b[:, :2])).all(axis=1)
+            rows = rows[keep & (b[:, 2] >= point[2])]
+            if not len(rows):
+                break
+        return self.order[rows]
+
 
 def _children(rows, size):
     children = 2 * np.repeat(rows, 2)

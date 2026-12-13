@@ -10,6 +10,8 @@ from ._triangle_contact import contact
 from ._triangle_filter import remaining
 from ._triangle_tree import TriangleTree, candidates
 
+_DEFAULT_MAX_PAIRS = 2_000_000
+
 
 @dataclass(frozen=True)
 class ShellContact:
@@ -66,7 +68,7 @@ def _contact(first, second, i, j, labels, other):
     )
 
 
-def shell_intersections(first, second=None, *, max_pairs=2_000_000):
+def shell_intersections(first, second=None, *, max_pairs=_DEFAULT_MAX_PAIRS):
     """Find unintended intersections within one shell or between two shells.
 
     Use the ShellReport returned by assemble_shell or check_shell. In a self
@@ -83,6 +85,12 @@ def shell_intersections(first, second=None, *, max_pairs=2_000_000):
     if not isinstance(first, ShellReport) or not isinstance(second, ShellReport):
         raise TypeError("expected ShellReport inputs")
     limit = count(max_pairs, "max_pairs")
+    report, _, _ = _search(first, second, limit)
+    return report
+
+
+def _search(first, second, limit):
+    """Keep the first hierarchy and face labels available for containment rays."""
     tree = TriangleTree(first)
     labels, bad = _index(first)
     if first is second:
@@ -113,6 +121,7 @@ def shell_intersections(first, second=None, *, max_pairs=2_000_000):
         if truncated:
             break
     contacts.sort(key=lambda c: c.faces)
-    return ShellIntersectionReport(
+    report = ShellIntersectionReport(
         tuple(contacts), tuple(sorted(unresolved)), checked, exact, truncated
     )
+    return report, tree, labels
