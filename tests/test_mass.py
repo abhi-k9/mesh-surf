@@ -79,3 +79,20 @@ class MassTests(unittest.TestCase):
         for invalid in ([0, 1], [1], [[1, 2]], [np.inf, 2]):
             with self.assertRaisesRegex(ValueError, "density"):
                 solid_mass_properties(s, density=invalid)
+
+    def test_reference_point_and_line(self):
+        p = solid_mass_properties(solid(cube(1)))
+        q = p.inertia_about([3, 4, 0])
+        assert_array_equal(
+            q,
+            np.diag([16 / 3 + 128, 16 / 3 + 72, 16 / 3 + 200])
+            + np.array([[0, -96, 0], [-96, 0, 0], [0, 0, 0]]),
+        )
+        for s in (1e-300, -1, 1e300):
+            self.assertEqual(p.axis_moment([0, 0, s], point=[3, 4, 0]), 616 / 3)
+        self.assertEqual(p.axis_moment([1, 0, 0], point=[1e250, 0, 0]), 16 / 3)
+        for bad in ([0, 0, 0], [np.inf, 0, 0], [1]):
+            with self.assertRaisesRegex(ValueError, "direction"):
+                p.axis_moment(bad)
+        with self.assertRaisesRegex(ValueError, "point"):
+            p.inertia_about([1, 2])

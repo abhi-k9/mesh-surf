@@ -826,6 +826,8 @@ assert part.mass == 808
 print(part.centroid, part.inertia)
 ```
 
+`part.inertia_about(point)` shifts the tensor to an XYZ point in the same axes. `part.axis_moment(direction, point=point)` returns the scalar moment about the line through that point. Omit `point` for the centroidal line. The direction can have any nonzero length. Both methods reuse unrounded moments.
+
 ## Query points and signed distances
 
 Use `query_solid(solid, points)` after `classify_solid`. The report reuses its search tree across calls. For example, sample the three cubes above along their common X axis.
