@@ -50,8 +50,9 @@ class _Joint:
 
     def summarize(self, origin, values, checked, previous):
         area = _area_summary(values[:, :2], checked, previous.area if previous else None)
+        local = _centroid.local_mean(values[:, :8])
         center = _centroid.summarize(
-            origin, values[:, :8], checked, previous.centroid if previous else None
+            origin, values[:, :8], checked, previous.centroid if previous else None, local=local
         )
         inertia = _inertia_bounds.summarize(
             origin,
@@ -60,6 +61,7 @@ class _Joint:
             values,
             checked,
             previous.inertia if previous else None,
+            local=local,
         )
         entries = {"area": area, "centroid": center, "inertia": inertia}
         self.active = tuple(k for k, t in self.targets.items() if entries[k].width > t)
