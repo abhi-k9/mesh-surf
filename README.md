@@ -502,6 +502,8 @@ triangles_xyz = mesh.vertices[mesh.triangles]
 
 Set `chord_tolerance` on `intersection_graph` to control how finely the cut is traced. Tessellation refines the **existing UV polygons** using a separate model-space `chord_tolerance` (default `0.001`). The tessellator measures `max_error` at triangle corners, edge midpoints, centroids and spline cell probes. It compares the spline in local coordinates with the **actual stored triangles**. The default can miss peaks between probes. Neither mode can recover missing cut detail.
 
+When just one edge fails in an obtuse UV triangle, the tessellator also marks the side opposite the obtuse angle. This prevents repeated short-edge splits from leaving a [long diagonal untouched](research/connected-cages/seam_bounds.md#an-interior-diagonal-that-survives-every-pass). The split is shared by both incident triangles. Synchronized trim edges remain fixed during face refinement.
+
 Check `truncated` before using a mesh. The last complete pass is available for inspection. A budget too small for the initial triangulation raises `ValueError`.
 
 | `reason` | What to do |

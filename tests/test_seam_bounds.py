@@ -2,6 +2,7 @@
 
 import unittest
 from dataclasses import replace
+from itertools import pairwise
 
 import numpy as np
 from numpy.testing import assert_allclose
@@ -194,6 +195,22 @@ class SeamBoundTests(unittest.TestCase):
             self.assertIsNone(r.max_chord_error)
             self.assertIsNone(r.first)
             self.assertIsNone(r.second)
+
+    def test_long_interior_diagonal_after_a_shared_split(self):
+        pair = quintic_pair()
+        target = 0.001665
+        result = self.checked(pair, gap=0.0001, chord=target, max_depth=4, max_segments=10)
+        (seam,) = result.seams
+        self.assertEqual(len(seam.chord_bounds), 10)
+        self.dense(result)
+        # Check both meshes still expose exactly the same ten rim segments.
+        rim = {tuple(sorted(edge)) for edge in pairwise(seam.vertices)}
+        for mesh in (result.first, result.second):
+            self.assertTrue(rim <= {tuple(sorted(edge)) for edge in mesh.boundary_edges})
+        limited = synchronize_trims(*pair, bounded=True, chord_tolerance=target, max_triangles=20)
+        self.assertEqual(limited.issues[0].reason, "mesh_limit")
+        self.assertIsNone(limited.first)
+        self.assertIsNone(limited.second)
 
     def test_fixed_axis_on_knot_and_tangent_jump_between_probes(self):
         a = plane()

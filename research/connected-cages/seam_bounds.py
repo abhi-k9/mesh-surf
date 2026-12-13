@@ -151,6 +151,60 @@ def polynomial():
     return f
 
 
+def extrema(s, x):
+    """Maximum difference between the quintic and each stored straight edge."""
+    poly = np.polynomial.Polynomial
+    f = poly.fromroots(np.arange(5) / 4) + poly([0, 1])
+    peaks = np.abs(f(s) - x).max(axis=1)
+    for i, ((a, b), (p, q)) in enumerate(zip(s, x, strict=True)):
+        if a == b:
+            continue
+        m = (q - p) / (b - a)
+        d = f - poly([p - m * a, m])
+        lo, hi = sorted((a, b))
+        for root in d.deriv().roots():
+            if np.isreal(root) and lo < root.real < hi:
+                peaks[i] = max(peaks[i], abs(d(root.real)))
+    return peaks
+
+
+def verify_mesh(mesh, wall_side):
+    # On a line of constant u the residual is affine. Its norm attains
+    # a maximum on a triangle edge. Include transverse endpoint roundoff.
+    u, v = mesh.uv.transpose(2, 0, 1)
+    xyz = mesh.vertices[mesh.triangles]
+    expected = np.stack(
+        (np.full_like(v, 0.5), v - 0.5) if wall_side else (v, np.zeros_like(v)), axis=2
+    )
+    transverse = np.linalg.norm(xyz[..., 1:] - expected, axis=2).max(axis=1)
+    edges = [0, 1, 1, 2, 2, 0]
+    peak = extrema(u[:, edges].reshape(-1, 2), xyz[:, edges, 0].reshape(-1, 2))
+    actual = np.hypot(peak.reshape(-1, 3).max(axis=1), transverse)
+    assert np.all(actual <= mesh.error_bounds)
+    return actual.max()
+
+
+def check_protected(views, target):
+    report = synchronize_trims(*views, chord_tolerance=target, bounded=True)
+    assert not report.issues, report.issues
+    (seam,) = report.seams
+    x = report.first.vertices[list(seam.vertices), 0]
+    for side in ("first", "second"):
+        u = np.array([getattr(p, side).uv[0] for p in seam.spans[0]])
+        truth = extrema(np.column_stack((u[:-1], u[1:])), np.column_stack((x[:-1], x[1:])))
+        assert np.all(truth <= seam.chord_bounds)
+    assert report.max_chord_error <= report.chord_bound <= target
+    meshes = (report.first, report.second)
+    peak = max(verify_mesh(mesh, i) for i, mesh in enumerate(meshes))
+    bound = max(mesh.error_bound for mesh in meshes)
+    assert peak <= bound <= target
+    print(
+        f"Target {target:g}  {len(x) - 1} chords  triangles {[len(m.triangles) for m in meshes]}  "
+        f"actual {peak:.10g}  bound {bound:.10g}"
+    )
+    return report
+
+
 def protected():
     """The gap and the deviation of either trace from a straight chord differ."""
     views, g = pair(quintic(False), quintic(True), ((0.2, 0.1), (0.2, 0.7)))
@@ -173,11 +227,9 @@ def protected():
     assert issue.reason == "segment_limit" and issue.gap_bound <= 0.0001
     assert issue.error < 0.001677 < max(peaks) <= issue.chord_bound
     print(f"Fixed seam  measured {issue.error:.10g}  bound {issue.chord_bound:.10g}")
-    report = synchronize_trims(*views, gap_tolerance=0.0001, chord_tolerance=0.001665, bounded=True)
-    print(
-        f"Protected edge  {len(s) - 1} chords  sampled {sampled:.10g}  actual {max(peaks):.10g}  "
-        f"result {report.issues or 'pass'}"
-    )
+    print(f"Original {len(s) - 1} chords  sampled {sampled:.10g}  actual {max(peaks):.10g}")
+    report = check_protected(views, 0.001665)
+    assert len(report.seams[0].chord_bounds) == 10
 
 
 def figure(path, edge, issue, f):

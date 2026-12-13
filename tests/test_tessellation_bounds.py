@@ -12,6 +12,7 @@ from mesh_surf import (
     intersection_graph,
     synchronize_trims,
 )
+from mesh_surf._tessellate import _mark_edges
 
 if __package__:
     from .test_spatial import bowl, plane, sheet
@@ -66,6 +67,20 @@ class TessellationBoundTests(unittest.TestCase):
             exact = surface.point(*args, *uv.transpose(2, 0, 1))
             distances = np.linalg.norm(exact - xyz, axis=2)
             self.assertTrue(np.all(distances.max(axis=1) <= m.error_bounds[rows] + 1e-13))
+
+    def test_single_edge_progress_uses_normalized_chart_angles(self):
+        # The angle at C is obtuse only after undoing native scaling.
+        uv = np.array([[0, 0], [1, 0], [0.4, 0.2]])
+        error = np.array([[0.0, 2.0, 0.0, 0.0]])
+        for shift in range(3):
+            for scale in ([1.0, 1.0], [0.25, 64.0]):
+                row = np.roll(uv, shift, axis=0)[None] * scale
+                errors = error.copy()
+                errors[0, :3] = np.roll(error[0, :3], shift)
+                expected = np.roll([True, True, False], shift)
+                assert_array_equal(_mark_edges(row, scale, errors, None, 1.0)[0], expected)
+        uv[2] = [0.5, 0.75]
+        assert_array_equal(_mark_edges(uv[None], [1, 1], error, None, 1.0)[0], [False, True, False])
 
     def test_cubic_false_pass_and_budget_diagnostics(self):
         s = cubic()

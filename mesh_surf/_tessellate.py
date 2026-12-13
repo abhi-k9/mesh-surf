@@ -286,6 +286,25 @@ def _enclose(surface, bounds, charts, uv, xyz, error, kept):
     return result
 
 
+def _mark_edges(uv, spans, error, upper, tolerance):
+    """Force progress when a long edge passes at its midpoint alone."""
+    failed = error[:, :3] > tolerance
+    interior = error[:, 3] if upper is None else upper
+    # An isolated interior failure can be invisible along all three sides.
+    failed[(interior > tolerance) & ~failed.any(axis=1)] = True
+    # An obtuse triangle can retain the same long diagonal forever as a
+    # shorter side keeps failing. Split opposite the obtuse angle too.
+    # Compare in normalized chart coordinates to ignore native axis units.
+    rows = np.flatnonzero(failed.sum(axis=1) == 1)
+    if len(rows):
+        corners = uv[rows]
+        delta = (corners - corners[:, [1, 2, 0]]) / spans
+        # At vertex C the outgoing edges are CA and -BC, opposite AB.
+        obtuse = np.einsum("ijk,ijk->ij", delta[:, [2, 0, 1]], delta[:, [1, 2, 0]]) > 0
+        failed[rows] |= obtuse
+    return failed
+
+
 def _refine(surface, state, tolerance, depth, limit, constraints=None, *, bounded=False):
     """Append new vertices while keeping any paired boundary segments intact."""
     origin = surface._origin
@@ -293,6 +312,8 @@ def _refine(surface, state, tolerance, depth, limit, constraints=None, *, bounde
     separate = constraints is not None
     _, _, charts, _ = state
     probes = _probes(surface, charts)
+    u0, u1, v0, v1 = surface.domain if charts[0] == -1 else (0, 1, 0, 1)
+    spans = np.array([u1 - u0, v1 - v0])
     bounds = TessellationBounds(surface, charts) if bounded else None
     upper, kept = None, ()
     reason = None
@@ -336,10 +357,7 @@ def _refine(surface, state, tolerance, depth, limit, constraints=None, *, bounde
             reason = "depth_limit"
             break
 
-        # A high interior residual can expose a bulge invisible along all edges.
-        failed = error[:, :3] > tolerance
-        interior = error[:, 3] if upper is None else upper
-        failed[(interior > tolerance) & ~failed.any(axis=1)] = True
+        failed = _mark_edges(uv, spans, error, upper, tolerance)
         split = np.zeros(first.size, dtype=bool)
         split[edges[failed]] = True
         if constraints is not None:
