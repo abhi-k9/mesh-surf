@@ -2,6 +2,7 @@
 
 from collections import defaultdict
 from functools import lru_cache
+from typing import NamedTuple
 
 import numpy as np
 
@@ -10,7 +11,26 @@ from ._bounds import Bounds
 from ._mesh_bounds import _restriction, add_details
 from ._spatial import _groups as cell_groups
 
+_GROUP_SIZE = 128
 _PAD = 512 * np.finfo(float).eps
+
+
+class _Context(NamedTuple):
+    """Scale per rectangle and optional shared compact edits."""
+
+    scales: np.ndarray
+    details: tuple | None = None
+    weight_floor: float | None = None
+
+
+def _panel_group(group):
+    # Each panel cell has its own origin. Derivatives are translation
+    # invariant and _fields centers each row independently. The numerical
+    # allowance must still account for the original position of that cell.
+    roots = np.concatenate([boxes for boxes, _, _ in group])
+    scales = np.concatenate([source.scales for _, _, source in group])
+    nets = {k: np.concatenate([fields[k] for _, fields, _ in group]) for k in group[0][1]}
+    return roots, nets, _Context(scales)
 
 
 def native_cells(surface, charts, frame):
@@ -19,7 +39,15 @@ def native_cells(surface, charts, frame):
     for source, boxes, fields in cell_groups(surface, charts, True, frame):
         chart = -1 if source.chart is None else source.chart
         # A group shares its degree, local frame, compact edits and weight floor.
-        cells[chart].append((np.asarray(boxes), fields, source))
+        context = _Context(
+            np.full(len(boxes), source.scale.max()), source.details, source.weight_floor
+        )
+        cells[chart].append((np.asarray(boxes), fields, context))
+    if -1 in cells and len(cells[-1]) > 1:
+        panel = cells[-1]
+        cells[-1] = [
+            _panel_group(panel[i : i + _GROUP_SIZE]) for i in range(0, len(panel), _GROUP_SIZE)
+        ]
     return cells
 
 
@@ -94,8 +122,8 @@ def _fields(roots, nets, source, boxes, ids):
 def _hits(cells, low, high):
     """List every clipped rectangle, including both sides of a constant knot."""
     constant = low == high
-    for start in range(0, len(cells), 128):
-        block = cells[start : start + 128]
+    for start in range(0, len(cells), _GROUP_SIZE):
+        block = cells[start : start + _GROUP_SIZE]
         left = block[:, None, (0, 2)]
         right = block[:, None, (1, 3)]
         hit = ((low < right) & (high > left)) | (constant & (low >= left) & (low <= right))
@@ -124,4 +152,4 @@ def overlaps(cells, low, high):
             normal = np.finfo(float)
             span = right - left
             inside &= ((span < np.sqrt(normal.max)) & (span > np.sqrt(normal.tiny))).all(axis=1)
-            yield rows, source.scale.max(), inside, _fields(boxes, nets, source, clipped, ids)
+            yield rows, source.scales[ids], inside, _fields(boxes, nets, source, clipped, ids)

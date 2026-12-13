@@ -6,10 +6,11 @@ from math import comb
 import numpy as np
 from numpy.testing import assert_allclose, assert_array_equal
 
-from mesh_surf import SplineMesh
-from mesh_surf._cell_bounds import _hits, _transforms, native_cells
+from mesh_surf import SplineMesh, SplinePanel
+from mesh_surf._cell_bounds import _hits, _transforms, native_cells, overlaps
 from mesh_surf._mesh_bounds import _restriction
 from mesh_surf._seam_bounds import _directional
+from mesh_surf._tessellation_bounds import TessellationBounds
 
 
 def basis(p, x):
@@ -72,6 +73,44 @@ class OverlapTests(unittest.TestCase):
             seen.extend(zip(rows, cells, strict=True))
         expected = [(r, i) for r in range(9) for i in range(257)]
         self.assertCountEqual(seen, expected + [(9, 127), (9, 128), (10, 256), (11, 15)])
+
+    def test_panel_groups_preserve_cell_scale_and_crossing_slopes(self):
+        n = 131
+        x = np.arange(n, dtype=float)
+        x[-1] = 2.0**34
+        s = SplinePanel([[[u, v, 0] for v in (0, 1)] for u in x], degree=1)
+        bounds = TessellationBounds(s, np.array([-1]))
+        groups = bounds.cells[-1]
+        self.assertEqual([len(roots) for roots, _, _ in groups], [128, 2])
+        self.assertFalse(bounds.exhausted(0.0, 1e-10))
+        uv = np.array(
+            [
+                [[0.0, 0.0], [0.5 / (n - 1), 0.0], [0.0, 0.75]],
+                [[1.0 - 0.5 / (n - 1), 0.0], [1.0, 0.0], [1.0, 0.75]],
+            ]
+        )
+        xyz = s.point(*uv.transpose(2, 0, 1))
+        upper = bounds.enclose(-1, uv, xyz, np.zeros((2, 4)), None)
+        self.assertLess(upper[0], 1e-10)
+        self.assertGreater(upper[1], 1e-4)
+        trace = _directional(groups, np.array([[[0.0, 0.5], [1.0, 0.5]]]))
+        self.assertGreater(trace.width[0, 0], 1e12)
+        self.assertTrue(np.isinf(trace.bend.hi).all())
+
+    def test_panel_knot_includes_both_sides_with_unequal_weights(self):
+        s = SplinePanel(
+            [[[x, y, z] for y in (0, 1)] for x, z in ((0, 0), (0.5, 1), (1, 0))],
+            degree=1,
+            weights=[[1, 1], [3, 3], [2, 2]],
+        )
+        groups = native_cells(s, None, s._origin)[-1]
+        batches = list(overlaps(groups, np.array([[0.5, 0.2]]), np.array([[0.5, 0.8]])))
+        self.assertEqual(len(batches), 1)
+        rows, _, inside, fields = batches[0]
+        assert_array_equal(rows, [0, 0])
+        self.assertTrue(inside.all())
+        self.assertGreater(fields[1].lo[0, 2], 0)
+        self.assertLess(fields[1].hi[1, 2], 0)
 
     def test_grouped_intervals_match_independent_cells_with_edits(self):
         s = SplineMesh(
