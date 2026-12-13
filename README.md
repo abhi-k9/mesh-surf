@@ -491,7 +491,7 @@ For rectangular cells with most variation in one direction, try `subdivision="di
 
 On a trim, `subdivision="directional"` tries the three edge bisections of each selected triangle and keeps the tightest pair. The six trial children count toward the budget. This can save work on extrusions with a dominant direction. Use a higher depth limit since each retained split has only two children.
 
-`surface_area(trim)` integrates over all selected UV polygons, including holes. It uses the current spline derivatives over parameter triangles. The interval applies to the existing polygonal cut. It excludes uncertainty in tracing the original intersection. Rebuild a stale trim before measuring it.
+`surface_area(trim)` integrates over all selected UV polygons, including holes. It uses the current spline derivatives over parameter triangles. The interval applies to the existing polygonal cut. It excludes uncertainty in tracing the original intersection. Rebuild a stale trim before measuring it. Centered integration fits initial triangles to C0 lines when the work budget allows it. With a smaller budget it keeps the full range across unresolved creases.
 
 ## Check normal variation before meshing
 

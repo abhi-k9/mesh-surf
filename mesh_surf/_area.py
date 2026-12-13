@@ -8,10 +8,12 @@ import numpy as np
 from ._bounds import Bounds
 from ._cell_bounds import _PAD, native_cells, overlaps
 from ._centered import centered
+from ._creases import conform
 from ._normal_bounds import _cross_box
 from ._normal_cone import _window
 from ._spatial import count
 from ._tessellate import _coarse, _groups
+from ._triangle_split import TriangleLimit
 from ._trim import TrimmedSurface
 from .spline_mesh import SplineMesh
 
@@ -244,7 +246,18 @@ def surface_area(
         if chart is not None or bounds is not None:
             raise ValueError("a trim already selects its domain")
         surface._check()
-        _, uv, labels, _ = _coarse(zip(surface._keep, surface.regions, strict=True), limit)
+        try:
+            state = _coarse(zip(surface._keep, surface.regions, strict=True), limit)
+        except TriangleLimit as exc:
+            raise ValueError("max_elements is too small for the trim boundary") from exc
+        if use_center:
+            try:
+                state = conform(surface.surface, state, limit)
+            except TriangleLimit:
+                # A split is optional. Crossing elements retain the safe
+                # range over every incident cell if it cannot fit.
+                pass
+        _, uv, labels, _ = state
         elements = np.repeat(uv[:, :, None, :], 2, axis=2)
         selected = None if labels[0] == -1 else np.unique(labels)
         surface = surface.surface
