@@ -41,6 +41,14 @@ class PointMove:
             raise ValueError("stale point move")
         return preview(self).frame(*args, side=side)
 
+    def normal_rotation(self, *args, side="++"):
+        """Endpoint normal angle in radians at corresponding scalar or array sites."""
+        if self.stale:
+            raise ValueError("stale point move")
+        a = self._owner.normal(*args, side=side)
+        b = preview(self).normal(*args, side=side)
+        return np.arctan2(np.hypot.reduce(np.cross(a, b), axis=-1), np.sum(a * b, axis=-1))
+
     def position_bound(self):
         """Tighten the global movement bound for compact chart handles."""
         if self.stale:

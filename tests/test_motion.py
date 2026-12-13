@@ -36,3 +36,14 @@ class MotionTests(unittest.TestCase):
                 np.testing.assert_allclose(a, b, atol=1e-14)
             with self.assertRaisesRegex(ValueError, "stale"):
                 p.frame(*args)
+
+    def test_normal_rotation(self):
+        for dz in [1e-12, 0.5, 1e6]:
+            s = square()
+            p = plan_point_move(s, (1, 1), [0, 0, dz], relative=True)
+            x = np.linspace(0, 1, 11)
+            np.testing.assert_allclose(p.normal_rotation(x, 0), np.arctan(dz * x), rtol=1e-13)
+        p = plan_point_move(s, (1, 1), [-2, 0, 0], relative=True)
+        self.assertAlmostEqual(p.normal_rotation(1, 1), np.pi)
+        with self.assertRaisesRegex(ValueError, "singular"):
+            p.normal_rotation(1, 0.5)

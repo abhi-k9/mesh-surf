@@ -109,6 +109,8 @@ The [direct editing study](research/connected-cages/drag.md) compares the prepar
 
 Inspect `move.frame(*site, side="++")` to evaluate the proposed position, tangents and oriented normal, including at arrays of parameters. The preview keeps the original cage and its cached geometry intact.
 
+`move.normal_rotation(*site)` compares endpoint normals in radians at the supplied sites. See [checking a control drag](research/connected-cages/motion.md) for interpretation at creases and singularities.
+
 ### Evaluate a point, tangents and normal together
 
 Call `frame(chart, u, v)` on a connected mesh or `frame(u, v)` on a panel. Trimmed views accept the same arguments as their source. The returned `SurfaceFrame` holds four XYZ arrays with the broadcast shape of the parameters.
