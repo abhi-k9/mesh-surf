@@ -42,7 +42,30 @@ def _enclose(cells, uv, face):
     return result
 
 
-def normal_bounds(cells, groups, uv, xyz, sampled):
+def _tighten(cells, uv, face, upper, sampled, target):
+    """Recheck four virtual children against the same stored facet."""
+    rows = np.flatnonzero((upper > target) & (sampled <= target))
+    if not len(rows):
+        return
+    tri = uv[rows]
+    a, b = 0.5 * tri, 0.5 * tri[:, [1, 2, 0]]
+    mid = a + b
+    # Restrict only when each midpoint is exactly representable. A
+    # rounded interior edge could otherwise leave an unchecked sliver.
+    # TwoSum recovers the addition residual including across zero.
+    z = mid - a
+    exact = (((a - (mid - z)) + (b - z) == 0) & (a * 2 == tri)).all(axis=(1, 2))
+    rows = rows[exact]
+    if not len(rows):
+        return
+    sites = np.concatenate((tri[exact], mid[exact]), axis=1)
+    pattern = [[0, 3, 5], [3, 1, 4], [5, 4, 2], [3, 4, 5]]
+    children = sites[:, pattern].reshape(-1, 3, 2)
+    refined = _enclose(cells, children, np.repeat(face[rows], 4, axis=0))
+    upper[rows] = np.minimum(upper[rows], refined.reshape(-1, 4).max(axis=1))
+
+
+def normal_bounds(cells, groups, uv, xyz, sampled, target):
     """Bound all incident cells, retaining the measured maximum as a floor."""
     result = sampled.copy()
     with np.errstate(all="ignore"):
@@ -52,6 +75,7 @@ def normal_bounds(cells, groups, uv, xyz, sampled):
                 a, b, c = xyz[ids].transpose(1, 0, 2)
                 face, valid = normal_field(b - a, c - a)
                 angles = _enclose(cells[chart], uv[ids], face)
+                _tighten(cells[chart], uv[ids], face, angles, sampled[ids], target)
                 angles[~valid] = np.inf
                 result[ids] = np.maximum(angles, result[ids])
     result.setflags(write=False)
