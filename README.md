@@ -260,6 +260,31 @@ A self-check excludes ordinary shared parameter sites. It searches for repeated 
 
 [See a locally regular sheet crossing itself, the algorithm and the audit](research/connected-cages/intersections.md)
 
+### Check small clearances far from the origin
+
+Contact search, tangency tests and intersection tracing use local coordinates. The `point` fields and any unresolved boxes are in world coordinates. **Use `hit.distance` for the separation at the returned pair of sites.** Two different sites can round to identical world XYZ.
+
+```python
+import numpy as np
+from mesh_surf import SplinePanel, intersections
+
+origin = np.full(3, 2.0**40)
+h = np.spacing(origin[0])
+net = np.array([[[16*i, 16*j, 7*i] for j in (0, 1)] for i in (0, 1)])
+a = SplinePanel(origin + h * net, degree=1)
+b = SplinePanel(origin + h * (net + [0, 0, 1]), degree=1)
+
+# The normal gap is about 0.916 times the world coordinate spacing.
+assert intersections(a, b, tolerance=0.90*h).clear
+(hit,) = intersections(a, b, tolerance=0.95*h).contacts
+np.testing.assert_allclose(hit.distance, 16*h / np.sqrt(305))
+assert hit.first.point == hit.second.point
+```
+
+A contact is a witness within tolerance. For a curve, retain the paired UV addresses even when consecutive world points coincide. Features lost when the input floats were first rounded cannot be recovered.
+
+[See the clearance tests, grazing contacts and translated curves](research/connected-cages/contact_precision.md)
+
 ## Trace intersection curves
 
 `trace_intersections` follows a regular crossing in both directions. It works with two edited splines or with one spline for a self-intersection. Each curve has ordered `spans` of `Contact` samples. A change of chart on either surface starts a new span. The two samples at the join describe the same position using the UV coordinates on their respective sides.
@@ -505,6 +530,7 @@ Use two distinct source surfaces with views built from the **same graph object**
 
 - Each `TrimSeam` gives the graph `edge`, ordered `vertices`, paired contact `spans` and the traversal direction of both boundaries. A closed seam repeats its first vertex. Both meshes retain their original winding, per-corner UVs and region IDs. The tessellator samples each side of a diagonal between rim vertices unless the diagonal is itself a seam segment. The [shell assembler](#assemble-and-check-a-shell) can orient the triangles across all seams.
 - `gap_tolerance` (default `0.0001`) checks the separation of the two UV traces in model units. `vertex_gap` measures separation at vertices. `max_gap` includes three interior probes per segment. A straight cut can still have a gap if the two parameterizations run at different speeds.
+- Shared vertices are checked again after rounding to world coordinates. A `position_precision` issue means the stored seam fails a sampled tolerance. Keep the model in a local frame when available world spacing is too coarse.
 - `chord_tolerance` (default `0.001`) controls sampled interpolation error. `max_segments=20000` limits the common edges together. `max_triangles=200000` applies to each mesh. `max_depth=10` applies separately to paired sampling and interior refinement. If synchronization fails, `pair.issues` describes the problem and both meshes are `None`.
 
 These checks are numerical. A successful pair can still have open boundaries, nonmanifold vertices or self-intersections. [See the exact gap calculation and shared rim checks](research/connected-cages/sync.md).

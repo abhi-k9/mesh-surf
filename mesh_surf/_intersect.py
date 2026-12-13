@@ -2,12 +2,21 @@
 
 from dataclasses import dataclass
 from itertools import combinations_with_replacement
+from math import fsum
 
 import numpy as np
 
 from ._adjacency import shared_boundary
 from ._isolate import Isolation
-from ._spatial import _EPS, SurfaceBox, cage_bounds, count, roots, selection
+from ._spatial import (
+    _EPS,
+    SurfaceBox,
+    cage_bounds,
+    common_frame,
+    count,
+    roots,
+    selection,
+)
 
 
 @dataclass(frozen=True)
@@ -19,7 +28,11 @@ class SurfaceSite:
 
 @dataclass(frozen=True)
 class Contact:
-    """Two evaluated sites within the requested model-space tolerance."""
+    """Two evaluated sites within the requested model-space tolerance.
+
+    Distance is computed before adding the world translations to the sites. The two world-space points
+    may lose precision when the model is far from the origin.
+    """
 
     first: SurfaceSite
     second: SurfaceSite
@@ -110,12 +123,30 @@ def _side(p, uv):
     return ("-" if u == p.cell.u1 else "+") + ("-" if v == p.cell.v1 else "+")
 
 
-def _eval(p, x):
+def _site(surface, chart, uv, local):
+    """Round only the reported XYZ, using the original surface's translation."""
+    return SurfaceSite(chart, tuple(map(float, uv)), tuple(map(float, surface._origin + local)))
+
+
+def _delta(first, second, p, q):
+    """Subtract positions given relative to their respective surface origins.
+
+    Sum all four terms together. Forming either world position first can
+    erase a clearance, as can rounding a large difference of origins first.
+    """
+    if first is second:
+        return p - q
+    a, b = first._origin, second._origin
+    return np.array([fsum((a[i], -b[i], p[i], -q[i])) for i in range(3)])
+
+
+def _eval(p, x, order=1):
+    """One-sided jet in this surface's own coordinates, before translation."""
     u, v = x
     side = _side(p, x)
     s = p.source
     args = () if s.chart is None else (s.chart,)
-    return s.surface._evaluate(*args, u, v, side, 1)
+    return s.surface._evaluate(*args, u, v, side, order, local=True)
 
 
 def _step(jacobian, residual, x, fixed=None):
@@ -151,21 +182,22 @@ def _solve(a, b, tol, fixed=None):
         p, du, dv = _eval(a, uv[:2])
         q, ds, dt = _eval(b, uv[2:])
         matrix = np.column_stack((du, dv, -ds, -dt)) * span
-        return np.hypot.reduce(p - q), uv, p, q, matrix
+        delta = _delta(b.source.surface, a.source.surface, q, p)
+        return np.hypot.reduce(delta), uv, p, q, matrix, delta
 
     state = evaluate(x)
     for iteration in range(29):
-        distance, uv, p, q, matrix = state
+        distance, uv, p, q, matrix, delta = state
         if distance <= tol:
             return Contact(
-                SurfaceSite(a.source.chart, tuple(map(float, uv[:2])), tuple(map(float, p))),
-                SurfaceSite(b.source.chart, tuple(map(float, uv[2:])), tuple(map(float, q))),
+                _site(a.source.surface, a.source.chart, uv[:2], p),
+                _site(b.source.surface, b.source.chart, uv[2:], q),
                 float(distance),
             )
         if iteration == 28 or not np.isfinite(matrix).all():
             return None
         try:
-            step = _step(matrix, q - p, x, fixed)
+            step = _step(matrix, delta, x, fixed)
         except np.linalg.LinAlgError:
             return None
         if not np.isfinite(step).all():
@@ -245,17 +277,17 @@ def _inspect(a, b, tol, depth, isolate):
     return hits, children
 
 
-def _initial_pairs(first, second, left, right, tol, second_order=False):
+def _initial_pairs(first, second, left, right, tol, frame, second_order):
     """A single tree for self queries keeps overlapping selections unique."""
+
+    def tree(surface, charts):
+        return _Tree(list(roots(surface, charts, second_order=second_order, frame=frame)))
+
     if second is not first:
-        a, b = cage_bounds(first), cage_bounds(second)
+        a, b = cage_bounds(first, frame), cage_bounds(second, frame)
         if np.any(a.lo - b.hi > tol) or np.any(b.lo - a.hi > tol):
             return
-        yield from _candidates(
-            _Tree(list(roots(first, left, second_order=second_order))),
-            _Tree(list(roots(second, right, second_order=second_order))),
-            tol,
-        )
+        yield from _candidates(tree(first, left), tree(second, right), tol)
         return
 
     def selected(a, b):
@@ -264,8 +296,8 @@ def _initial_pairs(first, second, left, right, tol, second_order=False):
         )
 
     charts = None if left is None or right is None else left | right
-    tree = _Tree(list(roots(first, charts, second_order=second_order)))
-    for a, b in _candidates(tree, tree, tol):
+    shared = tree(first, charts)
+    for a, b in _candidates(shared, shared, tol):
         if selected(a, b):
             yield a, b
         elif selected(b, a):
@@ -290,6 +322,8 @@ def intersections(
     Chart selections are sequences of mesh chart IDs, each defaulting to
     the complete surface, including on self queries. max_depth is per
     initial piece and max_pairs limits the number of narrow-phase pairs.
+    Positions and unresolved boxes use world coordinates. Contact distances
+    and tolerance checks precede the final rounding of world positions.
 
     With isolate=True, subdivide past the first witness until a sufficient
     test limits each pair to one connected intersection or the search
@@ -352,7 +386,8 @@ def _search(
     right = selection(second, second_charts)
     unresolved = []
     checked = 0
-    for pair in _initial_pairs(first, second, left, right, tol, second_order):
+    frame = common_frame(first, second)
+    for pair in _initial_pairs(first, second, left, right, tol, frame, second_order):
         pending = [pair]
         while pending:
             a, b = pending.pop()
@@ -375,5 +410,5 @@ def _search(
             if children:
                 pending.extend(reversed(children))
             else:
-                unresolved.append((a.box, b.box))
+                unresolved.append((a.box(frame), b.box(frame)))
     return tuple(unresolved), checked, False

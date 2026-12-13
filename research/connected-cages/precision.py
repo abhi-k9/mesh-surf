@@ -79,7 +79,7 @@ def planes():
         a = SplinePanel(net + offset, degree=1)
         b = SplinePanel(net + offset - [0, 0, 32 * unit], degree=1)
         search = intersections(a, b, max_pairs=16)
-        assert not search.contacts
+        assert search.clear and search.pairs_checked == 0
         print(
             f"Parallel planes  offset {offset:g}  clear {search.clear}  pairs {search.pairs_checked}"
             f"  truncated {search.truncated}  unresolved {len(search.unresolved)}"

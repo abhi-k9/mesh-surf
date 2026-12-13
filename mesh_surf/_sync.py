@@ -7,9 +7,16 @@ from itertools import pairwise
 import numpy as np
 
 from ._intersect import Contact
-from ._paired import SyncFailure, TrimSyncIssue, measure, refine_graph, samples
+from ._paired import (
+    SyncFailure,
+    TrimSyncIssue,
+    chord_errors,
+    measure,
+    refine_graph,
+    samples,
+)
 from ._partition import surface_regions
-from ._spatial import count
+from ._spatial import common_frame, count
 from ._tessellate import (
     Constraints,
     TriangleLimit,
@@ -130,7 +137,7 @@ def _boundary(state):
     return result
 
 
-def _sites(surface, table, rows, edge):
+def _sites(surface, table, rows, edge, frame):
     """Follow the selected bank, even when it uses the opposite seam chart."""
     forward = rows[0][-1]
     ids = []
@@ -150,13 +157,14 @@ def _sites(surface, table, rows, edge):
     values = np.empty((len(ids), 5, 3))
     for chart, group in _groups(np.array(charts)):
         values[group] = samples(
-            surface, None if chart == -1 else int(chart), uv[group, 0], uv[group, 1]
+            surface, None if chart == -1 else int(chart), uv[group, 0], uv[group, 1], frame=frame
         )
     return indices, values, forward
 
 
 def _match(views, states, graph, shared, banks, limits):
     gap_tol, chord_tol, _ = limits
+    frame = common_frame(views[0].surface, views[1].surface)
     tables = [_boundary(state) for state in states]
     seams = []
     partners = ({}, {})
@@ -164,7 +172,7 @@ def _match(views, states, graph, shared, banks, limits):
     protected = ([], [])
     for edge in shared:
         (left, a, f), (right, b, g) = (
-            _sites(v.surface, t, bank[edge], edge)
+            _sites(v.surface, t, bank[edge], edge, frame)
             for v, t, bank in zip(views, tables, banks, strict=True)
         )
         gap, error, start, end = measure(a, b)
@@ -174,6 +182,7 @@ def _match(views, states, graph, shared, banks, limits):
             raise SyncFailure("boundary_gap", edge, i, float(gap[i].max()), float(error[i].max()))
         # At junctions and chart transitions each incident segment must
         # propose the same partner. Never merge vertices by proximity.
+        endpoints = np.empty((len(left), 2, 3))
         for i, (x, y) in enumerate(zip(left, right, strict=True)):
             for k, point in enumerate((start[i], end[i])):
                 u, v = int(x[k]), int(y[k])
@@ -181,11 +190,24 @@ def _match(views, states, graph, shared, banks, limits):
                     raise SyncFailure("junction", edge, i)
                 common = targets[0].setdefault(u, point)
                 targets[1][v] = common
+                endpoints[i, k] = common
                 shift = max(
                     np.linalg.norm(common - a[i, k * 4]), np.linalg.norm(common - b[i, k * 4])
                 )
                 if shift > chord_tol or shift > gap_tol:
                     raise SyncFailure("junction_gap", edge, i, float(gap[i, k * 4]), float(shift))
+        # Mesh vertices must be stored in world coordinates. Recheck those
+        # actual endpoints against the local traces, including at junctions.
+        rounded = (endpoints + frame) - frame
+        actual = chord_errors(a, b, rounded[:, 0], rounded[:, 1])
+        bad = np.flatnonzero(
+            (actual.max(axis=1) > chord_tol) | (actual[:, ::4].max(axis=1) > gap_tol)
+        )
+        if len(bad):
+            i = int(bad[0])
+            raise SyncFailure(
+                "position_precision", edge, i, float(gap[i].max()), float(actual[i].max())
+            )
         protected[0].extend(left)
         protected[1].extend(right)
         ids = (*map(int, left[:, 0]), int(left[-1, 1]))
@@ -194,7 +216,8 @@ def _match(views, states, graph, shared, banks, limits):
                 edge, ids, graph.edges[edge].spans, f, g, float(gap.max()), float(gap[:, ::4].max())
             )
         )
-    return tuple(seams), partners[1], targets, protected
+    world = tuple({i: xyz + frame for i, xyz in side.items()} for side in targets)
+    return tuple(seams), partners[1], world, protected
 
 
 def _combine(first, second, partners):
@@ -236,6 +259,8 @@ def synchronize_trims(
     sample unpaired diagonals connecting two seam vertices, even if the
     initial chord error passes. Check the resulting shell for interference.
 
+    Seam gaps are measured before rounding the world vertices. An issue
+    of position_precision means the rounded seam failed a sampled check.
     Check issues before accessing the meshes. A failed check withholds both.
     """
     views = (first, second)

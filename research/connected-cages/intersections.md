@@ -26,7 +26,7 @@ $$
 
 Each coefficient plus its displacement lies in a four-dimensional interval box. When every weight interval stays positive, divide the spatial intervals by the weight intervals. At each site the projected surface point is a convex combination of these projected coefficients. A bounding box containing all their intervals therefore covers the surface. If a coefficient weight interval reaches zero, enclose the entire homogeneous sum first. The minimum active control weight gives a positive lower bound on the actual denominator through the nonnegative partition of unity.
 
-All positions are bounded relative to a nearby anchor. Bounds include a scale-dependent floating-point margin and the endpoints are expanded by one representable value. This is a numerical implementation of conservative bounds. It uses ordinary floating-point arithmetic without directed rounding. Very large coordinate translations and poorly conditioned weight ratios deserve independent checks.
+All positions are bounded relative to a nearby anchor. Bounds include a scale-dependent floating-point margin and the endpoints are expanded by one representable value. This is a numerical implementation of conservative bounds. It uses ordinary floating-point arithmetic without directed rounding. The [translated contact study](contact_precision.md) checks shared coordinates for large offsets. Poorly conditioned weight ratios and large extents within one model can still affect the bounds.
 
 ## Pair search
 

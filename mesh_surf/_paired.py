@@ -31,11 +31,12 @@ class SyncFailure(Exception):
 _T = np.linspace(0, 1, 5)[None, :, None]
 
 
-def samples(surface, chart, starts, ends):
+def samples(surface, chart, starts, ends, *, frame):
     """Evaluate both vertices and three interior points per UV chord."""
     uv = (1 - _T) * np.asarray(starts)[:, None] + _T * np.asarray(ends)[:, None]
     args = () if chart is None else (chart,)
-    return surface.point(*args, *uv.transpose(2, 0, 1))
+    local = surface._evaluate(*args, *uv.transpose(2, 0, 1), "++", 0, local=True)[0]
+    return local + (surface._origin - frame)
 
 
 def measure(a, b):
@@ -43,9 +44,13 @@ def measure(a, b):
     gap = np.hypot.reduce(a - b, axis=2)
     centers = a + 0.5 * (b - a)
     start, end = centers[:, 0], centers[:, -1]
+    return gap, chord_errors(a, b, start, end), start, end
+
+
+def chord_errors(a, b, start, end):
+    """Compare both traces with the chosen shared endpoints in the same frame."""
     straight = (1 - _T) * start[:, None] + _T * end[:, None]
-    error = np.maximum(np.hypot.reduce(a - straight, axis=2), np.hypot.reduce(b - straight, axis=2))
-    return gap, error, start, end
+    return np.maximum(np.hypot.reduce(a - straight, axis=2), np.hypot.reduce(b - straight, axis=2))
 
 
 def _midpoint(domain, a, b, p, q, tol):
@@ -85,7 +90,7 @@ def _span(surfaces, sites, edge, offset, limits, remaining):
         values = []
         for surface, chart, side in zip(surfaces, charts, ("first", "second"), strict=True):
             uv = np.array([getattr(site, side).uv for site in sites])
-            values.append(samples(surface, chart, uv[:-1], uv[1:]))
+            values.append(samples(surface, chart, uv[:-1], uv[1:], frame=domain.origin))
         gap, error, start, end = measure(*values)
         # Graph vertices are fixed. Moving one in isolation could disconnect
         # another incident edge, a neighboring chart or a boundary endpoint.

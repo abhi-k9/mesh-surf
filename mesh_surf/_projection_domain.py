@@ -68,7 +68,7 @@ def _wide(tangent):
 
 def _cells(surface, args, depth, retain):
     """Spend extra starts where a tangent can turn back inside a single cell."""
-    for root in roots(surface, args or None, derivative_widths=retain, local=True):
+    for root in roots(surface, args or None, derivative_widths=retain, frame=surface._origin):
         stack = [root]
         while stack:
             part = stack.pop()

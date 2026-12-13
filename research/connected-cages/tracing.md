@@ -2,7 +2,7 @@
 
 [API and example](../../README.md#trace-intersection-curves) · [Marcher](../../mesh_surf/_trace.py) · [Local solve](../../mesh_surf/_continuation.py) · [Chart transitions](../../mesh_surf/_trace_domain.py) · [Tests](../../tests/test_tracing.py) · [Audit](tracing.py)
 
-The [contact search](intersections.md) gives starting sites. A regular intersection has one free direction, so a single starting pair can describe a whole component. Follow it on the original edited surfaces. No tessellation or persistent refinement tree is needed.
+The [contact search](intersections.md) gives starting sites. A regular intersection has one free direction, so a single starting pair can describe a whole component. Follow it on the original edited surfaces. The [contact precision study](contact_precision.md) explains how the marcher keeps a fixed local frame as the active charts change. No tessellation or persistent refinement tree is needed.
 
 ![The section in the xy plane is a closed loop. Four colored arcs are mapped to four separate unit squares. At seam C, the top of chart 4 becomes the right edge of chart 3.](tracing.png)
 

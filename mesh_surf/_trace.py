@@ -56,7 +56,7 @@ class _Limits:
 
     def precision(self, sample):
         # Keep corrector noise well below the requested chord error. Allow
-        # for roundoff at large world coordinates, never relax tolerance.
+        # for roundoff in the pair frame, never relax tolerance.
         rounding = 16 * np.finfo(float).eps * np.abs(sample.point).max()
         # A small angle amplifies normal residual into transverse error.
         sine = sample.frame.sine if not isinstance(sample.frame, str) else 1.0

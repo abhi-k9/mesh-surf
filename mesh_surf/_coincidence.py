@@ -8,7 +8,7 @@ import numpy as np
 
 from ._adjacency import _injective
 from ._fan import CORNERS
-from ._intersect import Contact, SurfaceSite, _eval
+from ._intersect import Contact, _delta, _eval, _site
 from ._lr import Cell
 from ._mesh_bounds import _subnet
 from ._spatial import _EPS
@@ -48,17 +48,18 @@ def _region(a, b, left, right, error, tol):
         _, u, v = _eval(p, uvs.mean(axis=0))
         if np.linalg.norm(np.cross(u, v)) <= _EPS * np.linalg.norm(u) * np.linalg.norm(v):
             return ()
-        return tuple(
-            SurfaceSite(p.source.chart, tuple(map(float, uv)), tuple(map(float, _eval(p, uv)[0])))
-            for uv in uvs
-        )
+        return tuple((uv, _eval(p, uv, 0)[0]) for uv in uvs)
 
     first, second = sites(a, left), sites(b, right)
     if not first or not second:
         return None
     pairs = tuple(
-        Contact(x, y, float(np.linalg.norm(np.subtract(x.point, y.point))))
-        for x, y in zip(first, second, strict=True)
+        Contact(
+            _site(a.source.surface, a.source.chart, uv, p),
+            _site(b.source.surface, b.source.chart, st, q),
+            float(np.hypot.reduce(_delta(a.source.surface, b.source.surface, p, q))),
+        )
+        for (uv, p), (st, q) in zip(first, second, strict=True)
     )
     error = max(error, max(q.distance for q in pairs))
     if error <= tol:
