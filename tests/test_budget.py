@@ -59,3 +59,14 @@ class BudgetTests(unittest.TestCase):
         self.assertEqual(len(r.mesh.triangles), 32)
         self.assertLessEqual(r.elements_checked, 15000)
         self.assertEqual(r.elements_checked, sum(x.new_evaluations for x in r.history))
+
+    def test_fixed_integration_can_still_qualify_a_finer_mesh(self):
+        r = fit(strategy="adaptive", max_elements=1500)
+        self.assertTrue(r.converged)
+        self.assertEqual(r.history[0].check.reason, "deferred")
+        self.assertEqual(r.history[1].new_evaluations, 0)
+        self.assertLessEqual(r.elements_checked, 1500)
+        impossible = fit(strategy="adaptive", max_elements=2)
+        self.assertFalse(impossible.converged)
+        self.assertEqual(impossible.reason, "integration_element_limit")
+        self.assertEqual(impossible.passes, 1)

@@ -602,6 +602,8 @@ For a comparison close to its threshold try `strategy="adaptive"`. When all unre
 
 If a speculative mesh hits a limit, the adaptive strategy spends the remaining integration budget checking the previous complete candidate. The history entry records `fallback_reason` and the chord target actually checked. Success still requires every requested error bound to pass.
 
+When the integration cap is reached, adaptive fitting checks whether the reference intervals could still admit a passing mesh. The smallest attainable worst-case error for a box is half its diagonal in the comparison norm. If this exceeds a requested limit, the search stops. Otherwise a finer sheet may pass without any new integration samples.
+
 ## Check normal variation before meshing
 
 `normal_cone(surface, bounds, chart=0)` returns a `NormalCone` over `(u0, u1, v0, v1)`. Omit `chart` for a panel and omit `bounds` for the whole native domain. By default the axis follows the center normal. Pass `direction=(0, 0, 1)` for a fixed orientation or if the center normal is undefined. `half_angle` is a numerical upper angle in radians. Infinity means regularity is unresolved. A crease on the perimeter contributes only the inward limit. The query covers the full rectangle, including both sides of any crease strictly inside.
