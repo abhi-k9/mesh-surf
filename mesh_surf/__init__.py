@@ -22,6 +22,7 @@ from ._partition import (
 )
 from ._regions import RegionCheck, RegionIssue
 from ._shell import ShellComponent, ShellReport, assemble_shell, check_shell
+from ._shell_intersect import ShellContact, ShellIntersectionReport, shell_intersections
 from ._shell_topology import ShellIssue
 from ._singular import SingularReport, singular_intersections
 from ._spatial import SurfaceBox, spatial_bounds
@@ -52,6 +53,8 @@ __all__ = [
     "RegionIssue",
     "RegionPiece",
     "ShellComponent",
+    "ShellContact",
+    "ShellIntersectionReport",
     "ShellIssue",
     "ShellReport",
     "SingularPoint",
@@ -74,6 +77,7 @@ __all__ = [
     "check_shell",
     "intersection_graph",
     "intersections",
+    "shell_intersections",
     "singular_intersections",
     "spatial_bounds",
     "surface_regions",

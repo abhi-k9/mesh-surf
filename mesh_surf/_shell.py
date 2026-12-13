@@ -61,7 +61,7 @@ class ShellReport:
     """Indexed result in input row order. Reversals also reorder UV corners.
 
     The optional source, chart, region and UV arrays accompany trim meshes.
-    Watertightness here does not check for geometric self-intersections.
+    Use shell_intersections to check for geometric contact separately.
     """
 
     vertices: np.ndarray
