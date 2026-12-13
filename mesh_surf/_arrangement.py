@@ -1,7 +1,7 @@
 """Oriented face walks of a planar straight-line graph in one unit chart."""
 
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from itertools import pairwise
 from math import atan2, fsum
 from sys import float_info
@@ -23,9 +23,11 @@ class Source:
     edge: int
     side: str
     forward: bool
+    # Group consecutive segments into spans independently of their indices.
+    chord: int = field(compare=False)
 
     def reverse(self):
-        return Source(self.edge, self.side, not self.forward)
+        return Source(self.edge, self.side, not self.forward, self.chord)
 
 
 @dataclass(frozen=True, slots=True)

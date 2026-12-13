@@ -7,8 +7,9 @@ from itertools import pairwise
 import numpy as np
 
 from ._coincidence import same_geometry
+from ._continuation import Sample
 from ._intersect import Contact, IntersectionReport, intersections
-from ._junction import Junctions, same_site
+from ._junction import Junctions, matching_site
 from ._singular import SingularReport, singular_intersections
 from ._trace import TraceIssue, _limits, _regular, _remember, _sample, _walk
 
@@ -123,18 +124,23 @@ class _Builder:
         self.ends = defaultdict(list)
         self.rays = {}
 
-    def _endpoint(self, kind, contact):
-        sample = _sample(self.surfaces, contact, self.limits.tolerance)
+    def _endpoint(self, kind, sample):
         if kind in ("crease", "vertex"):
             for i, (other, b) in enumerate(self.nodes):
-                if other in (kind, "branch") and same_site(
-                    sample, b, self.limits.tolerance, across_creases=True
-                ):
-                    return i
+                if other not in (kind, "branch"):
+                    continue
+                x = matching_site(b, sample, self.limits.tolerance, across_creases=True)
+                if x is not None:
+                    # Two marches can reach one crease node at slightly different UVs.
+                    # Use its existing address in the incoming charts so the
+                    # two trim polygons meet exactly. Recheck both sheets.
+                    aligned = Sample(sample.domain, x)
+                    if aligned.distance <= self.limits.tolerance and not sample.domain.shared(x):
+                        return i, aligned
         if kind not in ("boundary", "closed", "crease"):
-            self.issues.append(TraceIssue(contact, kind))
+            self.issues.append(TraceIssue(sample.contact, kind))
         self.nodes.append((kind, sample))
-        return len(self.nodes) - 1
+        return len(self.nodes) - 1, sample
 
     def _add(self, a, b, spans):
         i = len(self.edges)
@@ -166,8 +172,8 @@ class _Builder:
                 end = arrival.node
                 self.rays[arrival.key] = EdgeEnd(len(self.edges), False)
             else:
-                end = self._endpoint(
-                    "unresolved" if reason in ("branch", "closed") else reason, tip.contact
+                end, spans[-1][-1] = self._endpoint(
+                    "unresolved" if reason in ("branch", "closed") else reason, tip
                 )
             self.rays[key] = EdgeEnd(len(self.edges), True)
             _remember(spans, self.traced)
@@ -179,15 +185,25 @@ class _Builder:
             if not isinstance(seed.frame, str):
                 return False
             return any(
-                same_site(b, seed, self.limits.tolerance, polished=seed.frame == p.kind)
+                matching_site(b, seed, self.limits.tolerance, polished=seed.frame == p.kind)
+                is not None
                 for p, b in zip(self.junctions.points, self.junctions.centers)
             ) or any(_in_region(seed, r) for r in regions)
 
         curves = _regular(self.surfaces, seeds, self.limits, self.issues, self.traced, known)
         for curve in curves:
-            a = self._endpoint(curve.start_reason, curve.spans[0][0])
-            b = a if curve.closed else self._endpoint(curve.end_reason, curve.spans[-1][-1])
-            self._add(a, b, curve.spans)
+            spans = list(curve.spans)
+            start = _sample(self.surfaces, spans[0][0], self.limits.tolerance)
+            a, first = self._endpoint(curve.start_reason, start)
+            b = a
+            if not curve.closed:
+                end = _sample(self.surfaces, spans[-1][-1], self.limits.tolerance)
+                b, last = self._endpoint(curve.end_reason, end)
+                if first is not start:
+                    spans[0] = (first.contact, *spans[0][1:])
+                if last is not end:
+                    spans[-1] = (*spans[-1][:-1], last.contact)
+            self._add(a, b, tuple(spans))
 
     def result(self, search, singular, sources):
         nodes = []

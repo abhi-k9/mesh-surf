@@ -12,8 +12,8 @@ from ._trace import TraceIssue, _check, _sample
 from ._trace_domain import Domain
 
 
-def same_site(a, b, tol, *, across_creases=False, polished=False):
-    """Compare both native sites, allowing equivalent charts and self swaps."""
+def matching_site(a, b, tol, *, across_creases=False, polished=False):
+    """Represent a in b's chart pair if both native sites agree, allowing self swaps."""
     margin = 64 * _EPS * np.maximum(b.domain.span, np.abs(b.x))
     if polished:
         # The position equation at a quadratic touch can lose half the
@@ -22,11 +22,11 @@ def same_site(a, b, tol, *, across_creases=False, polished=False):
         margin += _ANGLE * b.domain.span
         tol += margin @ b.speeds
     if length(a.point - b.point) > tol:
-        return False
-    return any(
-        charts == b.domain.charts and np.all(abs(x - b.x) <= margin)
-        for charts, x in a.domain.representations(a.x, across_creases=across_creases)
-    )
+        return None
+    for charts, x in a.domain.representations(a.x, across_creases=across_creases):
+        if charts == b.domain.charts and np.all(abs(x - b.x) <= margin):
+            return x
+    return None
 
 
 def _copies(center, tol):
@@ -118,7 +118,7 @@ class Junctions:
             a = _sample(surfaces, p.contact, limits.tolerance)
             a = a.snapped(limits.precision(a))
             for i, b in enumerate(self.centers):
-                if same_site(a, b, limits.tolerance):
+                if matching_site(a, b, limits.tolerance) is not None:
                     if not _same_lines(p, self.points[i]):
                         ambiguous.add(i)
                     break

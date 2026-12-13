@@ -1,0 +1,290 @@
+"""Pair the directed trim boundaries of two views of one intersection graph."""
+
+from collections import defaultdict
+from dataclasses import dataclass, replace
+from itertools import pairwise
+
+import numpy as np
+
+from ._intersect import Contact
+from ._paired import SyncFailure, TrimSyncIssue, measure, refine_graph, samples
+from ._partition import surface_regions
+from ._spatial import count
+from ._tessellate import (
+    Constraints,
+    TriangleLimit,
+    TrimMesh,
+    _coarse,
+    _edges,
+    _groups,
+    _refine,
+)
+from ._trace import _positive
+from ._triangulate import TriangulationError
+from ._trim import TrimmedSurface
+
+
+@dataclass(frozen=True)
+class TrimSeam:
+    """One synchronized edge in graph order, with separate chart-pair spans.
+
+    The last vertex repeats the first on a closed edge. The two flags say
+    whether each face walks the boundary in graph order. max_gap includes
+    probes between consecutive vertices. vertex_gap checks the vertices alone.
+    """
+
+    edge: int
+    vertices: tuple[int, ...]
+    spans: tuple[tuple[Contact, ...], ...]
+    first_forward: bool
+    second_forward: bool
+    max_gap: float
+    vertex_gap: float
+
+
+@dataclass(frozen=True)
+class TrimSyncReport:
+    """Two oriented meshes indexing one vertex array, or a synchronization issue.
+
+    views are the corresponding trimmed surfaces with the refined UV polygons.
+    Only the listed seams are shared. Both meshes keep their own orientation,
+    per-corner UVs, chart numbers and region indices.
+    """
+
+    first: TrimMesh | None
+    second: TrimMesh | None
+    seams: tuple[TrimSeam, ...]
+    views: tuple[TrimmedSurface, ...]
+    issues: tuple[TrimSyncIssue, ...]
+
+    @property
+    def max_gap(self):
+        """Largest sampled separation over completed seams, or None on failure."""
+        return max((s.max_gap for s in self.seams), default=None)
+
+
+def _banks(view):
+    result = defaultdict(list)
+    for region_id, region in zip(view._keep, view.regions, strict=True):
+        for loop in region.loops:
+            for span in loop.spans:
+                if span.edge is None:
+                    continue
+                chart = -1 if span.chart is None else span.chart
+                for i, (a, b) in zip(span._chords, pairwise(span.uv), strict=True):
+                    result[span.edge].append((i, region_id, chart, a, b, span.forward))
+    return result
+
+
+def _ordered(banks, graph, shared):
+    ordered = {}
+    for i in shared:
+        rows = sorted(banks[i])
+        size = sum(len(span) - 1 for span in graph.edges[i].spans)
+        if (
+            len(rows) != size
+            or any(j != row[0] for j, row in enumerate(rows))
+            or len({row[-1] for row in rows}) != 1
+        ):
+            raise SyncFailure("ambiguous_bank", i)
+        ordered[i] = rows
+    return ordered
+
+
+def _signature(region):
+    # Refinement can change the order in which faces are discovered. Match
+    # them by directed boundary incidences and chart membership, never area.
+    loops = []
+    for loop in region.loops:
+        spans = [(s.chart, s.edge, s.forward) for s in loop.spans]
+        loops.append((loop.kind, loop.simple, frozenset(spans)))
+    return (tuple(sorted(p.chart for p in region.pieces)), frozenset(loops))
+
+
+def _rebuild(view, graph):
+    result = surface_regions(view.surface, graph, side=view._report._side)
+    if result.issues:
+        raise SyncFailure("partition", result.issues[0].edge)
+    lookup = {_signature(r): r for r in result.regions}
+    keys = [_signature(r) for r in view._report.regions]
+    if (
+        len(lookup) != len(result.regions)
+        or len(set(keys)) != len(keys)
+        or set(keys) != lookup.keys()
+    ):
+        raise SyncFailure("topology")
+    aligned = replace(result, regions=tuple(lookup[k] for k in keys))
+    return TrimmedSurface(view.surface, aligned, keep=view._keep)
+
+
+def _boundary(state):
+    """Map directed native addresses to the initial indices in this mesh."""
+    tri, uv, charts, regions = state
+    _, _, slots = _edges(tri)
+    result = {}
+    for slot in slots:
+        row, k = divmod(int(slot), 3)
+        j = (k + 1) % 3
+        key = (regions[row], charts[row], tuple(uv[row, k]), tuple(uv[row, j]))
+        result[key] = int(tri[row, k]), int(tri[row, j])
+    return result
+
+
+def _sites(surface, table, rows, edge):
+    """Follow the selected bank, even when it uses the opposite seam chart."""
+    forward = rows[0][-1]
+    ids = []
+    charts = []
+    uv = []
+    for _, region, chart, a, b, _ in rows:
+        pair = table.get((region, chart, a, b))
+        if pair is None:
+            raise SyncFailure("boundary", edge)
+        ids.append(pair if forward else pair[::-1])
+        charts.append(chart)
+        uv.append((a, b) if forward else (b, a))
+    indices = np.array(ids)
+    if not np.array_equal(indices[:-1, 1], indices[1:, 0]):
+        raise SyncFailure("disconnected", edge)
+    uv = np.array(uv)
+    values = np.empty((len(ids), 5, 3))
+    for chart, group in _groups(np.array(charts)):
+        values[group] = samples(
+            surface, None if chart == -1 else int(chart), uv[group, 0], uv[group, 1]
+        )
+    return indices, values, forward
+
+
+def _match(views, states, graph, shared, banks, limits):
+    gap_tol, chord_tol, _ = limits
+    tables = [_boundary(state) for state in states]
+    seams = []
+    partners = ({}, {})
+    targets = ({}, {})
+    protected = ([], [])
+    for edge in shared:
+        (left, a, f), (right, b, g) = (
+            _sites(v.surface, t, bank[edge], edge)
+            for v, t, bank in zip(views, tables, banks, strict=True)
+        )
+        gap, error, start, end = measure(a, b)
+        bad = np.flatnonzero((gap.max(axis=1) > gap_tol) | (error.max(axis=1) > chord_tol))
+        if len(bad):
+            i = int(bad[0])
+            raise SyncFailure("boundary_gap", edge, i, float(gap[i].max()), float(error[i].max()))
+        # At junctions and chart transitions each incident segment must
+        # propose the same partner. Never merge vertices by proximity.
+        for i, (x, y) in enumerate(zip(left, right, strict=True)):
+            for k, point in enumerate((start[i], end[i])):
+                u, v = int(x[k]), int(y[k])
+                if partners[0].setdefault(u, v) != v or partners[1].setdefault(v, u) != u:
+                    raise SyncFailure("junction", edge, i)
+                common = targets[0].setdefault(u, point)
+                targets[1][v] = common
+                shift = max(
+                    np.linalg.norm(common - a[i, k * 4]), np.linalg.norm(common - b[i, k * 4])
+                )
+                if shift > chord_tol or shift > gap_tol:
+                    raise SyncFailure("junction_gap", edge, i, float(gap[i, k * 4]), float(shift))
+        protected[0].extend(left)
+        protected[1].extend(right)
+        ids = (*map(int, left[:, 0]), int(left[-1, 1]))
+        seams.append(
+            TrimSeam(
+                edge, ids, graph.edges[edge].spans, f, g, float(gap.max()), float(gap[:, ::4].max())
+            )
+        )
+    return tuple(seams), partners[1], targets, protected
+
+
+def _combine(first, second, partners):
+    # Indices on the first side stay fixed. Append only unpaired vertices.
+    free = np.ones(len(second.vertices), dtype=bool)
+    free[list(partners)] = False
+    remap = np.empty(len(free), dtype=np.intp)
+    remap[list(partners)] = list(partners.values())
+    remap[free] = len(first.vertices) + np.arange(free.sum())
+    vertices = np.concatenate((first.vertices, second.vertices[free]))
+    triangles = remap[second.triangles]
+    boundary = remap[second.boundary_edges]
+    for array in (vertices, triangles, boundary):
+        array.setflags(write=False)
+    return (
+        replace(first, vertices=vertices),
+        replace(second, vertices=vertices, triangles=triangles, boundary_edges=boundary),
+    )
+
+
+def synchronize_trims(
+    first,
+    second,
+    *,
+    gap_tolerance=1e-4,
+    chord_tolerance=1e-3,
+    max_depth=10,
+    max_segments=20000,
+    max_triangles=200000,
+):
+    """Synchronize all graph edges common to two selected trim boundaries.
+
+    Use views partitioned on the first and second sides of the same graph.
+    Each must expose a single bank of every common edge. gap_tolerance tests
+    the two UV traces at vertices and quarter points. chord_tolerance tests
+    both meshes in model units. These are sampled checks. max_segments is
+    shared across common edges, max_triangles is per face mesh, and max_depth
+    applies separately to boundary and interior refinement.
+
+    Check issues before accessing the meshes. A failed check withholds both.
+    """
+    views = (first, second)
+    for view in views:
+        if not isinstance(view, TrimmedSurface):
+            raise TypeError("expected two TrimmedSurface views")
+        view._check()
+    graph = first._report._graph
+    if graph is None or graph is not second._report._graph:
+        raise ValueError("both trims must come from the same intersection graph")
+    if (first._report._side, second._report._side) != (
+        "first",
+        "second",
+    ) or first.surface is second.surface:
+        raise ValueError("use the first and second sides of two distinct surfaces in graph order")
+    gap = _positive(gap_tolerance, "gap_tolerance")
+    chord = _positive(chord_tolerance, "chord_tolerance")
+    depth = count(max_depth, "max_depth")
+    budget = count(max_segments, "max_segments")
+    limit = count(max_triangles, "max_triangles")
+    limits = gap, chord, depth
+    original = [_banks(view) for view in views]
+    shared = sorted(original[0].keys() & original[1].keys())
+    try:
+        if not shared:
+            raise SyncFailure("no_shared_edge")
+        banks = [_ordered(bank, graph, shared) for bank in original]
+        graph = refine_graph((first.surface, second.surface), graph, shared, limits, budget)
+        if graph is not first._report._graph:
+            views = tuple(_rebuild(v, graph) for v in views)
+            banks = [_ordered(_banks(view), graph, shared) for view in views]
+        states = [_coarse(zip(v._keep, v.regions, strict=True), limit) for v in views]
+        seams, partners, targets, protected = _match(views, states, graph, shared, banks, limits)
+        meshes = []
+        for i, view in enumerate(views):
+            mesh = _refine(
+                view.surface,
+                states[i],
+                chord,
+                depth,
+                limit,
+                Constraints(np.array(protected[i]), targets[i], separate=i == 1),
+            )
+            if mesh.truncated:
+                raise SyncFailure("mesh_limit", error=mesh.max_error)
+            meshes.append(mesh)
+        a, b = _combine(*meshes, partners)
+        return TrimSyncReport(a, b, seams, views, ())
+    except TriangleLimit:
+        return TrimSyncReport(None, None, (), (), (TrimSyncIssue("mesh_limit"),))
+    except TriangulationError:
+        return TrimSyncReport(None, None, (), (), (TrimSyncIssue("triangulation"),))
+    except SyncFailure as exc:
+        return TrimSyncReport(None, None, (), (), (exc.issue,))
