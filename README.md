@@ -525,6 +525,8 @@ Use `conform_creases=True` on `trim.tessellate` or `synchronize_trims` to put ed
 
 With this option, `mesh.crease_edges` is a read-only `(E, 2)` integer array indexing `mesh.vertices`. Each pair is sorted and appears once. It includes explicit cage creases and the retained parts of C⁰ knot intervals, even after adaptive subdivision. Open boundaries alone do not count. An empty table means no selected crease survived. The default is `None` when the option is off. Use `mesh.vertices[mesh.crease_edges]` for XYZ line segments.
 
+Use `mesh.corner_angles` for the read-only `(T, 3)` angular differences between the oriented triangle normal and each analytic corner normal. `mesh.max_corner_angle` gives the largest in **radians**. Both are computed on demand on trim meshes, shells and solids. They are `None` without corner normals. A collapsed or numerically singular facet reports infinity. [Quadratic bowl comparison](research/connected-cages/angles.md)
+
 ### Check tessellation accuracy and limits
 
 Set `chord_tolerance` on `intersection_graph` to control how finely the cut is traced. Tessellation refines the **existing UV polygons** using a separate model-space `chord_tolerance` (default `0.001`). The tessellator measures `max_error` at triangle corners, edge midpoints, centroids and spline cell probes. It compares the spline in local coordinates with the **actual stored triangles**. The default can miss peaks between probes. Neither mode can recover missing cut detail.

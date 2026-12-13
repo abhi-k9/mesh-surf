@@ -6,6 +6,7 @@ from math import fsum, isfinite
 
 import numpy as np
 
+from ._angles import CornerAngles
 from ._creases import canonical_edges
 from ._shell_join import join_chains
 from ._shell_topology import ShellIssue, boundaries, loops, topology
@@ -59,7 +60,7 @@ class ShellComponent:
 
 
 @dataclass(frozen=True, eq=False)
-class ShellReport:
+class ShellReport(CornerAngles):
     """Indexed result in input row order. Reversals also reorder UV corners.
 
     The optional source, chart, region and UV arrays accompany trim meshes.
