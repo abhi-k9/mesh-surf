@@ -59,3 +59,15 @@ class MotionTests(unittest.TestCase):
         q = plan_point_move(s, (1, 1), [-2, 0, 0], relative=True)
         self.assertEqual(q.fold_sample(1, 1), (-1, 1))
         self.assertEqual(q.fold_sample(0, 0), (1, 0))
+
+    def test_support(self):
+        s = SplinePanel([[[i, j, 0] for j in range(6)] for i in range(6)], degree=1)
+        p = plan_point_move(s, (0, 0), [0, 0, 0.1])
+        self.assertEqual(p.affected_windows(), ((None, s.cells[0]),))
+        self.assertEqual(plan_point_move(s, (0, 0), [0, 0, 0]).affected_windows(), ())
+        s = mixed()
+        i = s.insert_edge_point(1, 2)
+        p = plan_point_move(s, (1, 1, 0), [0, 0, 0.01], relative=True, controls=[i])
+        charts = {w.chart for w in p.affected_windows()}
+        self.assertEqual(charts, set(s.control_charts(i)))
+        self.assertTrue({1, 4} <= charts)

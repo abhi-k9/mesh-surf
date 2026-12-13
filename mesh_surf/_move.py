@@ -7,7 +7,7 @@ import numpy as np
 from ._blocks import matrix_blocks
 from ._chart_coarsen import compact_motion_bound
 from ._lr import RefinementError
-from ._motion import fold_sample, preview
+from ._motion import fold_sample, preview, windows
 from .panel import SplinePanel
 from .spline_mesh import SplineMesh
 
@@ -54,6 +54,12 @@ class PointMove:
         if self.stale:
             raise ValueError("stale point move")
         return fold_sample(self, args, side)
+
+    def affected_windows(self):
+        """Cover all possible changes using closed rectangles in native coordinates."""
+        if self.stale:
+            raise ValueError("stale point move")
+        return windows(self._owner, self._updates)
 
     def position_bound(self):
         """Tighten the global movement bound for compact chart handles."""

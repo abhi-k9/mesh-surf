@@ -5,6 +5,8 @@ from typing import NamedTuple
 
 import numpy as np
 
+from ._fan import CORNERS
+from ._lr import Cell
 from .panel import SplinePanel
 
 
@@ -63,3 +65,21 @@ def fold_sample(move, args, side):
     if not np.isfinite(ratio).all():
         raise ValueError("projected area exceeds floating-point range")
     return FoldSample(ratio, t)
+
+
+class MoveWindow(NamedTuple):
+    """One closed native rectangle in a conservative cover of a control edit."""
+
+    chart: int | None
+    bounds: Cell
+
+
+def windows(surface, updates):
+    if isinstance(surface, SplinePanel):
+        ids = {i for key, _ in updates for i in surface._layout.incident(key)}
+        return tuple(MoveWindow(None, surface.cells[i]) for i in sorted(ids))
+    keys = {key for i, _ in updates for key in surface._incident[i]}
+    return tuple(
+        MoveWindow(f, Cell(*(z for v in CORNERS[k] for z in (0.5 * v, 0.5 * v + 0.5))))
+        for f, k in sorted(keys)
+    )
