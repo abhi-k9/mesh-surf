@@ -260,7 +260,7 @@ def synchronize_trims(
     initial chord error passes. Check the resulting shell for interference.
 
     Seam gaps are measured before rounding the world vertices. An issue
-    of position_precision means the rounded seam failed a sampled check.
+    of position_precision means a rounded seam or mesh vertex failed a check.
     Check issues before accessing the meshes. A failed check withholds both.
     """
     views = (first, second)
@@ -305,6 +305,8 @@ def synchronize_trims(
                 Constraints(np.array(protected[i]), targets[i]),
             )
             if mesh.truncated:
+                if mesh.reason == "position_precision":
+                    raise SyncFailure("position_precision", error=mesh.max_vertex_error)
                 raise SyncFailure("mesh_limit", error=mesh.max_error)
             meshes.append(mesh)
         a, b = _combine(*meshes, partners)

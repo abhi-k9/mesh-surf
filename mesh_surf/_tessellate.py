@@ -18,8 +18,9 @@ class TrimMesh:
     vertices is (V,3) in model space. triangles is (T,3) of vertex indices,
     uv is (T,3,2) in native parameters, and charts and regions are (T,).
     Oriented boundary_edges index vertices with the kept face on the left.
-    max_error is the largest final sampled residual in model units.
-    truncated means a depth or triangle budget prevented the next split.
+    max_error is the largest sampled residual against the stored triangles,
+    including max_vertex_error at their corners. Both are in model units.
+    A truncated result has a reason and retains the last complete pass.
     """
 
     vertices: np.ndarray
@@ -30,6 +31,8 @@ class TrimMesh:
     boundary_edges: np.ndarray
     max_error: float
     truncated: bool
+    max_vertex_error: float = 0.0
+    reason: str | None = None
 
 
 class TriangleLimit(ValueError):
@@ -74,12 +77,17 @@ def _groups(charts):
         yield charts[rows[0]], rows
 
 
+def _local_points(surface, chart, uv):
+    """Evaluate before world rounding, including for the cell probe cache."""
+    args = () if chart == -1 else (int(chart),)
+    x, y = np.moveaxis(uv, -1, 0)
+    return surface._evaluate(*args, x, y, "++", 0, local=True)[0]
+
+
 def _sample(surface, charts, uv):
     points = np.empty((*uv.shape[:-1], 3))
     for chart, rows in _groups(charts):
-        args = () if chart == -1 else (int(chart),)
-        x, y = np.moveaxis(uv[rows], -1, 0)
-        points[rows] = surface.point(*args, x, y)
+        points[rows] = _local_points(surface, chart, uv[rows])
     return points
 
 
@@ -96,8 +104,7 @@ def _probes(surface, charts):
         for a, b, c, d in cells:
             sites.update(((a, c), (b, c), (b, d), (a, d), (a + (b - a) * 0.5, c + (d - c) * 0.5)))
         uv = np.array(sorted(sites))
-        args = () if chart == -1 else (int(chart),)
-        probes[chart] = uv, surface.point(*args, *uv.T)
+        probes[chart] = uv, _local_points(surface, chart, uv)
     return probes
 
 
@@ -238,23 +245,35 @@ class Constraints:
         return fixed, extra
 
 
+def _vertex_error(local, world, origin):
+    """Check every incident address against the one stored vertex it uses."""
+    return float(np.hypot.reduce(local - (world - origin), axis=-1).max())
+
+
+def _initial_vertices(surface, state, constraints):
+    triangles, uv, charts, _ = state
+    corners = _sample(surface, charts, uv)
+    vertices = np.empty((int(triangles.max()) + 1, 3))
+    vertices[triangles] = corners + surface._origin
+    if constraints is not None and constraints.targets:
+        vertices[list(constraints.targets)] = list(constraints.targets.values())
+    return vertices, _vertex_error(corners, vertices[triangles], surface._origin)
+
+
 def _refine(surface, state, tolerance, depth, limit, constraints=None):
     """Append new vertices while keeping any paired boundary segments intact."""
-    triangles, uv, charts, _ = state
-    vertices = np.empty((int(triangles.max()) + 1, 3))
-    vertices[triangles] = _sample(surface, charts, uv)
-    vertex_error = 0.0
+    origin = surface._origin
+    vertices, vertex_error = _initial_vertices(surface, state, constraints)
     separate = constraints is not None
-    if constraints is not None:
-        ids = list(constraints.targets)
-        shared = np.array(list(constraints.targets.values()))
-        vertex_error = float(np.hypot.reduce(vertices[ids] - shared, axis=1).max())
-        vertices[ids] = shared
+    _, _, charts, _ = state
     probes = _probes(surface, charts)
+    reason = None
     for level in range(depth + 1):
         triangles, uv, charts, _ = state
         edges, first, boundary = _edges(triangles)
-        xyz = vertices[triangles]
+        # Interpolate the actual binary64 output in the spline frame. Keeping
+        # ideal spline vertices here would hide storage and seam errors.
+        xyz = (vertices - origin)[triangles]
         mid = uv * 0.5 + uv[:, [1, 2, 0]] * 0.5
         samples = np.concatenate((mid, uv.mean(axis=1, keepdims=True)), axis=1)
         linear = np.concatenate(
@@ -274,7 +293,14 @@ def _refine(surface, state, tolerance, depth, limit, constraints=None):
             # faces need an interior sample to avoid a duplicate triangle.
             enclosed = np.flatnonzero(fixed[edges].all(axis=1))
             separate = bool(enclosed.size or (separate and extra.any()))
-        if (worst <= tolerance and not separate) or level == depth:
+        if worst <= tolerance and not separate:
+            break
+        # Vertices are never replaced. A finer pass would inherit this error.
+        if vertex_error > tolerance:
+            reason = "position_precision"
+            break
+        if level == depth:
+            reason = "depth_limit"
             break
 
         # A high interior residual can expose a bulge invisible along all edges.
@@ -284,21 +310,31 @@ def _refine(surface, state, tolerance, depth, limit, constraints=None):
         split[edges[failed]] = True
         if constraints is not None:
             if (fixed[edges] & (error[:, :3] > tolerance)).any():
+                reason = "protected_edge"
                 break
             split[fixed] = False
             if enclosed.size:
                 if len(triangles) + 2 * len(enclosed) > limit:
+                    reason = "triangle_limit"
                     break
                 state = _fan(state, enclosed, samples[enclosed, 3], len(vertices))
-                vertices = np.concatenate((vertices, exact[enclosed, 3]))
+                centers = exact[enclosed, 3]
+                new = centers + origin
+                vertex_error = max(vertex_error, _vertex_error(centers, new, origin))
+                vertices = np.concatenate((vertices, new))
                 continue
             if separate:
                 split |= extra
         marked = split[edges]
         if len(triangles) + marked.sum() > limit:
+            reason = "triangle_limit"
             break
         mid_ids = (len(vertices) - 1 + np.cumsum(split))[edges]
-        new = exact[:, :3].reshape(-1, 3)[first[split]]
+        new = exact[:, :3].reshape(-1, 3)[first[split]] + origin
+        # The two sides of a smooth seam can use different charts. Reuse
+        # their midpoint evaluations and check both against the chosen XYZ.
+        stored = new[mid_ids[marked] - len(vertices)]
+        vertex_error = max(vertex_error, _vertex_error(exact[:, :3][marked], stored, origin))
         separate = False
         vertices = np.concatenate((vertices, new))
         state = _split(state, mid, mid_ids, marked, xyz)
@@ -309,4 +345,4 @@ def _refine(surface, state, tolerance, depth, limit, constraints=None):
     boundary = _pairs(triangles, boundary)
     for array in (vertices, *state, boundary):
         array.setflags(write=False)
-    return TrimMesh(vertices, *state, boundary, worst, worst > tolerance or separate)
+    return TrimMesh(vertices, *state, boundary, worst, reason is not None, vertex_error, reason)

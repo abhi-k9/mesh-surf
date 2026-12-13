@@ -192,8 +192,9 @@ class TrimmedSurface:
     def tessellate(self, *, chord_tolerance=1e-3, max_depth=10, max_triangles=200000):
         """Triangulate selected UV pieces, then refine by sampled model-space error.
 
-        Check the result's truncated flag. Edge midpoints, centroids and
-        cell probes cannot certify the error over the entire spline.
+        Check truncated and reason. The sampled error includes the rounding
+        of stored world vertices. Corners, edge midpoints, centroids and cell
+        probes cannot certify the error over the entire spline.
         """
         self._check()
         return tessellate(
