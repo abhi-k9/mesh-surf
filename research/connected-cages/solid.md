@@ -89,9 +89,9 @@ A small cube sits inside a torus tube and an equal cube sits in the central open
 
 An additional stress test gives the innermost cube first and scales successive half-widths from 1 to 256. The classifier recovered all 256 depths, 128 material bodies and the exact alternating volume of 67,502,080 cubic units.
 
-## Next step
+## Point queries
 
-Add batched point location and signed distance on a classified solid. Distinguish material, void, exterior and boundary. Return the nearest triangle, barycentric coordinates and source UVs so an editor can identify the relevant spline face. Test points on shared edges and vertices, in torus holes and near thin walls.
+The [point query study](queries.md) reuses this classification to locate points, compute signed distances and recover source coordinates. It tests shared edges, vertices, torus holes and thin walls, then compares the recovered UVs with analytic projections.
 
 ## Reproduce
 
