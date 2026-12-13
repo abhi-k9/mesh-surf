@@ -503,7 +503,7 @@ assert vertices is pair.second.vertices
 
 Use two distinct source surfaces with views built from the **same graph object**, in graph order. Keep one side of each common cut on each surface. Natural boundaries and cuts present on only one selection remain free. `pair.views` contains the two corresponding views after any refinement of the UV polygons. The original views stay unchanged.
 
-- Each `TrimSeam` gives the graph `edge`, ordered `vertices`, paired contact `spans` and the traversal direction of both boundaries. A closed seam repeats its first vertex. Both meshes retain their original winding, per-corner UVs and region IDs. The [shell assembler](#assemble-and-check-a-shell) can orient the triangles across all seams.
+- Each `TrimSeam` gives the graph `edge`, ordered `vertices`, paired contact `spans` and the traversal direction of both boundaries. A closed seam repeats its first vertex. Both meshes retain their original winding, per-corner UVs and region IDs. The tessellator samples each side of a diagonal between rim vertices unless the diagonal is itself a seam segment. The [shell assembler](#assemble-and-check-a-shell) can orient the triangles across all seams.
 - `gap_tolerance` (default `0.0001`) checks the separation of the two UV traces in model units. `vertex_gap` measures separation at vertices. `max_gap` includes three interior probes per segment. A straight cut can still have a gap if the two parameterizations run at different speeds.
 - `chord_tolerance` (default `0.001`) controls sampled interpolation error. `max_segments=20000` limits the common edges together. `max_triangles=200000` applies to each mesh. `max_depth=10` applies separately to paired sampling and interior refinement. If synchronization fails, `pair.issues` describes the problem and both meshes are `None`.
 
@@ -533,7 +533,7 @@ assert checked.watertight and not checked.flipped.any()
 - A synchronized pair contributes two sources in graph order. A single `TrimMesh` contributes one. Only sources sharing the **same vertex array** share indices automatically. Independent arrays stay separate even at identical coordinates. Failed pairs and truncated meshes raise `ValueError`.
 - Triangle rows stay in source order. For row `i`, `shell.sources[i]`, `shell.charts[i]`, `shell.regions[i]` and `shell.uv[i]` identify the original surface and its three parameter addresses. Reversals reorder the UVs too. `shell.vertex_maps[k]` maps source `k`'s vertex IDs to the assembled table.
 - Inspect `boundary_edges` even when `issues` is empty. An open sheet can be a valid manifold. On orientable manifolds each `boundary_loops` entry repeats its starting ID. On invalid topology use `issue.reason`, `issue.vertices` and `issue.faces` to locate the defect.
-- Open components keep their first triangle's orientation. Closed components with reliable volume are oriented independently toward positive volume. **Watertightness is a local mesh check.** Intersections between distant triangles, nesting and cavities still need separate checks. The reported volume is for the triangles and depends on tessellation accuracy.
+- Open components keep their first triangle's orientation. Closed components with reliable volume are oriented independently toward positive volume. **Watertightness is a local mesh check.** Check [interference](#check-shell-interference) separately before interpreting volume. The reported volume is for the triangles and depends on tessellation accuracy.
 
 For independent meshes with matching boundary samples, pass explicit vertex chains in corresponding order. Here a copy of the lid has its own table but still uses the same rim numbering.
 
@@ -553,6 +553,39 @@ assert joined.watertight and joined.max_join_gap == 0
 Each chain must follow free edges on its source. The two chains must have the same number of samples. The model-space `tolerance` (default `1e-8`) limits the diameter of every group of joined vertices, including indirect matches. The first vertex in input table order supplies the position. To generate a common sampling for two intersecting surfaces, use `synchronize_trims` first.
 
 [See the shell diagnostics, winding tests and volume measurements](research/connected-cages/shell.md)
+
+## Check shell interference
+
+`shell_intersections(shell)` looks for unexpected contact anywhere in the assembled triangles. It checks within each component and between components. For two independent shells, `shell_intersections(a, b)` checks only pairs with one triangle from each input.
+
+```python
+from mesh_surf import shell_intersections
+
+# Continue with the capped bowl.
+result = shell_intersections(shell)
+assert result.clear
+
+# Move one tip of a square bipyramid through its far side.
+vertices = [
+    [-1, -1, 0], [1, -1, 0], [1, 1, 0], [-1, 1, 0],
+    [0, 0, 2], [1.5, 0, 1],
+]
+faces = [[i, (i + 1) % 4, tip] for tip in (4, 5) for i in range(4)]
+folded = check_shell(vertices, faces)
+assert folded.watertight
+result = shell_intersections(folded)
+assert not result.clear and len(result.contacts) == 3
+for hit in result.contacts:
+    print(hit.faces, hit.kind, hit.points)
+```
+
+- A `crossing` runs through both triangle interiors. A `touch` is a point or a segment along a boundary. An `overlap` gives the vertices of a coplanar polygon. The coordinates are in model space. `hit.faces` and `hit.components` give the two triangle rows and component IDs.
+- Within a shell, contact confined to an indexed shared vertex or edge is expected. A pair that overlaps beyond that feature still appears, with the common IDs in `hit.shared_vertices`. Distinct reports have independent IDs even at identical positions.
+- `clear` requires a complete search with no contacts or `unresolved` pairs. Overlapping boxes involving degenerate faces remain unresolved. `max_pairs` defaults to 2,000,000 candidate triangle pairs. If `truncated` is true, raise the limit to continue with a larger search. `pairs_checked` counts candidates and `exact_pairs` counts those sent to exact arithmetic.
+
+The check uses the stored triangles without a clearance tolerance. Small gaps in the triangulation can differ from gaps on the original splines. A nested shell can be completely inside another with no boundary contact. Use the [spline queries](#find-contacts-and-self-intersections) to investigate the original surfaces.
+
+[See contact examples, the rim repair and performance measurements](research/connected-cages/interference.md)
 
 ## Try a folded sheet with Catmull–Clark subdivision
 
