@@ -15,7 +15,7 @@ from ._area import (
     _Partition,
     _prepare,
 )
-from ._property_edits import changed_rows, recut, snapshot
+from ._property_edits import changed_rows, needs_recut, recut, snapshot
 from ._scalar import ScalarBounds, sheet_mass
 from ._spatial import count
 from ._trim import TrimmedSurface
@@ -195,7 +195,7 @@ class SurfaceIntegration:
         _, roots, labels, evaluate, _ = _prepare(
             source, self._bounds, self._chart, limit, self._subdivision, "centered", 2
         )
-        if hasattr(source, "_layout") and self._saved[0] is not source._layout:
+        if needs_recut(source, self._saved):
             state, rows = recut(state, rows, roots, labels, limit - state.checked)
             checked = state.checked + len(rows)
         values = state.values.copy()

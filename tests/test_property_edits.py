@@ -88,3 +88,32 @@ class EditTests(unittest.TestCase):
         self.assertGreater(p.work.active_elements, start.elements_checked)
         self.assertEqual(now.centroid.error_interval([2, 2, 0])[0], 0)
         self.assertEqual(now.inertia.error_interval(np.diag([64 / 3, 64 / 3, 128 / 3]))[0], 0)
+
+    def test_enable_and_retire_crease(self):
+        s = mixed()
+        p = SurfaceIntegration(s)
+        a = p.measure()
+        h = s.set_crease(1, 2)
+        self.assertTrue(0 < p.refresh() < a.elements_checked)
+        b = p.measure()
+        self.assertAlmostEqual(a.area.lower, b.area.lower)
+        s.set_control_point(h, s.control_points[h] + [0, 0, 0.01])
+        p.refresh()
+        self.assertGreaterEqual(p.work.active_elements, a.elements_checked)
+        s.set_crease(1, 2, False, tolerance=1.0)
+        self.assertGreater(p.refresh(), 0)
+        r = p.measure()
+        self.assertLessEqual(r.area.lower, a.area.upper)
+        self.assertGreaterEqual(r.area.upper, a.area.lower)
+
+    def test_local_chart_segment(self):
+        s = mixed()
+        plan = SurfaceIntegration(s)
+        plan.measure()
+        keys = s.insert_segment(0, "u", 0.42).created
+        s.set_weight(keys[0], 1.2)
+        self.assertGreater(plan.refresh(), 0)
+        r = plan.measure()
+        fresh = surface_properties(s)
+        self.assertAlmostEqual(r.area.width, fresh.area.width)
+        np.testing.assert_allclose(r.centroid.lower, fresh.centroid.lower, atol=1e-12)

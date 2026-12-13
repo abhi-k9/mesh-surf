@@ -539,6 +539,8 @@ Inspect `plan.work` after a measurement. `new_evaluations` counts work on that c
 
 After panel knot insertion or continuity edits, `refresh` compares both old and new basis supports and splits affected rectangles at new knots. Existing refinements elsewhere remain active.
 
+On connected cages `refresh` also tracks inserted and retired detail handles, crease changes and local chart segments. A previously dormant profile can introduce new cell boundaries when its handle moves.
+
 ## Check normal variation before meshing
 
 `normal_cone(surface, bounds, chart=0)` returns a `NormalCone` over `(u0, u1, v0, v1)`. Omit `chart` for a panel and omit `bounds` for the whole native domain. By default the axis follows the center normal. Pass `direction=(0, 0, 1)` for a fixed orientation or if the center normal is undefined. `half_angle` is a numerical upper angle in radians. Infinity means regularity is unresolved. A crease on the perimeter contributes only the inward limit. The query covers the full rectangle, including both sides of any crease strictly inside.
