@@ -19,11 +19,13 @@ This follows by distributing the reserved denominator among the changed rows in 
 
 The largest absolute component error including second derivatives on an exact round trip was below $6\times10^{-14}$. Another chart stayed bitwise unchanged. For the lossy removal the control bound divided by the sampled maximum ranged from 1.80 to 1.87. Sampling checks for mistakes and supplies a lower bound on the true maximum. The analytic position bound does not control normal or curvature changes.
 
-| Cage | Corner rule | Sampled displacement | Control bound |
-| --- | --- | ---: | ---: |
-| Cube | cubic | 0.0114674 | 0.0212782 |
-| Cube | regular | 0.0103487 | 0.0192808 |
-| Cube | G² | 0.0111310 | 0.0208234 |
-| Mixed | cubic | 0.0182196 | 0.0328526 |
-| Mixed | regular | 0.0179252 | 0.0322488 |
-| Mixed | G² | 0.0184722 | 0.0334318 |
+| Cage | Corner rule | Sampled displacement | Control bound | Cell bound |
+| --- | --- | ---: | ---: | ---: |
+| Cube | cubic | 0.0114674 | 0.0212782 | 0.0143776 |
+| Cube | regular | 0.0103487 | 0.0192808 | 0.0130119 |
+| Cube | G² | 0.0111310 | 0.0208234 | 0.0140689 |
+| Mixed | cubic | 0.0182196 | 0.0328526 | 0.0222593 |
+| Mixed | regular | 0.0179252 | 0.0322488 | 0.0218426 |
+| Mixed | G² | 0.0184722 | 0.0334318 | 0.0226598 |
+
+The tighter cell bound combines signed homogeneous changes using each affected cell's existing Bézier extraction. For one Bernstein ordinate let $b_i$ be the nonnegative extracted coefficients including gain. The numerator uses $\sum b_i\Delta H_i$ before the box test. The denominator is at least $(1-\sum b_i)m+\sum b_i w'_i$. Positive denominator coefficients bound the ratio by the largest coefficient ratio. This works in compact profile coordinates including remapped corners. The ratio to the sampled maximum falls to 1.22–1.26. The implementation takes the smaller usable bound.
