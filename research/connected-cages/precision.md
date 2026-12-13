@@ -58,9 +58,9 @@ The audit changes the second row weight $w$ with the first row fixed at one. All
 
 For a target fractional position $t$ along the ramp the exact inverse is $u=t/(t+(1-t)w)$. Evaluating the nearest binary64 value and both neighbors shows that the other three probes need tangential corrections between $1.84\times10^{-14}$ and $7.87\times10^{-14}$ even at the best representable addresses. More Newton iterations cannot remove this error. Check `converged` separately when using the address for downstream geometry.
 
-## Next step
+## Follow-up on surface contact
 
-Extend local coordinates to [surface contact](../../mesh_surf/_intersect.py). The audit compares two such small planes separated vertically by $32h$. Their Z ranges are disjoint by $24h$. Near zero the search excludes the pair immediately. At $2^{40}$ it exhausts a 16-pair budget without resolving separation. A shared frame for both operands should cover broad-phase boxes, separation tests and residuals before restoring world-space witnesses. Test grazing contacts and self-contact alongside this disjoint case. Keep public spatial bounds in world coordinates.
+The original [contact search](../../mesh_surf/_intersect.py) compared two such small planes separated vertically by $32h$. Their Z ranges are disjoint by $24h$. Near zero the search excluded the pair immediately. At $2^{40}$ it exhausted a 16-pair budget without resolving separation. The [contact precision study](contact_precision.md) applies a shared frame to both operands. The current audit checks that both translations need zero pair checks.
 
 ## Reproduce
 

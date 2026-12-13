@@ -19,6 +19,8 @@ $$
 
 `gap_tolerance` limits $g$ and `chord_tolerance` limits $e$, both in model units. The second tolerance also applies to the [interior mesh probes](trim.md). The seam's `vertex_gap` is the largest separation of the original evaluated endpoints before sharing the average. `max_gap` includes interior samples. After welding, looking only at the output vertices would always give zero separation.
 
+The [shared coordinate frame](contact_precision.md) keeps the gap and chord checks local. Before committing the mesh, round the common endpoints to world XYZ, translate those endpoints back and repeat the chord check. Each endpoint must also be within both tolerances of each incident trace.
+
 Interpolated UVs are a correspondence inherited from the graph. A gap here measures disagreement under that correspondence. It can be positive even when the two traces cover the same set of model points. It is neither a closest-point distance nor a general upper bound on separation between samples.
 
 ## Pairing and refinement
@@ -67,6 +69,7 @@ Invalid numeric options, stale views, self queries and incompatible graph inputs
 | --- | --- |
 | `no_shared_edge`, `ambiguous_bank` | Select regions sharing a complete edge, with one bank per surface. |
 | `vertex_gap`, `correction`, `boundary_gap`, `junction_gap` | Check the paired sites, tangent conditioning and tracing tolerance. Retrace more finely if needed. |
+| `position_precision` | The shared vertices rounded to world XYZ fail the endpoint or chord test. Use a local model origin or review the output tolerance. |
 | `depth_limit`, `segment_limit`, `mesh_limit` | Check the reported residuals and available refinement budget. |
 | `partition`, `topology`, `boundary`, `disconnected`, `junction`, `triangulation` | Inspect the topology and UV precision. A refined polygon or correspondence could not be validated. |
 
