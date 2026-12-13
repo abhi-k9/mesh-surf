@@ -8,6 +8,7 @@ import numpy as np
 
 from ._bezier import Derivatives, SurfaceFrame, bernstein, rational_jet
 from ._chart import ChartBasis
+from ._chart_coarsen import chart_error, fit_chart
 from ._chart_edit import ChartEditPlan
 from ._corner import add_transformed, detail_coordinates
 from ._curvature import principal_curvatures, shape_operator
@@ -113,13 +114,16 @@ class SplineMesh:
     def chart_hull(self, chart):
         """Control points whose convex hull bounds this entire chart."""
         f = valid_id(chart, len(self._topology.faces), "chart")
+        return self._origin + self._local_hull(f)
+
+    def _local_hull(self, f):
         ids = set()
         for k in range(4):
             ids.update(self._cells[f, k][0])
             for detail in self._in_cell.get((f, k), ()):
                 ids.update(detail.handles)
         h = np.array([self._values[i] for i in sorted(ids)])
-        return self._origin + h[:, :3] / h[:, 3:]
+        return h[:, :3] / h[:, 3:]
 
     def _update(self, i, h):
         if not np.isfinite(h).all():
@@ -407,7 +411,15 @@ class SplineMesh:
         The first call replaces a single central detail, if present, with
         its LR expansion. Other controls, seams and chart coordinates survive.
         """
-        return self.plan_segment(chart, axis, value, start, end, continuity=continuity).apply()
+        return self._plan_segment(chart, axis, value, start, end, continuity, False).apply()
+
+    def edit_segment(
+        self, chart, axis, value, start=0.25, end=0.75, *, continuity=2, tolerance=0.0
+    ):
+        """Set chart detail continuity subject to a model-space displacement budget."""
+        return self.plan_segment(chart, axis, value, start, end, continuity=continuity).apply(
+            tolerance=tolerance
+        )
 
     def plan_insertion(self, chart, u, v, *, axis="u"):
         """Find the shortest admissible simple local split through a chart site."""
@@ -434,7 +446,11 @@ class SplineMesh:
         raise RefinementError("no admissible extension found for this chart site")
 
     def plan_segment(self, chart, axis, value, start=0.25, end=0.75, *, continuity=2):
-        """Preview chart activation or a local increase in knot multiplicity."""
+        """Preview activation or a change in compact detail continuity."""
+        return self._plan_segment(chart, axis, value, start, end, continuity, True)
+
+    def _plan_segment(self, chart, axis, value, start, end, continuity, allow_smoothing):
+        line = ChartBasis.line(axis, value, start, end, continuity)
         f = valid_id(chart, len(self._topology.faces), "chart")
         site = ("face" if self._base is self._topology else "chart", f)
         detail = self._details.get(site)
@@ -449,14 +465,19 @@ class SplineMesh:
             seed = self._values[detail.handles[0]]
             previous = set(detail.handles)
         lr = detail.lr or ChartBasis.initial()
-        candidate, created = lr.insert(
-            axis, value, start, end, continuity, self._values, self._next, seed
-        )
-        line = Line(int(axis == "v"), float(value), float(start), float(end), 3 - index(continuity))
+        mesh, smooth = lr.layout.mesh.edit(line)
+        bound = required = 0.0
+        if smooth:
+            if not allow_smoothing:
+                raise RefinementError("chart insertion can only increase multiplicity")
+            candidate, created = fit_chart(lr, mesh, line, self._values, self._next)
+            bound, required = chart_error(lr, candidate, created, self._values, self._local_hull(f))
+        else:
+            candidate, created = lr.insert(line, mesh, self._values, self._next, seed)
         retired = tuple(sorted(previous - set(candidate.ids.values())))
         state = () if candidate is detail.lr else (site, detail, candidate, created, retired)
         return ChartEditPlan(
-            f, line, line, tuple(created), retired, 0.0, self, self._revision, state
+            f, line, line, tuple(created), retired, bound, self, self._revision, state, required
         )
 
     def _apply_chart(self, site, detail, candidate, created, retired):

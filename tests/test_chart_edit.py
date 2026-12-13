@@ -91,3 +91,27 @@ class ChartEditTests(unittest.TestCase):
         line = Line(1, 0.5, 0.25, 0.75, 0)
         with self.assertRaisesRegex(RefinementError, "profile"):
             fit_chart(old, None, line, s._values, s._next)
+
+    def test_smooth_and_reject_loss(self):
+        s = mixed()
+        args = (4, "u", 0.53125, 0.375, 0.625)
+        s.insert_segment(*args, continuity=0)
+        s.edit_segment(*args, continuity=1)
+        h = max(s.chart_knots(4), key=lambda i: s.basis(4, 0.53125, 0.5).get(i, 0))
+        s.set_weight(h, 1.7)
+        s.set_control_point(h, [1, 1, 2])
+        u, v = np.mgrid[0.25:0.75:33j, 0.25:0.75:33j]
+        old = s.point(4, u, v)
+        p = s.plan_segment(*args, continuity=2)
+        self.assertGreater(p.deviation_bound, 0)
+        with self.assertRaisesRegex(RefinementError, "tolerance"):
+            p.apply()
+        for tol in [-1, np.nan, np.inf]:
+            with self.assertRaisesRegex(ValueError, "tolerance"):
+                p.apply(tolerance=tol)
+        self.assertFalse(p.stale)
+        np.testing.assert_array_equal(s.point(4, u, v), old)
+        p.apply(tolerance=p.deviation_bound)
+        change = np.linalg.norm(old - s.point(4, u, v), axis=2).max()
+        self.assertGreater(change, 0)
+        self.assertLessEqual(change, p.deviation_bound)
