@@ -672,6 +672,30 @@ for i, source in enumerate(result.sources):
 
 [Compare analytic projections, competing minima and trim accuracy](research/connected-cages/projection.md)
 
+## Bound the closest distance across trimmed faces
+
+A projection can be stationary on one part of the surface while a different part lies closer to the query. `project_trimmed_bounded` searches all retained regions and gives a numerical interval for the minimum unsigned distance. It works on open sheets too. Here the [bowl probes](#project-points-onto-trimmed-splines) reuse their optional mesh seed.
+
+```python
+from mesh_surf import project_trimmed_bounded
+
+bounds = project_trimmed_bounded(
+    pair.views, probes, seed=seed, distance_tolerance=1e-6, max_splits=128
+)
+if not bounds.resolved.all():
+    raise RuntimeError(bounds.reason, bounds.gap)
+assert (bounds.lower_bound <= bounds.distance).all()
+assert (bounds.distance <= bounds.upper_bound).all()
+assert (bounds.gap <= 1e-6).all()
+```
+
+- A `BoundedProjection` includes the same read-only arrays as `TrimProjection`. `distance` is the distance to the best point found. `gap` is `upper_bound - lower_bound` in model units. `resolved` means the gap met `distance_tolerance` (default `1e-6`). A small distance gap leaves scope for several equally close positions.
+- `converged` still measures local stationarity. The local solver uses `tolerance` (default `1e-10`) and `max_iterations` (default 24) per start. The bounded search starts on the native cells, equivalent to `depth=0` in the local search. A zero split budget still performs this initial search.
+- Each point has its own `max_splits` (default 256) and `max_depth` (default 24). `splits` counts cell subdivisions after initialization and `depth` gives the deepest level reached. The first limiting condition appears in `reason` as `tolerance`, `split_limit`, `depth_limit` or `precision_limit`. Inspect the remaining interval even when a limit stops the search.
+- This is a floating-point estimate on the stored trim polygons. The rounding margins do not provide a formal certificate. Large coordinate offsets can limit attainable precision. Use model coordinates near the origin when possible.
+
+[See the bounds, independent references and budget measurements](research/connected-cages/bounded.md)
+
 ## Try a folded sheet with Catmull–Clark subdivision
 
 ```python

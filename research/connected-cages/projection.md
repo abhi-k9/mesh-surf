@@ -72,9 +72,9 @@ A miss means the absolute distance error exceeded $10^{-9}$. The last column cou
 
 The maximum distance discrepancy for the default search was below $3\times10^{-14}$ across these cases. More oscillations, tightly spaced minima or poor parameter conditioning can defeat the heuristic. The tests also check a rational cylinder, a nonuniform repeated knot, weighted G² charts, edited creases, rank loss, region ownership and a stationary point on one chart with a descent direction on its neighbor.
 
-## Next step
+## Checking for closer solutions
 
-Bound how much a closer solution could improve the answer. Maintain a queue of unexamined trimmed cells ordered by their lower distance bounds and compare the smallest bound with the best feasible distance. Refine ambiguous cells under an explicit work budget. Return the remaining gap and a reason when the budget or numerical precision prevents resolution. Assess enclosure rounding separately before claiming a certified tolerance.
+The [bounded projection study](bounded.md) measures the remaining distance gap across all retained cells. It compares the search with the same independent cubic and quintic references and examines the effects of large world coordinates.
 
 ## Reproduce
 
