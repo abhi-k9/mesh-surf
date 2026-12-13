@@ -192,7 +192,8 @@ class SplineMesh:
         if mapped is not None:
             add_transformed(fields, mapped, first, second)
 
-    def _evaluate(self, chart, u, v, side, order, normal=False):
+    def _evaluate(self, chart, u, v, side, order, normal=False, *, local=False):
+        origin = 0.0 if local else self._origin
         chart, u, v, shape, quadrant = self._locate(chart, u, v, side)
         result = np.empty((1 if normal else (1, 3, 6)[order], len(u), 3))
         for k, (a, b) in enumerate(CORNERS):
@@ -205,7 +206,7 @@ class SplineMesh:
             degree = 2 if normal and center.any() else order
             fields = fields_for(self._net(key), 2 * x - a, 2 * y - b, degree)
             self._add_details(key, fields, x, y, degree, side)
-            jet = rational_jet(lambda i, j, fields=fields: fields[i, j], degree, self._origin)
+            jet = rational_jet(lambda i, j, fields=fields: fields[i, j], degree, origin)
             if center.any() and degree:
                 jet[1][center] = jet[2][center] = 0
                 if degree == 2:

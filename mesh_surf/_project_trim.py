@@ -23,6 +23,8 @@ class TrimProjection:
 
     sources indexes the supplied views. Charts are -1 on panels. A converged
     local solve does not certify a global minimum or the original cut curve.
+    Distance is measured before rounding closest to world coordinates. At
+    large offsets it can be more precise than subtracting closest from the query.
     """
 
     closest: np.ndarray
@@ -163,8 +165,10 @@ def project_trimmed(views, points, *, seed=None, tolerance=1e-10, max_iterations
     instead requests uniform subdivision of each native cell.
     Check converged and residual before using a returned address.
     """
-    views = _views(views)
-    return _project(views, _model_points(points), seed, tolerance, max_iterations, depth)
+    views, origins = _views(views)
+    points = _model_points(points)
+    best = _project(views, points, seed, tolerance, max_iterations, depth)
+    return TrimProjection(**_results(origins, best, points.shape[:-1]))
 
 
 def _views(views):
@@ -173,11 +177,18 @@ def _views(views):
         raise TypeError("expected one or more TrimmedSurface views")
     for view in views:
         view._check()
-    return views
+    return views, np.array([v.surface._origin for v in views])
+
+
+def _results(origins, best, shape, **extra):
+    """Restore world XYZ once, after all distance and residual calculations."""
+    fields = {**vars(best), **extra}
+    fields["closest"] = origins[best.sources] + best.closest
+    return {k: _freeze(a.reshape(shape + a.shape[1:])) for k, a in fields.items()}
 
 
 def _project(views, points, seed, tolerance, max_iterations, depth, *, atlases=None):
-    """Share evaluation and optionally retain the domains for a global search."""
+    """Flat writable search state. Each closest XYZ is local to its winning source."""
     tolerance = _positive(tolerance, "tolerance")
     limit = count(max_iterations, "max_iterations")
     if depth is not None:
@@ -200,14 +211,15 @@ def _project(views, points, seed, tolerance, max_iterations, depth, *, atlases=N
     for source, view in enumerate(views):
         if not n:
             break
+        local = points - view.surface._origin
         atlas = {}
         if atlases is not None:
             atlases.append(atlas)
         for domain in domains(view, depth, retain=atlases is not None):
             atlas[domain.chart] = domain
-            for q, rows, start in _candidates(domain, source, points, distance, seed, seen):
-                xyz, error, steps = solve(domain, rows, points[q], start, tolerance, limit)
-                d = length(xyz - points[q])
+            for q, rows, start in _candidates(domain, source, local, distance, seed, seen):
+                xyz, error, steps = solve(domain, rows, local[q], start, tolerance, limit)
+                d = length(xyz - local[q])
                 i = _winners(q, d, error, distance, residual, tolerance)
                 if len(i):
                     ids = q[i]
@@ -224,24 +236,21 @@ def _project(views, points, seed, tolerance, max_iterations, depth, *, atlases=N
                     )
                 boundary[ids] = view.on_boundary(*domain.args, *uv[ids].T)
         verify = np.flatnonzero((sources == source) & edge & (residual <= tolerance))
-        _check_neighbors(view, atlas, charts, uv, verify, points, residual, tolerance)
+        _check_neighbors(view, atlas, charts, uv, verify, local, residual, tolerance)
     if seed is not None and not seen.all():
         raise ValueError("seed source, chart, region or UV is outside the supplied views")
     if not np.isfinite(distance).all():
         raise ValueError("projection outside floating-point range")
 
-    def result(values):
-        return _freeze(values.reshape(shape + values.shape[1:]))
-
     return TrimProjection(
-        result(closest),
-        result(distance),
-        result(sources),
-        result(charts),
-        result(regions),
-        result(uv),
-        result(boundary),
-        result(residual),
-        result(iterations),
-        result(residual <= tolerance),
+        closest,
+        distance,
+        sources,
+        charts,
+        regions,
+        uv,
+        boundary,
+        residual,
+        iterations,
+        residual <= tolerance,
     )

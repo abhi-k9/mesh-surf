@@ -4,15 +4,15 @@ from collections import defaultdict
 from dataclasses import dataclass
 from heapq import heappop, heappush
 from itertools import count as serial
+from itertools import groupby
 
 import numpy as np
 
 from ._closest_step import length, solve
 from ._distance_bounds import lower_bounds, upper_bounds
-from ._project_trim import TrimProjection, _check_neighbors, _project, _views
+from ._project_trim import TrimProjection, _check_neighbors, _project, _results, _views
 from ._projection_domain import Domain, _clip
 from ._regions import _children
-from ._shell import _freeze
 from ._solid_query import _model_points
 from ._spatial import Piece, _pieces, count
 from ._trace import _positive
@@ -44,7 +44,7 @@ class _Cell:
     rows: np.ndarray
 
 
-def _root_bounds(cell, points, witnesses):
+def _root_bounds(cell, points, directions):
     """Avoid assembling the full point-by-triangle table for long trims."""
     domain, rows = cell.domain, cell.rows
     n = len(rows)
@@ -55,7 +55,7 @@ def _root_bounds(cell, points, witnesses):
         bounds = lower_bounds(
             [cell.piece] * len(p),
             p,
-            witnesses[start : start + size],
+            directions[start : start + size],
             domain.triangles[indices],
             domain.xyz[indices, :3],
             np.repeat(np.arange(len(p)), n),
@@ -101,8 +101,10 @@ def _can_split(piece):
 class _Search:
     """Each query has a separate priority queue, witness and work budget."""
 
-    def __init__(self, points, initial, tolerance, iterations):
+    def __init__(self, points, initial, origins, scales, tolerance, iterations):
         self.points = points
+        self.origins = origins
+        self.scales = scales
         self.tolerance = tolerance
         self.iterations = iterations
         self.best = initial
@@ -115,13 +117,17 @@ class _Search:
         self.reason = np.full(n, "", dtype="U15")
         self.changed = np.zeros(n, dtype=bool)
 
+    def directions(self):
+        # A supporting direction can cross sources. A local position cannot.
+        return self.best.closest - (self.points - self.origins[self.best.sources])
+
     def push(self, i, bound, cell):
         if bound < self.best.distance[i]:
             heappush(self.queues[i], (bound, next(self.sequence), cell))
 
-    def improve(self, cell, ids, uv, xyz, rows):
+    def improve(self, cell, local, ids, uv, xyz, rows):
         """Retain a better feasible sample even if its Newton solve stalls."""
-        d = length(xyz - self.points[ids])
+        d = length(xyz - local[ids])
         order = np.argsort(d, kind="stable")
         i = order[np.unique(ids[order], return_index=True)[1]]
         i = i[d[i] < self.best.distance[ids[i]]]
@@ -130,15 +136,15 @@ class _Search:
         q = ids[i]
         trial = uv[i].copy()
         x, error, steps = solve(
-            cell.domain, rows[i], self.points[q], trial, self.tolerance, self.iterations
+            cell.domain, rows[i], local[q], trial, self.tolerance, self.iterations
         )
-        distance = length(x - self.points[q])
+        distance = length(x - local[q])
         worse = distance > d[i]
         if worse.any():
             j = i[worse]
             trial[worse], x[worse], distance[worse] = uv[j], xyz[j], d[j]
             _, error[worse], steps[worse] = solve(
-                cell.domain, rows[j], self.points[q[worse]], uv[j], self.tolerance, 0
+                cell.domain, rows[j], local[q[worse]], uv[j], self.tolerance, 0
             )
         best = self.best
         best.distance[q], best.closest[q], best.uv[q] = distance, x, trial
@@ -163,12 +169,19 @@ class _Search:
             return
         xyz = domain.point(uv.reshape(-1, 2)).reshape(-1, 3, 3)
         q = ids[origin]
+        local = self.points - self.origins[parents[0].source]
         bounds = lower_bounds(
-            [c.piece for c in children], self.points[q], self.best.closest[q], uv, xyz, owner
+            [c.piece for c in children],
+            local[q],
+            self.directions()[q],
+            uv,
+            xyz,
+            owner,
         )
         good = complete[origin[owner]]
         self.improve(
             parents[0],
+            local,
             np.repeat(q[owner[good]], 3),
             uv[good].reshape(-1, 2),
             xyz[good].reshape(-1, 3),
@@ -179,12 +192,18 @@ class _Search:
             self.push(ids[i], max(floor[i], value), child)
 
     def run(self, roots, goal, budget, depth):
-        for cell in roots:
-            for i, bound in _root_bounds(cell, self.points, self.best.closest):
-                self.push(i, bound, cell)
+        directions = self.directions()
+        for source, cells in groupby(roots, key=lambda cell: cell.source):
+            local = self.points - self.origins[source]
+            for cell in cells:
+                for i, bound in _root_bounds(cell, local, directions):
+                    self.push(i, bound, cell)
         while True:
             groups = defaultdict(list)
-            padded = upper_bounds(self.points, self.best.distance)
+            sources = self.best.sources
+            padded = upper_bounds(
+                self.points - self.origins[sources], self.best.distance, self.scales[sources]
+            )
             for i in np.flatnonzero(self.reason == ""):
                 queue = self.queues[i]
                 upper = self.best.distance[i]
@@ -209,7 +228,7 @@ class _Search:
                 else:
                     groups[id(piece.source)].append((i, bound, cell))
             if not groups:
-                return
+                return padded
             for requests in groups.values():
                 self.expand(requests)
 
@@ -218,6 +237,8 @@ class _Search:
         for source, atlas in enumerate(atlases):
             view = views[source]
             take = self.changed & (best.sources == source)
+            if not take.any():
+                continue
             for chart, domain in atlas.items():
                 ids = np.flatnonzero(take & (best.charts == chart))
                 if not len(ids):
@@ -235,7 +256,7 @@ class _Search:
                 best.charts,
                 best.uv,
                 verify,
-                self.points,
+                self.points - self.origins[source],
                 best.residual,
                 self.tolerance,
             )
@@ -258,9 +279,10 @@ def project_trimmed_bounded(
     Start with a local projection on the native cells. Each additional split
     quarters one cell for one query. The per-point budgets exclude initial
     coverage and local solves. The numerical enclosures use floating-point
-    safety margins, without a directed-rounding certificate.
+    safety margins, without a directed-rounding certificate. The interval
+    applies to the supplied data before rounding closest to world coordinates.
     """
-    views = _views(views)
+    views, origins = _views(views)
     points = _model_points(points)
     goal = _positive(distance_tolerance, "distance_tolerance")
     budget = count(max_splits, "max_splits")
@@ -268,7 +290,7 @@ def project_trimmed_bounded(
     tolerance = _positive(tolerance, "tolerance")
     iterations = count(max_iterations, "max_iterations")
     atlases = []
-    initial = _project(views, points, seed, tolerance, iterations, 0, atlases=atlases)
+    best = _project(views, points, seed, tolerance, iterations, 0, atlases=atlases)
     roots = [
         _Cell(i, domain, piece, rows)
         for i, atlas in enumerate(atlases)
@@ -277,13 +299,13 @@ def project_trimmed_bounded(
     ]
     shape = points.shape[:-1]
     flat = points.reshape(-1, 3)
-    best = TrimProjection(
-        **{
-            key: v.reshape((len(flat),) + v.shape[len(shape) :]).copy()
-            for key, v in vars(initial).items()
-        }
-    )
+    # The allowance covers local evaluation even near zero, where large
+    # control coordinates can cancel. Unrelated views have separate scales.
+    scales = np.zeros(len(views))
+    for cell in roots:
+        scales[cell.source] = max(scales[cell.source], cell.piece.source.scale.max())
     lower = np.empty(len(flat))
+    upper = np.empty_like(lower)
     splits = np.empty(len(flat), dtype=np.intp)
     levels = np.empty_like(splits)
     reason = np.empty(len(flat), dtype="U15")
@@ -291,8 +313,8 @@ def project_trimmed_bounded(
     for start in range(0, len(flat), 32):
         part = slice(start, start + 32)
         state = TrimProjection(**{key: v[part] for key, v in vars(best).items()})
-        search = _Search(flat[part], state, tolerance, iterations)
-        search.run(roots, goal, budget, depth)
+        search = _Search(flat[part], state, origins, scales, tolerance, iterations)
+        upper[part] = search.run(roots, goal, budget, depth)
         search.verify(views, atlases)
         lower[part], splits[part], levels[part], reason[part] = (
             search.lower,
@@ -301,17 +323,17 @@ def project_trimmed_bounded(
             search.reason,
         )
 
-    def result(a):
-        return _freeze(a.reshape(shape + a.shape[1:]))
-
-    upper = upper_bounds(flat, best.distance)
     return BoundedProjection(
-        **{key: result(a) for key, a in vars(best).items()},
-        lower_bound=result(lower),
-        upper_bound=result(upper),
-        gap=result(upper - lower),
-        splits=result(splits),
-        depth=result(levels),
-        reason=result(reason),
-        resolved=result(reason == "tolerance"),
+        **_results(
+            origins,
+            best,
+            shape,
+            lower_bound=lower,
+            upper_bound=upper,
+            gap=upper - lower,
+            splits=splits,
+            depth=levels,
+            reason=reason,
+            resolved=reason == "tolerance",
+        )
     )
