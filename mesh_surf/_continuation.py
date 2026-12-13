@@ -7,7 +7,7 @@ from typing import NamedTuple
 import numpy as np
 
 from ._curvature import contact_form
-from ._intersect import Contact, SurfaceSite, _step
+from ._intersect import Contact, _delta, _site, _step
 
 # Below this sine the cross product of two normals loses about half the
 # significant digits of a double. Treat the direction as indeterminate.
@@ -33,10 +33,11 @@ class Sample:
         self.x = x
         a, b = domain.surfaces
         left, right = domain.args
-        self.p, u, v = a._evaluate(*left, *x[:2], "++", 1)
-        self.q, s, t = b._evaluate(*right, *x[2:], "++", 1)
-        self.delta = self.q - self.p
-        self.point = self.p + 0.5 * self.delta
+        self.p, u, v = a._evaluate(*left, *x[:2], "++", 1, local=True)
+        self.q, s, t = b._evaluate(*right, *x[2:], "++", 1, local=True)
+        self.delta = _delta(b, a, self.q, self.p)
+        # All marching, chord and junction tests use the same pair frame.
+        self.point = (self.p + domain.offset) + 0.5 * self.delta
         self.distance = length(self.delta)
         self.columns = np.array((u, v, s, t))
         self.speeds = np.hypot.reduce(self.columns, axis=1)
@@ -45,7 +46,7 @@ class Sample:
     def contact(self):
         def site(i, p):
             uv = self.x[2 * i : 2 * i + 2]
-            return SurfaceSite(self.domain.charts[i], tuple(map(float, uv)), tuple(map(float, p)))
+            return _site(self.domain.surfaces[i], self.domain.charts[i], uv, p)
 
         return Contact(site(0, self.p), site(1, self.q), float(self.distance))
 

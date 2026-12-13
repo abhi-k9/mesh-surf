@@ -70,13 +70,17 @@ class Piece:
         self.du, self.dv = du, dv
         self.widths = widths
 
-    @property
-    def box(self):
+    def box(self, frame=None):
+        """Restore a query box to world coordinates, rounding outwards."""
+        lo, hi = self.lower, self.upper
+        if frame is not None:
+            lo = np.nextafter(lo + frame, -np.inf)
+            hi = np.nextafter(hi + frame, np.inf)
         return SurfaceBox(
             self.source.chart,
             self.cell,
-            tuple(map(float, self.lower)),
-            tuple(map(float, self.upper)),
+            tuple(map(float, lo)),
+            tuple(map(float, hi)),
         )
 
     @cached_property
@@ -218,19 +222,31 @@ def selection(surface, charts):
     return chosen
 
 
-def cage_bounds(surface):
+def common_frame(first, second):
+    """Remove the common translation on each axis, independent of input order.
+
+    Pick the endpoint nearest zero, or zero for origins of opposite signs.
+    This keeps small coordinates small and avoids averaging huge origins.
+    """
+    a, b = first._origin, second._origin
+    return np.clip(np.zeros(3), np.minimum(a, b), np.maximum(a, b))
+
+
+def cage_bounds(surface, frame=0.0):
     """Cheap outer bounds from the live positive rational control basis."""
     h = np.asarray(list(surface._values.values()))
     xyz = h[:, :3] / h[:, 3:]
-    margin = _EPS * (np.abs(surface._origin) + np.abs(xyz).max(axis=0))
+    origin = surface._origin - frame
+    margin = _EPS * (np.abs(origin) + np.abs(xyz).max(axis=0))
     return Bounds(
-        surface._origin + xyz.min(axis=0) - margin, surface._origin + xyz.max(axis=0) + margin
+        np.nextafter(origin + xyz.min(axis=0) - margin, -np.inf),
+        np.nextafter(origin + xyz.max(axis=0) + margin, np.inf),
     )
 
 
-def _groups(surface, charts, second_order, local):
+def _groups(surface, charts, second_order, frame):
     """Snapshot the current cell nets, local knots and active handle changes."""
-    origin = np.zeros(3) if local else surface._origin
+    origin = surface._origin - frame
     orders = _ORDERS if second_order else _ORDERS[:3]
     if isinstance(surface, SplinePanel):
         for i, box in enumerate(surface.cells):
@@ -270,8 +286,8 @@ def _groups(surface, charts, second_order, local):
                 yield source, cells, nets
 
 
-def roots(surface, charts=None, *, second_order=False, derivative_widths=False, local=False):
-    """Batch polynomial cells of matching degree, keeping detail maps local."""
+def roots(surface, charts=None, *, second_order=False, derivative_widths=False, frame=0.0):
+    """Enclose all cells relative to a fixed world origin for the query."""
     batch = []
 
     def unpack():
@@ -280,7 +296,7 @@ def roots(surface, charts=None, *, second_order=False, derivative_widths=False, 
         nets = {k: np.concatenate([g[k] for _, _, g in batch]) for k in batch[0][2]}
         return _pieces(sources, cells, nets, 0, derivative_widths=derivative_widths)
 
-    for source, cells, nets in _groups(surface, charts, second_order, local):
+    for source, cells, nets in _groups(surface, charts, second_order, frame):
         if batch and (
             source.details
             or len(batch) >= 256
@@ -313,5 +329,5 @@ def spatial_bounds(surface, *, charts=None, depth=0):
             if node.depth < depth and node.children:
                 stack.extend(reversed(node.children))
             else:
-                boxes.append(node.box)
+                boxes.append(node.box())
     return tuple(boxes)

@@ -6,7 +6,7 @@ from itertools import product
 import numpy as np
 
 from ._fan import CORNERS
-from ._spatial import selection
+from ._spatial import common_frame, selection
 from .panel import SplinePanel
 
 
@@ -100,6 +100,9 @@ class Domain:
 
     def __init__(self, surfaces, charts):
         self.surfaces, self.charts = surfaces, charts
+        # The origin stays fixed across chart changes and self-site swaps.
+        self.origin = common_frame(*surfaces)
+        self.offset = surfaces[0]._origin - self.origin
         self.args = tuple(() if c is None else (c,) for c in charts)
         boxes = [s.domain if isinstance(s, SplinePanel) else (0, 1, 0, 1) for s in surfaces]
         self.lo, self.hi = np.array(boxes, dtype=float).reshape(4, 2).T

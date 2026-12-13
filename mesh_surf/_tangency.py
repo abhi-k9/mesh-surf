@@ -7,7 +7,7 @@ import numpy as np
 from ._bezier import Derivatives, rational_jet
 from ._bounds import Bounds
 from ._curvature import contact_form, shape_operator
-from ._intersect import Contact, SurfaceSite, _side, _step
+from ._intersect import Contact, _delta, _eval, _side, _site, _step
 from ._mesh_bounds import add_details
 from ._spatial import _EPS
 
@@ -23,12 +23,6 @@ class SingularPoint:
     directions: tuple[tuple[float, float, float], ...]
     normal_sine: float
     sides: tuple[str, str]
-
-
-def _jet(p, uv):
-    s = p.source
-    args = () if s.chart is None else (s.chart,)
-    return s.surface.derivatives(*args, *uv, side=_side(p, uv))
 
 
 def _jet_box(p, frame):
@@ -52,7 +46,7 @@ def _cross(a, b):
     return a[i] * b[j] - a[j] * b[i]
 
 
-def _system(a, b, scale, size):
+def _system(a, b, scale, size, delta=None):
     """Jacobian of (X-Y, N_X dot Y_s, N_X dot Y_t), for points or boxes.
 
     Scale the model by size and each parameter by a fixed partial length.
@@ -84,15 +78,19 @@ def _system(a, b, scale, size):
         lo = np.array([[v.lo for v in row] for row in rows])
         hi = np.array([[v.hi for v in row] for row in rows])
         return Bounds(lo, hi)
-    residual = np.array([*((a.point - b.point) / size), n @ s, n @ t])
+    residual = np.array([*(delta / size), n @ s, n @ t])
     return residual, np.array(rows)
 
 
 class _State:
     def __init__(self, pair, x):
         self.pair, self.x = pair, x
-        self.a, self.b = _jet(pair[0], x[:2]), _jet(pair[1], x[2:])
-        self.distance = np.hypot.reduce(self.a.point - self.b.point)
+        self.a = Derivatives(*_eval(pair[0], x[:2], 2))
+        self.b = Derivatives(*_eval(pair[1], x[2:], 2))
+        self.delta = _delta(
+            pair[0].source.surface, pair[1].source.surface, self.a.point, self.b.point
+        )
+        self.distance = np.hypot.reduce(self.delta)
         columns = np.array([self.a.du, self.a.dv, self.b.du, self.b.dv])
         speeds = np.hypot.reduce(columns, axis=1)
         self.regular = False
@@ -112,9 +110,8 @@ class _State:
 
     def result(self):
         def site(i, uv, jet):
-            return SurfaceSite(
-                self.pair[i].source.chart, tuple(map(float, uv)), tuple(map(float, jet.point))
-            )
+            source = self.pair[i].source
+            return _site(source.surface, source.chart, uv, jet.point)
 
         contact = Contact(
             site(0, self.x[:2], self.a), site(1, self.x[2:], self.b), float(self.distance)
@@ -163,7 +160,7 @@ def locate(a, b, tol):
     for _ in range(48):
         if state.error == 0:
             break
-        f, j = _system(state.a, state.b, state.scale, state.size)
+        f, j = _system(state.a, state.b, state.scale, state.size, state.delta)
         if not np.isfinite(j).all():
             return None, False
         delta = _step(j, -f, (state.x - lo) / span) * state.scale * state.size
