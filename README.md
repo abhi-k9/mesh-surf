@@ -479,6 +479,10 @@ on_floor = surface_regions(floor, g, side="second")
 
 [See nested holes, a figure eight and a four-chart cut](research/connected-cages/regions.md)
 
+## Measure surface area
+
+`surface_area(surface, bounds)` returns numerical `lower` and `upper` area bounds in squared model units. Supply a native rectangle `(u0, u1, v0, v1)` or omit it for the full panel. Use `chart=0` for one mesh chart. The method integrates the length of the tangent cross product, splitting at cell boundaries. Overlapping parameter regions count with multiplicity. These floating-point enclosures use a numerical margin.
+
 ## Check normal variation before meshing
 
 `normal_cone(surface, bounds, chart=0)` returns a `NormalCone` over `(u0, u1, v0, v1)`. Omit `chart` for a panel and omit `bounds` for the whole native domain. By default the axis follows the center normal. Pass `direction=(0, 0, 1)` for a fixed orientation or if the center normal is undefined. `half_angle` is a numerical upper angle in radians. Infinity means regularity is unresolved. A crease on the perimeter contributes only the inward limit. The query covers the full rectangle, including both sides of any crease strictly inside.
