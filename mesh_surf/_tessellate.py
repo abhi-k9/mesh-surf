@@ -7,6 +7,7 @@ import numpy as np
 from ._angles import CornerAngles, normal_angles
 from ._arrangement import _cross
 from ._creases import conform, crease_edges
+from ._diagonals import improve
 from ._mesh_bounds import mesh_layout
 from ._spatial import count
 from ._tessellation_bounds import TessellationBounds, local_points
@@ -327,6 +328,10 @@ def _refine(
     reason = None
     for level in range(depth + 1):
         triangles, uv, charts, _ = state
+        if normal_tolerance is not None and constraints is not None:
+            features = crease_edges(surface, state, _groups(charts))
+            if improve(state, spans, constraints.targets, features):
+                kept = ()
         edges, first, boundary = _edges(triangles)
         # Interpolate the actual binary64 output in the spline frame. Keeping
         # ideal spline vertices here would hide storage and seam errors.

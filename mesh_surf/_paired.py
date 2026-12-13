@@ -91,15 +91,32 @@ def _midpoint(domain, a, b, p, q, tol):
     return trial.contact
 
 
-def _span(surfaces, sites, edge, offset, limits, remaining, bounds):
+def _turn(surface, chart, uv):
+    """Screen the rotation between endpoint normals before fixing a chord."""
+    a, b = uv[:-1], uv[1:]
+    args = () if chart is None else (chart,)
+    result = np.empty((len(a), 2, 3))
+    for j, (p, q) in enumerate(((a, b), (b, a))):
+        code = 2 * (q[:, 0] < p[:, 0]) + (q[:, 1] < p[:, 1])
+        for i, side in enumerate(("++", "+-", "-+", "--")):
+            rows = np.flatnonzero(code == i)
+            if len(rows):
+                result[rows, j] = surface.normal(*args, *p[rows].T, side=side)
+    x, y = result.transpose(1, 0, 2)
+    return np.arctan2(np.hypot.reduce(np.cross(x, y), axis=1), np.sum(x * y, axis=1))
+
+
+def _span(surfaces, sites, edge, offset, limits, remaining, bounds, normal_tolerance):
     gap_tol, chord_tol, depth = limits
     charts = sites[0].first.chart, sites[0].second.chart
     domain = Domain(surfaces, charts)
     level = 0
     while True:
-        values, paths = [], []
+        values, paths, turns = [], [], []
         for surface, chart, side in zip(surfaces, charts, ("first", "second"), strict=True):
             uv = np.array([getattr(site, side).uv for site in sites])
+            if normal_tolerance is not None:
+                turns.append(_turn(surface, chart, uv))
             if bounds is not None:
                 paths.append(np.stack((uv[:-1], uv[1:]), axis=1))
             values.append(samples(surface, chart, uv[:-1], uv[1:], frame=domain.origin))
@@ -139,6 +156,8 @@ def _span(surfaces, sites, edge, offset, limits, remaining, bounds):
                 )
         tested = measured if upper is None else upper
         bad = (tested > limits[:2]).any(axis=1)
+        if turns:
+            bad |= np.maximum(*turns) > normal_tolerance
         if not bad.any():
             return sites
         count = int(bad.sum())
@@ -166,7 +185,7 @@ def _span(surfaces, sites, edge, offset, limits, remaining, bounds):
         level += 1
 
 
-def refine_graph(surfaces, graph, shared, limits, budget, bounds=None):
+def refine_graph(surfaces, graph, shared, limits, budget, bounds=None, *, normal_tolerance=None):
     """Only replace synchronized edges. Preserve endpoints and span changes."""
     edges = list(graph.edges)
     total = sum(len(s) - 1 for i in shared for s in edges[i].spans)
@@ -177,7 +196,9 @@ def refine_graph(surfaces, graph, shared, limits, budget, bounds=None):
         spans = []
         offset = 0
         for sites in edges[i].spans:
-            new = _span(surfaces, sites, i, offset, limits, budget - total, bounds)
+            new = _span(
+                surfaces, sites, i, offset, limits, budget - total, bounds, normal_tolerance
+            )
             total += len(new) - len(sites)
             offset += len(new) - 1
             spans.append(new)

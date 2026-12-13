@@ -26,6 +26,7 @@ from ._tessellate import (
     _coarse,
     _groups,
     _refine,
+    check_angle,
     check_options,
 )
 from ._trace import _positive
@@ -357,6 +358,7 @@ def synchronize_trims(
     bounded=False,
     normals=False,
     conform_creases=False,
+    normal_tolerance=None,
 ):
     """Synchronize all graph edges common to two selected trim boundaries.
 
@@ -377,6 +379,9 @@ def synchronize_trims(
     meshes. An undefined_normal issue withholds the pair.
     conform_creases=True embeds C0 intervals on both sides and requires
     the existing paired chords to survive as exact boundary edges.
+    normal_tolerance requests sampled angular refinement of both meshes
+    in radians. Screen the paired chords for changes in surface normal
+    before fixing their endpoints, then check all triangle samples.
     Seam gaps are measured before rounding the world vertices. An issue
     of position_precision means a rounded seam or mesh vertex failed a check.
     bound_precision means the numerical allowance prevents a bounded pass.
@@ -396,6 +401,9 @@ def synchronize_trims(
     ) or first.surface is second.surface:
         raise ValueError("use the first and second sides of two distinct surfaces in graph order")
     check_options(bounded, normals, conform_creases)
+    normal_tolerance = check_angle(normal_tolerance)
+    if normal_tolerance is not None:
+        conform_creases = normals = True
     gap = _positive(gap_tolerance, "gap_tolerance")
     chord = _positive(chord_tolerance, "chord_tolerance")
     depth = count(max_depth, "max_depth")
@@ -410,7 +418,9 @@ def synchronize_trims(
         banks = [_ordered(bank, graph, shared) for bank in original]
         surfaces = first.surface, second.surface
         bounds = SeamBounds(surfaces) if bounded else None
-        graph = refine_graph(surfaces, graph, shared, limits, budget, bounds)
+        graph = refine_graph(
+            surfaces, graph, shared, limits, budget, bounds, normal_tolerance=normal_tolerance
+        )
         if graph is not first._report._graph:
             views = tuple(_rebuild(v, graph) for v in views)
             banks = [_ordered(_banks(view), graph, shared) for view in views]
@@ -434,6 +444,7 @@ def synchronize_trims(
                 bounded=bounded,
                 normals=normals,
                 conform_creases=conform_creases,
+                normal_tolerance=normal_tolerance,
             )
             if mesh.truncated:
                 if mesh.reason == "position_precision":
