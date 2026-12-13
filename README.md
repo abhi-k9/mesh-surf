@@ -485,6 +485,8 @@ on_floor = surface_regions(floor, g, side="second")
 
 Set `area_tolerance` to request an absolute interval width. Without it the initial cell enclosures are returned. `max_depth` (8) and `max_elements` (100000) limit refinement. The latter counts initial elements and every evaluated child. A budget too small to cover the initial domain raises `ValueError`. Otherwise inspect `converged`, `reason` and `width`. Even an unfinished check covers the whole requested domain.
 
+For rectangular cells with most variation in one direction, try `subdivision="directional"`. Each pass evaluates both ways of bisecting a cell and keeps the pair with the narrower total interval. All four evaluations count. The default `"quarters"` splits both axes together. [Area experiments](research/connected-cages/area.md)
+
 `surface_area(trim)` integrates over all selected UV polygons, including holes. It uses the current spline derivatives over parameter triangles. The interval applies to the existing polygonal cut. It excludes uncertainty in tracing the original intersection. Rebuild a stale trim before measuring it.
 
 ## Check normal variation before meshing

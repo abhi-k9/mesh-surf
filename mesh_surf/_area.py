@@ -78,6 +78,16 @@ def _quarters(boxes):
     return np.stack((a, b), axis=2).reshape(-1, 2, 2)
 
 
+def _halves(boxes):
+    """Both two-way axis cuts per rectangle in evaluation order."""
+    mid = 0.5 * boxes[:, 0] + 0.5 * boxes[:, 1]
+    trials = np.broadcast_to(boxes[:, None], (len(boxes), 4, 2, 2)).copy()
+    for i in (0, 1):
+        trials[:, 2 * i, 1, i] = mid[:, i]
+        trials[:, 2 * i + 1, 0, i] = mid[:, i]
+    return trials.reshape(-1, 2, 2)
+
+
 def _triangle_children(tri):
     """Keep outward UV intervals for true edge midpoints during integration."""
     other = tri[:, [1, 2, 0]]
@@ -135,20 +145,38 @@ def _integrate(elements, labels, evaluate, tolerance, depth, limit, split):
             chosen = chosen[np.argsort(-widths[chosen], kind="stable")[:capacity]]
         rows = pending[chosen]
         children = split(elements[rows])
-        if split is _quarters and (children[:, 0] >= children[:, 1]).any():
+        if split is not _triangle_children and (children[:, 0] >= children[:, 1]).any():
             return AreaBounds(*best, checked, "parameter_precision")
         keep = np.ones(len(elements), dtype=bool)
         keep[rows] = False
         owners = labels[rows].repeat(4)
-        values = np.concatenate((values[keep], evaluate(children, owners)))
+        estimates = evaluate(children, owners)
+        checked += len(children)
+        repeat = 4
+        if split is _halves:
+            # Charge both trial cuts, retaining just the tighter partition.
+            widths = (estimates[:, 1] - estimates[:, 0]).reshape(-1, 2, 2).sum(axis=2)
+            choice = widths.argmin(axis=1)
+            equal = widths[:, 0] == widths[:, 1]
+            choice[equal] = levels[rows[equal]] % 2
+            take = (4 * np.arange(len(rows))[:, None] + 2 * choice[:, None] + [0, 1]).ravel()
+            children, owners, estimates = children[take], owners[take], estimates[take]
+            repeat = 2
+        values = np.concatenate((values[keep], estimates))
         labels = np.concatenate((labels[keep], owners))
         elements = np.concatenate((elements[keep], children))
-        levels = np.r_[levels[keep], np.repeat(levels[rows] + 1, 4)]
-        checked += len(children)
+        levels = np.r_[levels[keep], np.repeat(levels[rows] + 1, repeat)]
 
 
 def surface_area(
-    surface, bounds=None, *, chart=None, area_tolerance=None, max_depth=8, max_elements=100000
+    surface,
+    bounds=None,
+    *,
+    chart=None,
+    area_tolerance=None,
+    max_depth=8,
+    max_elements=100000,
+    subdivision="quarters",
 ):
     """Enclose area over a trim, panel, mesh or one mesh chart in native coordinates.
 
@@ -162,6 +190,10 @@ def surface_area(
     depth = count(max_depth, "max_depth")
     limit = count(max_elements, "max_elements")
     trimmed = isinstance(surface, TrimmedSurface)
+    if subdivision not in ("quarters", "directional"):
+        raise ValueError("subdivision must be quarters or directional")
+    if subdivision == "directional" and trimmed:
+        raise ValueError("directional subdivision requires rectangular cells")
     if trimmed:
         if chart is not None or bounds is not None:
             raise ValueError("a trim already selects its domain")
@@ -183,6 +215,9 @@ def surface_area(
         )
         elements = np.concatenate(list(roots.values()))
     measure, split = (_triangle_measure, _triangle_children) if trimmed else (_measure, _quarters)
+
+    if subdivision == "directional":
+        split = _halves
 
     def evaluate(boxes, owners):
         result = np.empty((len(boxes), 2))
