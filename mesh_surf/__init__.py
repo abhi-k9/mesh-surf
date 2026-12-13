@@ -6,6 +6,7 @@ from ._bounded_projection import BoundedProjection, project_trimmed_bounded
 from ._centroid import CentroidBounds
 from ._coincidence import CoincidentRegion
 from ._diagnostics import SurfaceDiagnostics
+from ._fit_properties import PropertyMesh, tessellate_to_properties
 from ._graph import (
     EdgeEnd,
     IntersectionEdge,
@@ -86,6 +87,7 @@ __all__ = [
     "PartitionIssue",
     "PrincipalBounds",
     "PrincipalInertia",
+    "PropertyMesh",
     "RefinementError",
     "RegionCheck",
     "RegionIssue",
@@ -142,5 +144,6 @@ __all__ = [
     "surface_properties",
     "surface_regions",
     "synchronize_trims",
+    "tessellate_to_properties",
     "trace_intersections",
 ]
