@@ -46,9 +46,9 @@ For a triangle with UV circumcenter $o$ and circumradius $R$, the vertical diffe
 
 These medians cover five calls to `tessellate` on an existing view with Python 3.12, NumPy 2.3.5 and one OpenBLAS thread. Timings depend on machine load. The last two rows show why a sampled residual is only an estimate. A general rational surface can have larger undetected excursions, especially near compact edits, strongly unequal weights and narrow knot spans. The algorithm does not constrain every internal knot line, guarantee triangle quality or certify absence of folds.
 
-## Next step
+## Join two trims
 
-Synchronize trim boundaries between **two different surfaces**. Chart joins inside one spline already share an edge parameter. A pair of intersecting splines can have very different speeds along the same cut. Independently bisecting their UV chords can give different sample counts and different 3D points. Use graph-edge provenance to build one ordered sample sequence, correct paired sites on both splines and measure the gap before assigning a common vertex. Preserve both sets of UVs and report unresolved gaps. This would let a caller test whether two trimmed faces can meet within a sewing tolerance.
+The [paired boundary study](sync.md) uses the graph to synchronize two different splines along their shared cut. It measures vertex and interior separation separately and checks how the two triangle meshes meet along a common rim.
 
 ## Reproduce
 

@@ -479,6 +479,43 @@ Set `chord_tolerance` on `intersection_graph` to control how finely the cut is t
 
 [See the topology checks and exact error comparison](research/connected-cages/trim.md)
 
+## Synchronize two trim boundaries
+
+`synchronize_trims` creates one sequence of vertex IDs for each intersection edge shared by two selected trim boundaries. The surfaces keep their own UV coordinates. This example uses the bowl, plane and intersection graph from the [trim example](#evaluate-and-tessellate-a-trim). Keep the **inside** on both surfaces to make a bowl with a flat lid.
+
+```python
+import numpy as np
+from mesh_surf import TrimmedSurface, surface_regions, synchronize_trims
+
+lid_regions = surface_regions(plane, graph, side="second")
+(inner,) = regions.locate(0.5, 0.5)
+(disk,) = lid_regions.locate(0.5, 0.5)
+basin = TrimmedSurface(bowl, regions, keep=inner)
+lid = TrimmedSurface(plane, lid_regions, keep=disk)
+pair = synchronize_trims(basin, lid, gap_tolerance=0.0002, chord_tolerance=0.002)
+if pair.issues:
+    raise RuntimeError(pair.issues)
+
+(rim,) = pair.seams
+print(len(rim.vertices) - 1, "segments, sampled gap", pair.max_gap)
+vertices = pair.first.vertices
+assert vertices is pair.second.vertices
+
+# Opposite traversal along the common edge gives consistent winding.
+top = pair.second.triangles
+if rim.first_forward == rim.second_forward:
+    top = top[:, ::-1]
+triangles = np.vstack((pair.first.triangles, top))
+```
+
+Use two distinct source surfaces with views built from the **same graph object**, in graph order. Keep one side of each common cut on each surface. Natural boundaries and cuts present on only one selection remain free. `pair.views` contains the two corresponding views after any refinement of the UV polygons. The original views stay unchanged.
+
+- Each `TrimSeam` gives the graph `edge`, ordered `vertices`, paired contact `spans` and the traversal direction of both boundaries. A closed seam repeats its first vertex. Both meshes retain their original winding, per-corner UVs and region IDs. Check every seam before choosing a face orientation.
+- `gap_tolerance` (default `0.0001`) checks the separation of the two UV traces in model units. `vertex_gap` measures separation at vertices. `max_gap` includes three interior probes per segment. A straight cut can still have a gap if the two parameterizations run at different speeds.
+- `chord_tolerance` (default `0.001`) controls sampled interpolation error. `max_segments=20000` limits the common edges together. `max_triangles=200000` applies to each mesh. `max_depth=10` applies separately to paired sampling and interior refinement. If synchronization fails, `pair.issues` describes the problem and both meshes are `None`.
+
+These checks are numerical. A successful pair can still have open boundaries, nonmanifold vertices or self-intersections. [See the exact gap calculation and shared rim checks](research/connected-cages/sync.md).
+
 ## Try a folded sheet with Catmull–Clark subdivision
 
 ```python
