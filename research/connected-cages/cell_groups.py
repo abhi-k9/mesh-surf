@@ -11,6 +11,7 @@ from trim import detail
 
 from mesh_surf import (
     SplineMesh,
+    SplinePanel,
     TrimmedSurface,
     _cell_bounds,
     _tessellation_bounds,
@@ -37,12 +38,22 @@ def mixed():
     return TrimmedSurface(s, regions, keep=0)
 
 
+def panel(n):
+    u, v = np.meshgrid(np.linspace(0, 1, n), np.linspace(0, 1, n), indexing="ij")
+    s = SplinePanel(
+        np.stack([u, v, 0.08 * np.sin(u * 4) * np.cos(v * 6)], axis=2), weights=1 + 0.2 * u * v
+    )
+    regions = surface_regions(s, intersection_graph(s, plane(-2)))
+    return TrimmedSurface(s, regions, keep=0)
+
+
 def separate(cells, low, high):
     # Reference with the same geometry and just one cell per call.
     for roots, nets, source in cells:
         for i in range(len(roots)):
             fields = {k: v[i : i + 1] for k, v in nets.items()}
-            yield from _cell_bounds.overlaps([(roots[i : i + 1], fields, source)], low, high)
+            context = source._replace(scales=source.scales[i : i + 1])
+            yield from _cell_bounds.overlaps([(roots[i : i + 1], fields, context)], low, high)
 
 
 def check(view, mesh):
@@ -52,7 +63,8 @@ def check(view, mesh):
         rows = mesh.charts == chart
         uv = weights @ mesh.uv[rows]
         stored = weights @ mesh.vertices[mesh.triangles[rows]]
-        exact = view.surface.point(chart, *uv.transpose(2, 0, 1))
+        args = () if chart == -1 else (chart,)
+        exact = view.surface.point(*args, *uv.transpose(2, 0, 1))
         residual = np.hypot.reduce(exact - stored, axis=2).max(axis=1)
         assert np.all(residual <= mesh.error_bounds[rows] + 1e-13)
 
@@ -99,5 +111,7 @@ if __name__ == "__main__":
     if parser.parse_args().audit:
         compare(detail(), 0.003)
         compare(mixed(), 0.02)
+        compare(panel(10), 0.008)
+        compare(panel(19), 0.008)
     else:
         parser.print_help()

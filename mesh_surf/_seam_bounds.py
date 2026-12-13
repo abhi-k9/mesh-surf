@@ -114,7 +114,7 @@ class SeamBounds:
     def enclose(self, charts, paths, gap, error, endpoints, limits):
         """Bound gap and chord residual on the same rounded world segments."""
         cells = [self._cells(i, chart) for i, chart in enumerate(charts)]
-        floor = _PAD * sum(min(s.scale.max() for _, _, s in group) for group in cells)
+        floor = _PAD * sum(min(s.scales.min() for _, _, s in group) for group in cells)
         probes = np.stack((gap, error), axis=1)
         result = np.empty((len(gap), 2))
         measured = np.empty_like(result)

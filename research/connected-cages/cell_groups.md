@@ -21,9 +21,20 @@ The audit splits the same groups back into one-cell batches as a reference. Both
 
 The table uses three interleaved bounded tessellations on each existing view with one OpenBLAS thread. Timings depend on load. The reference includes the cost of separating the groups and recreating their array views. Batch counts describe work independently of timing.
 
+## Rational panels
+
+Panel knot rectangles share their degree and have independent local origins. Translation cancels in the partial derivatives. Each interval is centered at its own restricted homogeneous position before projection. Keep its original model scale for roundoff. Using a single scale for all cells would let a distant control force a precision stop elsewhere on the panel. The regression includes a panel with 130 cells and a distant endpoint at $2^{34}$.
+
+The audit uses cubic rational panels with 10 and 19 controls along each axis, a sinusoidal height field, weights $1+0.2uv$ on the control lattice and a chord target of 0.008. Both are checked against the one-cell reference above.
+
+| Knot cells | Triangles | Individual batches | Grouped batches | Individual median | Grouped median |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 49 | 888 | 303 | 8 | 228 ms | 59 ms |
+| 256 | 825 | 1,455 | 15 | 896 ms | 94 ms |
+
 ## Next step
 
-Rational spline panels still produce one group per knot rectangle. Batch those cells while retaining the local scale for each rectangle, especially on panels with strongly varying weights or distant coordinates.
+The edited cage spends much of its remaining time evaluating the locally refined cubic basis. A profile of 4,096 second-order evaluations on the mixed fixture shows 462 calls to the univariate Bernstein evaluator. Measure the cost of grouping samples across knot cells, including normals and one-sided derivatives.
 
 ## Reproduce
 

@@ -121,7 +121,7 @@ class TessellationBounds:
         # At least one triangle remains in every selected chart. The scale
         # allowance for any such triangle is at least its chart minimum.
         self.floor = _PAD * max(
-            min(source.scale.max() for _, _, source in group) for group in self.cells.values()
+            min(source.scales.min() for _, _, source in group) for group in self.cells.values()
         )
 
     def enclose(self, chart, uv, xyz, error, targets):
