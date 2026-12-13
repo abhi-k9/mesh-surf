@@ -30,6 +30,7 @@ class SolidQuery:
     charts: np.ndarray | None
     regions: np.ndarray | None
     uv: np.ndarray | None
+    source_distance_bounds: np.ndarray | None = None
 
 
 def _inside(shell, tree, labels, points, owners):
@@ -100,7 +101,9 @@ def query_solid(solid, points):
     A signed distance is negative in material, positive in an enclosed void
     or the exterior, and zero on the boundary. Exact ties use the lowest
     triangle row. UV addresses interpolate the selected triangle's corners.
-    All distances are to the stored triangles, in model units.
+    signed_distance measures the stored triangles. When source distance
+    bounds are available, the final axis contains lower and upper unsigned
+    distances to the retained spline images, also in model units.
     """
     if not isinstance(solid, SolidReport):
         raise TypeError("expected a SolidReport from classify_solid")
@@ -138,6 +141,15 @@ def query_solid(solid, points):
         return None if values is None else result(values[faces])
 
     shell = solid.shell
+    interval = None
+    if solid.error_bounds is not None:
+        # Every retained parameter has a matching facet point. The closest
+        # facet is an upper witness, but any other face might win on the spline.
+        d = abs(distance)
+        with np.errstate(over="ignore", under="ignore"):
+            lo = np.maximum(0, np.nextafter(np.nextafter(d, 0) - solid.error_bound, -np.inf))
+            hi = np.nextafter(np.nextafter(d, np.inf) + solid.error_bounds[faces], np.inf)
+        interval = result(np.column_stack((lo, hi)))
     return SolidQuery(
         result(location),
         result(distance),
@@ -149,4 +161,5 @@ def query_solid(solid, points):
         field(shell.charts),
         field(shell.regions),
         None if uv is None else result(uv),
+        interval,
     )
