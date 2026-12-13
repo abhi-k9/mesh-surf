@@ -129,3 +129,21 @@ class AreaTests(unittest.TestCase):
             result = surface_area(s)
             self.contains(result, 1.0)
             self.assertLess(result.width, 1e-10)
+
+    def test_directional_trim_extrusion_and_budget(self):
+        s = whole(
+            SplinePanel(
+                [[[i * 0.5, y, z] for y in (0, 1)] for i, z in enumerate([0, 1, 0])], degree=(2, 1)
+            )
+        )
+        exact = 0.5 * np.sqrt(5) + 0.25 * np.arcsinh(2.0)
+        result = surface_area(
+            s, subdivision="directional", area_tolerance=0.15, max_depth=16, max_elements=1500
+        )
+        self.assertTrue(result.converged)
+        self.contains(result, exact)
+        self.assertLessEqual(result.width, 0.15)
+        limited = surface_area(s, subdivision="directional", area_tolerance=0.02, max_elements=8)
+        self.assertEqual(limited.elements_checked, 8)
+        self.assertEqual(limited.reason, "element_limit")
+        self.contains(limited, exact)
