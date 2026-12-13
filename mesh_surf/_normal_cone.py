@@ -111,3 +111,42 @@ def normal_cone(
             cells[key], axis, low, high, depth, budget, float(target_angle)
         )
     return NormalCone(chart, tuple(rect.tolist()), tuple(axis.tolist()), angle, total, limited)
+
+
+def normal_cones(surface, windows, *, chart=None, direction=None):
+    """Single-pass cones for an ordered (N,4) array of native windows.
+
+    All rows share a chart and an optional reference direction. Use
+    normal_cone to subdivide individual inconclusive rows.
+    """
+    selected, domain = _window(surface, None, chart)
+    if np.iscomplexobj(windows):
+        raise ValueError("windows must be real")
+    rects = np.asarray(windows, dtype=float)
+    if rects.ndim != 2 or rects.shape[1] != 4 or not np.isfinite(rects).all():
+        raise ValueError("expected finite windows of shape (N,4)")
+    lo, hi = rects[:, ::2], rects[:, 1::2]
+    if np.any((lo < domain[::2]) | (hi > domain[1::2]) | (hi <= lo)):
+        raise ValueError("windows must have positive spans inside the native domain")
+    fixed = None if direction is None else unit_direction(direction)
+    if not len(rects):
+        return ()
+    key = -1 if chart is None else chart
+    cells = native_cells(surface, selected, surface._origin, second_order=False)[key]
+    args = () if chart is None else (chart,)
+    result = []
+    for start in range(0, len(lo), 512):
+        rows = slice(start, start + 512)
+        boxes = np.stack((lo[rows], hi[rows]), axis=1)
+        if fixed is None:
+            centers = lo[rows] * 0.5 + hi[rows] * 0.5
+            axes = surface.normal(*args, *centers.T)
+        else:
+            axes = np.broadcast_to(fixed, (len(boxes), 3))
+        with np.errstate(all="ignore"):
+            angles = _enclose(cells, boxes, axes)
+        result.extend(
+            NormalCone(chart, tuple(box.tolist()), tuple(axis.tolist()), float(a))
+            for box, axis, a in zip(rects[rows], axes, angles, strict=True)
+        )
+    return tuple(result)

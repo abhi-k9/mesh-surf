@@ -12,7 +12,7 @@ from ._graph import (
     intersection_graph,
 )
 from ._intersect import Contact, IntersectionReport, SurfaceSite, intersections
-from ._normal_cone import NormalCone, normal_cone
+from ._normal_cone import NormalCone, normal_cone, normal_cones
 from ._paired import TrimSyncIssue
 from ._partition import (
     BoundaryLoop,
@@ -93,6 +93,7 @@ __all__ = [
     "intersection_graph",
     "intersections",
     "normal_cone",
+    "normal_cones",
     "project_trimmed",
     "project_trimmed_bounded",
     "query_solid",

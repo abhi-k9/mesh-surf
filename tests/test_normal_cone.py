@@ -4,7 +4,7 @@ import unittest
 
 import numpy as np
 
-from mesh_surf import normal_cone
+from mesh_surf import normal_cone, normal_cones
 
 if __package__:
     from .test_creases import ridge
@@ -52,3 +52,18 @@ class ConeTests(unittest.TestCase):
         for key, value in (("max_boxes", 0), ("max_depth", -1), ("target_angle", 4)):
             with self.assertRaisesRegex(ValueError, key):
                 normal_cone(s, **{key: value})
+
+    def test_batch_window_order_and_final_block(self):
+        s = cylinder()
+        starts = np.linspace(0, 0.9, 519)
+        boxes = np.column_stack((starts, starts + 0.1, starts * 0, starts * 0 + 1))
+        for axis in (None, (2, 2, 0)):
+            cones = normal_cones(s, boxes, direction=axis)
+            self.assertEqual(len(cones), len(boxes))
+            for i in (0, 250, 511, 512, 518):
+                ref = normal_cone(s, boxes[i], direction=axis)
+                self.assertEqual(cones[i].bounds, ref.bounds)
+                self.assertAlmostEqual(cones[i].half_angle, ref.half_angle)
+        self.assertEqual(normal_cones(s, np.empty((0, 4))), ())
+        with self.assertRaisesRegex(ValueError, "windows"):
+            normal_cones(s, [[-1, 1, 0, 1]])

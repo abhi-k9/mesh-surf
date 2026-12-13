@@ -485,6 +485,8 @@ on_floor = surface_regions(floor, g, side="second")
 
 Increase `max_depth` from zero to tighten the cone by subdivision. `target_angle` in radians stops work on rectangles already within the target. Compare `half_angle` with the target to decide whether it passed. `boxes_checked` counts the root and children. If a complete step would exceed `max_boxes` (default 4096), `budget_exhausted` is true and the last complete bound remains available.
 
+For many windows on the same chart use `normal_cones(surface, windows, chart=0)`. The `(N, 4)` array is processed in order using one derivative snapshot. Omit `chart` for a panel. Each result uses one pass and either its center normal or a shared `direction`. Follow up on uncertain rows with `normal_cone` and a subdivision budget.
+
 ## Evaluate and tessellate a trim
 
 `TrimmedSurface` restricts evaluation to selected regions of the original spline. The control IDs, rational weights, UV coordinates and derivatives stay the same. This example cuts a circular hole in a quadratic bowl and keeps the part containing the lower left corner.
