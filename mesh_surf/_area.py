@@ -171,6 +171,7 @@ def _integrate(elements, labels, evaluate, tolerance, depth, limit, split):
     levels = np.zeros(n, dtype=int)
     checked = n
     best = (0.0, np.inf)
+    blocked = False
     while True:
         lo, hi = _total(values)
         best = max(best[0], lo), min(best[1], hi)
@@ -179,8 +180,18 @@ def _integrate(elements, labels, evaluate, tolerance, depth, limit, split):
         if tolerance is None or best[1] - best[0] <= tolerance:
             return AreaBounds(*best, checked)
         pending = np.flatnonzero(levels < depth)
+        if elements.ndim == 3:
+            a, b = elements[pending].transpose(1, 0, 2)
+            m = 0.5 * a + 0.5 * b
+            available = ((a < m) & (m < b)).sum(axis=1)
+            ok = available >= (1 if split is _halves else 2)
+            blocked |= not ok.all()
+            pending = pending[ok]
+            if split is _halves and ok.any() and available[ok].max() == 1:
+                # All remaining rectangles have just one usable direction.
+                trials = 2
         if not len(pending):
-            return AreaBounds(*best, checked, "depth_limit")
+            return AreaBounds(*best, checked, "parameter_precision" if blocked else "depth_limit")
         capacity = (limit - checked) // trials
         if capacity < 1:
             return AreaBounds(*best, checked, "element_limit")
@@ -191,13 +202,23 @@ def _integrate(elements, labels, evaluate, tolerance, depth, limit, split):
             chosen = chosen[np.argsort(-widths[chosen], kind="stable")[:capacity]]
         rows = pending[chosen]
         children = split(elements[rows])
-        if elements.ndim == 3 and (children[:, 0] >= children[:, 1]).any():
-            return AreaBounds(*best, checked, "parameter_precision")
+        if split is _halves and trials == 2:
+            usable = (children[:, 0] < children[:, 1]).all(axis=1).reshape(-1, 2).all(axis=1)
+            children = children[usable.repeat(2)]
         keep = np.ones(len(elements), dtype=bool)
         keep[rows] = False
         owners = labels[rows].repeat(trials)
-        estimates = evaluate(children, owners)
-        checked += len(children)
+        if split is _halves and trials == 4:
+            # Exclude both children of each unrepresentable cut.
+            usable = (
+                (children[:, 0] < children[:, 1]).all(axis=1).reshape(-1, 2).all(axis=1).repeat(2)
+            )
+            estimates = np.tile([0.0, np.inf], (len(children), 1))
+            estimates[usable] = evaluate(children[usable], owners[usable])
+            checked += int(usable.sum())
+        else:
+            estimates = evaluate(children, owners)
+            checked += len(children)
         repeat = 4
         if split in (_halves, _bisect_triangles):
             # Charge all trial cuts, retaining just the tighter partition.
@@ -205,6 +226,9 @@ def _integrate(elements, labels, evaluate, tolerance, depth, limit, split):
             choice = widths.argmin(axis=1)
             equal = (widths == widths[:, :1]).all(axis=1)
             choice[equal] = levels[rows[equal]] % (trials // 2)
+            if split is _halves and trials == 4:
+                allowed = usable.reshape(-1, 4)[:, ::2]
+                choice = np.where(allowed.all(axis=1), choice, allowed.argmax(axis=1))
             take = (trials * np.arange(len(rows))[:, None] + 2 * choice[:, None] + [0, 1]).ravel()
             children, owners, estimates = children[take], owners[take], estimates[take]
             repeat = 2

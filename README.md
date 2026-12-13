@@ -487,7 +487,7 @@ Use `method="centered"` on regular rectangles to tighten the default `"range"` e
 
 Set `area_tolerance` to request an absolute interval width. Without it the initial cell enclosures are returned. `max_depth` (8) and `max_elements` (100000) limit refinement. The latter counts initial elements and every evaluated child. A budget too small to cover the initial domain raises `ValueError`. Otherwise inspect `converged`, `reason` and `width`. Even an unfinished check covers the whole requested domain.
 
-For rectangular cells with most variation in one direction, try `subdivision="directional"`. Each pass evaluates both ways of bisecting a cell and keeps the pair with the narrower total interval. All four evaluations count. The default `"quarters"` splits both axes together. [Area experiments](research/connected-cages/area.md)
+For rectangular cells with most variation in one direction, try `subdivision="directional"`. Each pass evaluates both ways of bisecting a cell and keeps the pair with the narrower total interval. All four evaluations count when both midpoints are representable. If one axis runs out of floating-point resolution, the other can still be bisected for two evaluations. The default `"quarters"` splits both axes together. [Area experiments](research/connected-cages/area.md)
 
 On a trim, `subdivision="directional"` tries the three edge bisections of each selected triangle and keeps the tightest pair. The six trial children count toward the budget. This can save work on extrusions with a dominant direction. Use a higher depth limit since each retained split has only two children.
 

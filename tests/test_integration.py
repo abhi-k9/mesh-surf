@@ -51,3 +51,17 @@ class CenteredTests(unittest.TestCase):
             self.assertEqual(r.converged, limit == 4)
         with self.assertRaisesRegex(ValueError, "max_elements"):
             surface_area(trim, max_elements=1)
+
+    def test_last_representable_strip(self):
+        a = 1.0
+        b = np.nextafter(a, 2.0)
+        panel = SplinePanel(
+            [[[x, y, z] for y in (0, 1)] for x, z in [(0, 0), (0.5, 1), (1, 0)]],
+            knots=([0, 0, 0, 1, 1, 1], [a, a, b, b]),
+            degree=(2, 1),
+        )
+        opts = {"area_tolerance": 0.2, "max_elements": 129}
+        r = surface_area(panel, subdivision="directional", **opts)
+        self.assertTrue(r.converged)
+        self.assertTrue(r.lower <= np.sqrt(5) / 2 + np.arcsinh(2) / 4 <= r.upper)
+        self.assertEqual(surface_area(panel, **opts).reason, "parameter_precision")
