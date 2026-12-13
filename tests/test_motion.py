@@ -207,3 +207,21 @@ class MotionTests(unittest.TestCase):
         a.apply(guard=good)
         self.assertFalse(good.covers(a))
         self.assertTrue(b.stale)
+
+    def test_partial_preview(self):
+        s = square()
+        request = np.array([[-1.5, 0, 0], [0, 0, 0]])
+        p = plan_point_moves(s, [(1, 1), (0, 0)], request, relative=True)
+        request[:] = 42
+        self.assertIs(p.scaled(1), p)
+        self.assertEqual(p.scaled(0).motions, ())
+        for t in (-1, 2, np.nan):
+            with self.assertRaisesRegex(ValueError, "fraction"):
+                p.scaled(t)
+        q = p.scaled(0.5)
+        self.assertLess(q.residual, 1e-14)
+        self.assertFalse(p.check_motion().clear)
+        q.apply(guard=q.check_motion())
+        np.testing.assert_allclose(s.point(1, 1), [0.25, 1, 0])
+        with self.assertRaisesRegex(ValueError, "stale"):
+            p.scaled(0.2)
