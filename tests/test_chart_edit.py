@@ -4,6 +4,9 @@ import unittest
 
 import numpy as np
 
+from mesh_surf._chart_coarsen import fit_chart
+from mesh_surf._lr import Line, RefinementError
+
 if __package__:
     from .test_spline_mesh import cube, mixed
 else:
@@ -68,3 +71,23 @@ class ChartEditTests(unittest.TestCase):
                 s.plan_insertion(*site, axis=axis)
         with self.assertRaisesRegex(ValueError, "cursor"):
             s.plan_insertion(0, 0.25, 0.5)
+
+    def test_inverse_insertion_recovers_edited_homogeneous_rows(self):
+        s = mixed()
+        ids = s.insert_segment(4, "u", 0.53125, 0.375, 0.625).created
+        for i in ids:
+            s.set_weight(i, 1 + i / 20)
+            s.set_control_point(i, [1, 2, i / 10])
+        expected = {k: s._values[i] for i, k in s.chart_knots(4).items()}
+        s.insert_segment(4, "u", 0.53125, 0.375, 0.625, continuity=0)
+        old = s._chart_basis(4)
+        line = Line(0, 0.53125, 0.375, 0.625, 1)
+        mesh, _ = old.layout.mesh.edit(line)
+        basis, new = fit_chart(old, mesh, line, s._values, s._next)
+        self.assertEqual(expected.keys(), basis.ids.keys())
+        self.assertLess(len(new), len(ids))
+        for key, i in basis.ids.items():
+            np.testing.assert_allclose(new.get(i, s._values.get(i)), expected[key], atol=1e-13)
+        line = Line(1, 0.5, 0.25, 0.75, 0)
+        with self.assertRaisesRegex(RefinementError, "profile"):
+            fit_chart(old, None, line, s._values, s._next)
