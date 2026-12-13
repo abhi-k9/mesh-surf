@@ -96,3 +96,40 @@ class PropertyTests(unittest.TestCase):
         self.assertEqual(limited.unmet, ("mass",))
         self.assertEqual(limited.mass.reason, "element_limit")
         self.assertTrue(limited.area.converged)
+
+    def test_partition_continuation(self):
+        from mesh_surf._area import (
+            _area_summary,
+            _area_width,
+            _integrate,
+            _Partition,
+            _quarters,
+        )
+
+        work = []
+
+        def measure(boxes, labels):
+            work.append(len(boxes))
+            volume = np.prod(boxes[:, 1] - boxes[:, 0], axis=1)
+            return np.column_stack((volume, volume + volume**2))
+
+        def refine(state, cap):
+            return _integrate(
+                state,
+                measure,
+                4,
+                cap,
+                _quarters,
+                _area_summary,
+                _area_width,
+                lambda r: r.width < 0.1,
+            )
+
+        state = _Partition.initial(np.array([[[0.0, 0.0], [1.0, 1.0]]]), np.array([-1]), measure, 1)
+        coarse, state = refine(state, 5)
+        self.assertEqual(coarse.reason, "element_limit")
+        refined, state = refine(state, 21)
+        self.assertTrue(refined.converged)
+        self.assertEqual(work, [1, 4, 16])
+        self.assertEqual(state.checked, 21)
+        self.assertEqual(len(state.values), 16)
