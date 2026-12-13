@@ -121,3 +121,19 @@ class MoveTests(unittest.TestCase):
         with self.assertRaisesRegex(RefinementError, "max_residual"):
             tiny.apply(max_residual=0)
         self.assertEqual(plan.apply(max_motion=plan.deviation_bound), (15,))
+
+    def test_control_stiffness(self):
+        s = panel()
+        site = (0.5, 0.5)
+        b = s.basis(*site)
+        d = np.array([0, 0, 0.1])
+        args = {"relative": True, "controls": [5, 6]}
+        p = plan_point_move(s, site, d, stiffness={5: 20}, **args)
+        m = dict(p.motions)
+        self.assertAlmostEqual(m[6][2] / m[5][2], 20 * b[6] / b[5])
+        for value in (0, -1, np.inf, np.nan):
+            with self.assertRaisesRegex(ValueError, "stiffness"):
+                plan_point_move(s, site, d, stiffness={5: value}, **args)
+        old = s.point(*site)
+        p.apply()
+        np.testing.assert_allclose(s.point(*site), old + d, atol=1e-14)
