@@ -7,6 +7,7 @@ import numpy as np
 from ._blocks import matrix_blocks
 from ._chart_coarsen import compact_motion_bound
 from ._lr import RefinementError
+from ._motion import preview
 from .panel import SplinePanel
 from .spline_mesh import SplineMesh
 
@@ -33,6 +34,12 @@ class PointMove:
             raise ValueError("stale point move")
         row = self._owner.basis(*site)
         return _offset(row, dict(self.motions))
+
+    def frame(self, *args, side="++"):
+        """Proposed point, partials and unit normal at scalar or broadcast sites."""
+        if self.stale:
+            raise ValueError("stale point move")
+        return preview(self).frame(*args, side=side)
 
     def position_bound(self):
         """Tighten the global movement bound for compact chart handles."""
