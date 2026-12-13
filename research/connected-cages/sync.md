@@ -17,11 +17,11 @@ g(t)=\|A(t)-B(t)\|,\qquad
 e(t)=\max\big(\|A(t)-L(t)\|,\|B(t)-L(t)\|\big).
 $$
 
-`gap_tolerance` limits $g$ and `chord_tolerance` limits $e$, both in model units. The second tolerance also applies to the [interior mesh probes](trim.md). Passing `bounded=True` also requires a [full-triangle bound](tessellation_bounds.md) on each mesh. This option also checks an [upper bound on the trace gap](seam_bounds.md) over each shared chord. The seam's `vertex_gap` is the largest separation of the original evaluated endpoints before sharing the average. `max_gap` includes interior samples. After welding, looking only at the output vertices would always give zero separation.
+`gap_tolerance` limits $g$ and `chord_tolerance` limits $e$, both in model units. The second tolerance also applies to the [interior mesh probes](trim.md). Passing `bounded=True` requires a [full-triangle bound](tessellation_bounds.md) on each mesh and [bounds on both $g$ and $e$](seam_bounds.md) over each shared chord. The seam's `vertex_gap` is the largest separation of the original evaluated endpoints before sharing the average. `max_gap` includes interior samples. After welding, looking only at the output vertices would always give zero separation.
 
 The [shared coordinate frame](contact_precision.md) keeps the gap and chord checks local. Before committing the mesh, round the common endpoints to world XYZ, translate those endpoints back and repeat the chord check. Each endpoint must also be within both tolerances of each incident trace.
 
-Interpolated UVs are a correspondence inherited from the graph. A gap here measures disagreement under that correspondence. It can be positive even when the two traces cover the same set of model points. It depends on the parameter correspondence. Use `gap_bound` for a numerical upper bound between samples.
+Interpolated UVs are a correspondence inherited from the graph. A gap here measures disagreement under that correspondence. It can be positive even when the two traces cover the same set of model points. It depends on the parameter correspondence. Use `gap_bound` for the numerical separation bound and `chord_bound` for the deviation of either trace from its shared straight edge. The [fixed-edge check](seam_bounds.md#checking-the-face-beside-a-fixed-edge) can tighten adjacent triangle bounds without adding seam vertices.
 
 ## Pairing and refinement
 

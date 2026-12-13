@@ -132,9 +132,9 @@ Reuse coarse sites and evaluate at most 8,192 new points in one batch. Stop when
 
 The first three runs preserve the graph object. At the tightest target, two short edges can fail together while the long diagonal passes its midpoint check. The obtuse-angle rule above covers that case as well.
 
-## Next step
+## Cost of derivative restrictions
 
-Profile derivative restrictions on the tightest case. The two meshes contain 5,918 triangles with many distinct native intervals. Constructing Bernstein split matrices one interval at a time dominates the synchronization cost.
+The tightest case contains 5,918 triangles with many distinct native intervals. [Batched Bernstein restriction](restrictions.md) forms the matrices for position and derivative nets together. The study compares identical mesh outputs, bounds and run times on four workloads.
 
 ## Reproduce
 
