@@ -604,6 +604,8 @@ If a speculative mesh hits a limit, the adaptive strategy spends the remaining i
 
 When the integration cap is reached, adaptive fitting checks whether the reference intervals could still admit a passing mesh. The smallest attainable worst-case error for a box is half its diagonal in the comparison norm. If this exceeds a requested limit, the search stops. Otherwise a finer sheet may pass without any new integration samples.
 
+See the [adaptive budgeting study](research/connected-cages/budget.md) for bounds, work counts and the trade between triangle count and integration effort.
+
 ## Check normal variation before meshing
 
 `normal_cone(surface, bounds, chart=0)` returns a `NormalCone` over `(u0, u1, v0, v1)`. Omit `chart` for a panel and omit `bounds` for the whole native domain. By default the axis follows the center normal. Pass `direction=(0, 0, 1)` for a fixed orientation or if the center normal is undefined. `half_angle` is a numerical upper angle in radians. Infinity means regularity is unresolved. A crease on the perimeter contributes only the inward limit. The query covers the full rectangle, including both sides of any crease strictly inside.
