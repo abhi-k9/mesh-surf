@@ -366,7 +366,12 @@ def surface_inertia(
 
 
 def _inertia_options(about, density):
-    if np.ndim(density) or isinstance(density, (bool, np.bool_)) or not 0 < float(density) < np.inf:
+    if (
+        np.ndim(density)
+        or np.iscomplexobj(density)
+        or isinstance(density, (bool, np.bool_))
+        or not 0 < float(density) < np.inf
+    ):
         raise ValueError("density must be positive and finite")
     if about is not None:
         if np.iscomplexobj(about):

@@ -136,13 +136,20 @@ class _Joint:
         center = _centroid.summarize(
             origin, values[:, :8], checked, previous.centroid if previous else None, local=local
         )
+        # Density and reference only affect the tensor. Keep the tighter
+        # area and centroid from earlier partitions after either change.
+        about = None if self.about is None else tuple(map(float, self.about))
+        same_tensor = previous is not None and (previous.density, previous.about) == (
+            self.density,
+            about,
+        )
         inertia = _inertia_bounds.summarize(
             origin,
             self.about,
             self.density,
             values,
             checked,
-            previous.inertia if previous else None,
+            previous.inertia if same_tensor else None,
             local=local,
         )
         mass = sheet_mass(area, self.density)
@@ -163,7 +170,7 @@ class _Joint:
             inertia,
             principal,
             self.density,
-            None if self.about is None else tuple(map(float, self.about)),
+            about,
             self.active,
             center.reason or inertia.reason or mass.reason,
         )
@@ -319,6 +326,7 @@ class SurfaceIntegration:
         if isinstance(self._surface, TrimmedSurface):
             self._surface._check()
         if not self.stale:
+            self._work = replace(self._work, new_evaluations=0)
             return 0
         source = self._source
         if self._state is None:
@@ -423,8 +431,6 @@ class SurfaceIntegration:
             if limit < self._state.checked:
                 raise ValueError("max_elements is below the cumulative work already performed")
             state, evaluate, split = self._state, self._evaluate, self._split
-        key = (joint.density, None if joint.about is None else tuple(joint.about))
-        previous = self._previous if self._previous is not None and self._key == key else None
         with np.errstate(all="ignore"):
             result, state = _integrate(
                 state,
@@ -435,7 +441,7 @@ class SurfaceIntegration:
                 partial(joint.summarize, self._source._origin),
                 joint.priority,
                 lambda r: not r.unmet,
-                previous,
+                self._previous,
             )
         if self._state is None:
             self._saved = snapshot(self._source)
@@ -446,7 +452,19 @@ class SurfaceIntegration:
             int(state.levels.max()),
         )
         self._state, self._evaluate, self._split = state, evaluate, split
-        self._previous, self._key = result, key
+        # NumPy permits owners to re-enable writes even on a read-only
+        # array. Keep private copies of the endpoints used on later calls.
+        self._previous = replace(
+            result,
+            centroid=replace(
+                result.centroid,
+                lower=result.centroid.lower.copy(),
+                upper=result.centroid.upper.copy(),
+            ),
+            inertia=replace(
+                result.inertia, lower=result.inertia.lower.copy(), upper=result.inertia.upper.copy()
+            ),
+        )
         if result.unmet:
             return replace(
                 result,
