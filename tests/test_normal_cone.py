@@ -67,3 +67,14 @@ class ConeTests(unittest.TestCase):
         self.assertEqual(normal_cones(s, np.empty((0, 4))), ())
         with self.assertRaisesRegex(ValueError, "windows"):
             normal_cones(s, [[-1, 1, 0, 1]])
+
+    def test_obtuse_incidence_is_not_a_full_sphere(self):
+        cone = normal_cone(sheet(), chart=0, direction=(1, 0, -1))
+        self.assertAlmostEqual(cone.half_angle, 3 * np.pi / 4, places=11)
+        self.assertEqual(normal_cone(sheet(), chart=0, direction=(0, 0, -1)).half_angle, np.pi)
+        s = cylinder()
+        angles = normal_cones(s, [[0, 0.1, 0, 1], [0.8, 1, 0, 1]], direction=(-0.5, -0.3, 1.0))
+        for c in angles:
+            u = np.linspace(*c.bounds[:2], 501)
+            actual = np.arccos(s.normal(u, 0.5) @ c.axis)
+            self.assertLessEqual(actual.max(), c.half_angle)

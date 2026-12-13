@@ -19,3 +19,7 @@ When samples pass but the box fails, test four UV children against the same face
 Normal checks use only position and the first two partials. An angular-only snapshot therefore requests three homogeneous fields per cell. A combined positional and angular check shares the same snapshot and skips Hessian restrictions during angular evaluation. The tests compare interval endpoints with the six-field path on a rational cylinder and an edited mixed chart.
 
 Unchanged triangles retain their angular samples, analytic corners and bounds between passes. Splits and interior insertions keep unchanged rows in input order. A diagonal change invalidates the cache. A regression test compares every returned row against a fresh evaluation on the degree-six extrusion.
+
+## Back-facing normals
+
+For caps wider than a hemisphere, testing vertices alone is insufficient. With zero excluded, project the origin onto the cross-product box and normalize this closest point as an auxiliary axis. The projection inequality puts the whole box in its forward hemisphere. Add the angle between the two axes to the forward radius and clamp at π. This bounds a planar face at 135° to its reference within 10⁻¹¹ radians instead of returning π.
