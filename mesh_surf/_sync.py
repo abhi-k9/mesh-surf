@@ -6,6 +6,7 @@ from itertools import pairwise
 
 import numpy as np
 
+from ._gap_bounds import GapBounds
 from ._intersect import Contact
 from ._paired import (
     SyncFailure,
@@ -39,6 +40,7 @@ class TrimSeam:
     The last vertex repeats the first on a closed edge. The two flags say
     whether each face walks the boundary in graph order. max_gap includes
     probes between consecutive vertices. vertex_gap checks the vertices alone.
+    gap_bounds, when requested, has one upper bound per consecutive vertex pair.
     """
 
     edge: int
@@ -48,6 +50,12 @@ class TrimSeam:
     second_forward: bool
     max_gap: float
     vertex_gap: float
+    gap_bounds: tuple[float, ...] | None = None
+
+    @property
+    def gap_bound(self):
+        """Largest full-chord gap bound on this seam, or None in sampled mode."""
+        return None if self.gap_bounds is None else max(self.gap_bounds)
 
 
 @dataclass(frozen=True)
@@ -69,6 +77,13 @@ class TrimSyncReport:
     def max_gap(self):
         """Largest sampled separation over completed seams, or None on failure."""
         return max((s.max_gap for s in self.seams), default=None)
+
+    @property
+    def gap_bound(self):
+        """Largest seam upper bound, or None on failure or in sampled mode."""
+        if not self.seams or any(s.gap_bounds is None for s in self.seams):
+            return None
+        return max(s.gap_bound for s in self.seams)
 
 
 def _banks(view):
@@ -138,6 +153,17 @@ def _boundary(state):
     return result
 
 
+@dataclass
+class _Bank:
+    """One selected side of an edge, aligned to graph order."""
+
+    indices: np.ndarray
+    values: np.ndarray
+    forward: bool
+    charts: np.ndarray
+    uv: np.ndarray
+
+
 def _sites(surface, table, rows, edge, frame):
     """Follow the selected bank, even when it uses the opposite seam chart."""
     forward = rows[0][-1]
@@ -156,14 +182,28 @@ def _sites(surface, table, rows, edge, frame):
         raise SyncFailure("disconnected", edge)
     uv = np.array(uv)
     values = np.empty((len(ids), 5, 3))
-    for chart, group in _groups(np.array(charts)):
+    charts = np.array(charts)
+    for chart, group in _groups(charts):
         values[group] = samples(
             surface, None if chart == -1 else int(chart), uv[group, 0], uv[group, 1], frame=frame
         )
-    return indices, values, forward
+    return _Bank(indices, values, forward, charts, uv)
 
 
-def _match(views, states, graph, shared, banks, limits):
+def _bank_bounds(bounds, first, second, gap, tolerance):
+    """Recheck the actual selected chart pair, including opposite seam banks."""
+    charts = np.column_stack((first.charts, second.charts))
+    keys, groups = np.unique(charts, axis=0, return_inverse=True)
+    result = np.empty(len(gap))
+    measured = np.empty(len(gap))
+    for i, rows in _groups(groups.ravel()):
+        result[rows], measured[rows], _ = bounds.enclose(
+            keys[i], (first.uv[rows], second.uv[rows]), gap[rows], tolerance
+        )
+    return result, measured
+
+
+def _match(views, states, graph, shared, banks, limits, bounds):
     gap_tol, chord_tol, _ = limits
     frame = common_frame(views[0].surface, views[1].surface)
     tables = [_boundary(state) for state in states]
@@ -172,15 +212,28 @@ def _match(views, states, graph, shared, banks, limits):
     targets = ({}, {})
     protected = ([], [])
     for edge in shared:
-        (left, a, f), (right, b, g) = (
+        first, second = (
             _sites(v.surface, t, bank[edge], edge, frame)
             for v, t, bank in zip(views, tables, banks, strict=True)
         )
+        left, right = first.indices, second.indices
+        a, b = first.values, second.values
         gap, error, start, end = measure(a, b)
-        bad = np.flatnonzero((gap.max(axis=1) > gap_tol) | (error.max(axis=1) > chord_tol))
+        upper, measured = None, gap.max(axis=1)
+        if bounds is not None:
+            upper, measured = _bank_bounds(bounds, first, second, gap, gap_tol)
+        tested = measured if upper is None else upper
+        bad = np.flatnonzero((tested > gap_tol) | (error.max(axis=1) > chord_tol))
         if len(bad):
             i = int(bad[0])
-            raise SyncFailure("boundary_gap", edge, i, float(gap[i].max()), float(error[i].max()))
+            raise SyncFailure(
+                "boundary_gap",
+                edge,
+                i,
+                float(measured[i]),
+                float(error[i].max()),
+                None if upper is None else float(upper[i]),
+            )
         # At junctions and chart transitions each incident segment must
         # propose the same partner. Never merge vertices by proximity.
         endpoints = np.empty((len(left), 2, 3))
@@ -196,7 +249,14 @@ def _match(views, states, graph, shared, banks, limits):
                     np.linalg.norm(common - a[i, k * 4]), np.linalg.norm(common - b[i, k * 4])
                 )
                 if shift > chord_tol or shift > gap_tol:
-                    raise SyncFailure("junction_gap", edge, i, float(gap[i, k * 4]), float(shift))
+                    raise SyncFailure(
+                        "junction_gap",
+                        edge,
+                        i,
+                        float(gap[i, k * 4]),
+                        float(shift),
+                        None if upper is None else float(upper[i]),
+                    )
         # Mesh vertices must be stored in world coordinates. Recheck those
         # actual endpoints against the local traces, including at junctions.
         rounded = (endpoints + frame) - frame
@@ -207,14 +267,26 @@ def _match(views, states, graph, shared, banks, limits):
         if len(bad):
             i = int(bad[0])
             raise SyncFailure(
-                "position_precision", edge, i, float(gap[i].max()), float(actual[i].max())
+                "position_precision",
+                edge,
+                i,
+                float(measured[i]),
+                float(actual[i].max()),
+                None if upper is None else float(upper[i]),
             )
         protected[0].extend(left)
         protected[1].extend(right)
         ids = (*map(int, left[:, 0]), int(left[-1, 1]))
         seams.append(
             TrimSeam(
-                edge, ids, graph.edges[edge].spans, f, g, float(gap.max()), float(gap[:, ::4].max())
+                edge,
+                ids,
+                graph.edges[edge].spans,
+                first.forward,
+                second.forward,
+                float(measured.max()),
+                float(gap[:, ::4].max()),
+                None if upper is None else tuple(map(float, upper)),
             )
         )
     world = tuple({i: xyz + frame for i, xyz in side.items()} for side in targets)
@@ -256,7 +328,8 @@ def synchronize_trims(
     Each must expose a single bank of every common edge. gap_tolerance tests
     the two UV traces at vertices and quarter points. chord_tolerance tests
     both meshes in model units. With bounded=True require numerical upper
-    bounds over both sets of UV triangles. The seam gaps remain sampled.
+    bounds on each paired trace gap and on both sets of UV triangles.
+    max_gap remains sampled in both modes. Inspect gap_bound for the bound.
     max_segments is shared across common edges and max_triangles applies
     to each mesh. max_depth applies separately to boundary and interior
     refinement. Both meshes sample unpaired diagonals connecting two seam
@@ -294,12 +367,16 @@ def synchronize_trims(
         if not shared:
             raise SyncFailure("no_shared_edge")
         banks = [_ordered(bank, graph, shared) for bank in original]
-        graph = refine_graph((first.surface, second.surface), graph, shared, limits, budget)
+        surfaces = first.surface, second.surface
+        bounds = GapBounds(surfaces) if bounded else None
+        graph = refine_graph(surfaces, graph, shared, limits, budget, bounds)
         if graph is not first._report._graph:
             views = tuple(_rebuild(v, graph) for v in views)
             banks = [_ordered(_banks(view), graph, shared) for view in views]
         states = [_coarse(zip(v._keep, v.regions, strict=True), limit) for v in views]
-        seams, partners, targets, protected = _match(views, states, graph, shared, banks, limits)
+        seams, partners, targets, protected = _match(
+            views, states, graph, shared, banks, limits, bounds
+        )
         meshes = []
         for i, view in enumerate(views):
             mesh = _refine(
