@@ -24,7 +24,7 @@ from ._mass import (
     facet_mass_properties,
     solid_mass_properties,
 )
-from ._move import PointMove, plan_point_move
+from ._move import PointMove, plan_point_move, plan_point_moves
 from ._normal_cone import NormalCone, normal_cone, normal_cones
 from ._paired import TrimSyncIssue
 from ._partition import (
@@ -137,6 +137,7 @@ __all__ = [
     "normal_cone",
     "normal_cones",
     "plan_point_move",
+    "plan_point_moves",
     "project_trimmed",
     "project_trimmed_bounded",
     "query_solid",

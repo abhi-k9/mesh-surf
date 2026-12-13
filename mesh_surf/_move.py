@@ -16,6 +16,7 @@ class PointMove:
     motions: tuple
     deviation_bound: float
     residual: float
+    rank: int
     _owner: object = field(repr=False)
     _revision: object = field(repr=False)
     _updates: tuple = field(repr=False)
@@ -40,7 +41,7 @@ def _key(surface, i):
 
 
 @np.errstate(over="raise", divide="raise", invalid="raise")
-def _preview(surface, ids, displacements, rows, requested):
+def _preview(surface, ids, displacements, rows, requested, rank):
     updates = []
     motions = []
     bound = 0.0
@@ -67,7 +68,9 @@ def _preview(surface, ids, displacements, rows, requested):
     residual = float(np.hypot.reduce(achieved - requested, axis=1).max())
     if not np.isfinite(residual) or not np.isfinite(bound):
         raise RefinementError("point move exceeds floating-point range")
-    return PointMove(tuple(motions), bound, residual, surface, surface._revision, tuple(updates))
+    return PointMove(
+        tuple(motions), bound, residual, rank, surface, surface._revision, tuple(updates)
+    )
 
 
 def plan_point_move(surface, site, target, *, controls=None, relative=False):
@@ -76,30 +79,52 @@ def plan_point_move(surface, site, target, *, controls=None, relative=False):
     A site is (chart,u,v) for a connected cage or (u,v) for a panel.
     Restrict the available degrees of freedom with an iterable of control IDs.
     """
+    return plan_point_moves(surface, [site], [target], controls=controls, relative=relative)
+
+
+def _solve(matrix, delta):
+    # Equilibrate rows so weakly coupled but independent constraints survive.
+    scale = np.max(abs(matrix), axis=1, keepdims=True)
+    scale[scale == 0] = 1
+    a = matrix / scale
+    rhs = delta / scale
+    if len(matrix) == 1:
+        return a.T * (rhs / (a[0] @ a[0])), 1
+    motion, _, rank, _ = np.linalg.lstsq(a, rhs, rcond=None)
+    if np.max(abs(a @ motion - rhs)) > 1e-10 * np.max(abs(rhs)):
+        raise RefinementError("incompatible or ill-conditioned point constraints")
+    return motion, int(rank)
+
+
+def plan_point_moves(surface, sites, targets, *, controls=None, relative=False):
+    """Simultaneously move several points. A zero relative vector pins a point."""
     if not isinstance(surface, (SplineMesh, SplinePanel)):
         raise TypeError("expected a SplineMesh or SplinePanel")
-    site = tuple(site)
-    if len(site) != (3 if isinstance(surface, SplineMesh) else 2) or any(np.ndim(x) for x in site):
-        raise ValueError("expected one scalar surface site")
-    target = np.asarray(target, dtype=float)
-    if target.shape != (3,) or not np.isfinite(target).all():
-        raise ValueError("target must be a finite 3-vector")
-    basis = surface.basis(*site)
+    sites = [tuple(site) for site in sites]
+    width = 3 if isinstance(surface, SplineMesh) else 2
+    if not sites or any(len(site) != width or any(np.ndim(x) for x in site) for site in sites):
+        raise ValueError("expected one or more scalar surface sites")
+    targets = np.asarray(targets, dtype=float)
+    if targets.shape != (len(sites), 3) or not np.isfinite(targets).all():
+        raise ValueError("expected one finite target 3-vector per site")
+    rows = [surface.basis(*site) for site in sites]
     if controls is not None:
         selected = set(controls)
         for i in selected:
             _key(surface, i)
-        basis = {i: b for i, b in basis.items() if i in selected}
-    if not basis:
+        rows = [{i: b for i, b in row.items() if i in selected} for row in rows]
+    ids = sorted({i for row in rows for i in row})
+    if not ids:
         raise RefinementError("no selected control influences the point")
-    b = np.array(list(basis.values()))
-    # Scale first so even a weak but usable subset can be selected.
-    scale = abs(b).max()
-    b /= scale
+    matrix = np.array([[row.get(i, 0) for i in ids] for row in rows])
     try:
         with np.errstate(over="raise", invalid="raise", divide="raise"):
-            delta = target if relative else target - surface.point(*site)
-            displacement = b[:, None] * (delta / scale) / (b @ b)
-            return _preview(surface, basis, displacement, [basis], delta[None, :])
-    except FloatingPointError as exc:
+            delta = (
+                targets
+                if relative
+                else targets - np.array([surface.point(*site) for site in sites])
+            )
+            motion, rank = _solve(matrix, delta)
+            return _preview(surface, ids, motion, rows, delta, rank)
+    except (FloatingPointError, np.linalg.LinAlgError) as exc:
         raise RefinementError("point move exceeds floating-point range") from exc
