@@ -32,6 +32,13 @@ def audit():
             assert len(np.unique(m.corner_normals[u == k], axis=0)) == 2
         print(f"{conform=}  {len(u)} triangles  {crossings} crossings  bound {m.error_bound:.5g}")
 
+    for n in (3, 5, 9):
+        panel = SplinePanel([[[x, y, 0] for y in range(n)] for x in range(n)], degree=1)
+        count = 2 * (n - 1) ** 2
+        mesh = whole(panel).tessellate(conform_creases=True, max_triangles=count, max_depth=0)
+        assert not mesh.truncated and len(mesh.triangles) == count
+        print(f"{n} by {n} grid  {count} triangles")
+
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)

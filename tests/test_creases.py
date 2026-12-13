@@ -56,3 +56,18 @@ class CreaseTests(unittest.TestCase):
             self.assertAlmostEqual(length(m.uv[m.charts == 2], 0, 0.53125), 0.5)
             self.assertAlmostEqual(length(m.uv[m.charts != 2], 0, 0.53125), 0)
             self.assertEqual(len(np.unique(m.triangles)), len(m.vertices))
+
+    def test_grid_minimal_count_and_uv_orientation(self):
+        n = 9
+        controls = [[[x, y, 0] for y in range(n)] for x in range(n)]
+        knots = [np.r_[a, np.linspace(a, b, n), b] for a, b in ((-2, 7), (13, 15))]
+        view = whole(SplinePanel(controls, degree=1, knots=knots))
+        limit = 2 * (n - 1) ** 2
+        mesh = view.tessellate(conform_creases=True, max_depth=0, max_triangles=limit)
+        self.assertFalse(mesh.truncated)
+        self.assertEqual(len(mesh.triangles), limit)
+        self.assertEqual(len(mesh.vertices), n * n)
+        self.assertEqual(len(mesh.boundary_edges), 4 * (n - 1))
+        assert_allclose(np.linalg.det(mesh.uv[:, 1:] - mesh.uv[:, :1]), 18 / (n - 1) ** 2)
+        with self.assertRaisesRegex(ValueError, "max_triangles"):
+            view.tessellate(conform_creases=True, max_triangles=limit - 1)
