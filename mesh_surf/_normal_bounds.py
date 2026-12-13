@@ -35,7 +35,7 @@ def _cone(box, face):
 
 def _enclose(cells, uv, face):
     result = np.full(len(uv), -np.inf)
-    for rows, _, _, fields in overlaps(cells, uv.min(axis=1), uv.max(axis=1)):
+    for rows, _, _, fields in overlaps(cells, uv.min(axis=1), uv.max(axis=1), first_only=True):
         box = _cross_box(fields[1], fields[2])
         np.maximum.at(result, rows, _cone(box, face[rows]))
     result[~np.isfinite(result)] = np.inf
