@@ -289,3 +289,28 @@ class PropertyTests(unittest.TestCase):
         )
         self.assertTrue(check.passed)
         self.assertTrue(plan.measure().converged)
+
+    def test_independent_revision_history(self):
+        plan = SurfaceIntegration(plane())
+        original = plan.measure()
+        for array in (original.centroid.lower, original.inertia.lower):
+            array.setflags(write=True)
+            array[:] = 1000
+        recovered = plan.measure()
+        self.assertEqual(recovered.centroid.error_interval([0.5, 0.5, 0])[0], 0)
+        self.assertEqual(recovered.inertia.error_interval(np.diag([1.0, 1.0, 2.0]) / 12)[0], 0)
+        shifted = plan.measure(density=12, about=[0.0, 0.0, 0.0])
+        self.assertEqual(
+            shifted.inertia.error_interval(np.array([[4, -3, 0], [-3, 4, 0], [0, 0, 8]]))[0], 0
+        )
+        self.assertLessEqual(shifted.area.width, recovered.area.width)
+        self.assertEqual(plan.work.new_evaluations, 0)
+        with self.assertRaisesRegex(ValueError, "density"):
+            plan.measure(density=np.complex128(1 + 2j))
+
+    def test_noop_refresh(self):
+        plan = SurfaceIntegration(plane())
+        plan.measure()
+        self.assertGreater(plan.work.new_evaluations, 0)
+        self.assertEqual(plan.refresh(), 0)
+        self.assertEqual(plan.work.new_evaluations, 0)
