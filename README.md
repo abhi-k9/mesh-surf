@@ -541,6 +541,8 @@ After panel knot insertion or continuity edits, `refresh` compares both old and 
 
 On connected cages `refresh` also tracks inserted and retired detail handles, crease changes and local chart segments. A previously dormant profile can introduce new cell boundaries when its handle moves.
 
+`plan.cells()` returns a detached, read-only partition snapshot with `charts`, `levels`, `area_bounds` and interval-valued corners `uv_lower`, `uv_upper`. A panel uses chart −1. Each rectangle has two opposite corners, each trim triangle three vertices. Sorting by the difference of the area endpoints locates regions with high area uncertainty. The aggregate may be tighter because it retains information from earlier partitions.
+
 ## Check normal variation before meshing
 
 `normal_cone(surface, bounds, chart=0)` returns a `NormalCone` over `(u0, u1, v0, v1)`. Omit `chart` for a panel and omit `bounds` for the whole native domain. By default the axis follows the center normal. Pass `direction=(0, 0, 1)` for a fixed orientation or if the center normal is undefined. `half_angle` is a numerical upper angle in radians. Infinity means regularity is unresolved. A crease on the perimeter contributes only the inward limit. The query covers the full rectangle, including both sides of any crease strictly inside.

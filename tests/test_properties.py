@@ -174,3 +174,21 @@ class PropertyTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             plan.measure(density=-1)
         self.assertEqual(w.active_elements, plan.work.active_elements)
+
+    def test_partition_snapshots(self):
+        for s, corners in ((cylinder(), 2), (whole(cylinder()), 3)):
+            plan = SurfaceIntegration(s)
+            with self.assertRaisesRegex(ValueError, "measure"):
+                plan.cells()
+            r = plan.measure(area_tolerance=0.1, max_elements=42)
+            cells = plan.cells()
+            n = plan.work.active_elements
+            self.assertEqual(cells.uv_lower.shape, (n, corners, 2))
+            self.assertTrue(np.all(cells.uv_lower <= cells.uv_upper))
+            self.assertTrue(np.all(cells.charts == -1))
+            low, high = cells.area_bounds.sum(axis=0)
+            self.assertTrue(low <= np.pi / 2 <= high)
+            self.assertLessEqual(r.area.width, high - low + 1e-12)
+            self.assertFalse(cells.area_bounds.flags.writeable)
+            plan.measure(area_tolerance=0.04, max_elements=5000)
+            self.assertEqual(len(cells.levels), n)

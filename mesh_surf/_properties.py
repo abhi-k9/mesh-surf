@@ -151,6 +151,17 @@ class IntegrationWork:
     deepest_level: int = 0
 
 
+@dataclass(frozen=True, eq=False)
+class IntegrationCells:
+    """Active cells, with two opposite rectangle corners or three triangle corners."""
+
+    charts: np.ndarray
+    levels: np.ndarray
+    uv_lower: np.ndarray
+    uv_upper: np.ndarray
+    area_bounds: np.ndarray
+
+
 class SurfaceIntegration:
     """Reusable refinement on a fixed surface domain. Construction is lazy."""
 
@@ -174,6 +185,30 @@ class SurfaceIntegration:
     def stale(self):
         return self._revision is not getattr(self._source, "_revision", None) or (
             isinstance(self._surface, TrimmedSurface) and self._surface.stale
+        )
+
+    def cells(self):
+        """Copy the current partition for visualization or local error analysis."""
+        if self.stale:
+            raise ValueError("stale integration, refresh before inspecting cells")
+        state = self._state
+        if state is None:
+            raise ValueError("measure the surface before inspecting cells")
+        if state.elements.ndim == 4:
+            low, high = state.elements[:, :, 0], state.elements[:, :, 1]
+        else:
+            low = high = state.elements
+
+        def snapshot_array(data):
+            result = data.copy()
+            result.setflags(write=False)
+            return result
+
+        return IntegrationCells(
+            *(
+                snapshot_array(x)
+                for x in (state.labels, state.levels, low, high, state.values[:, :2])
+            )
         )
 
     def refresh(self, *, max_elements=100000):

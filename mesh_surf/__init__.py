@@ -35,6 +35,7 @@ from ._partition import (
 )
 from ._project_trim import TrimProjection, project_trimmed
 from ._properties import (
+    IntegrationCells,
     IntegrationWork,
     SurfaceIntegration,
     SurfaceProperties,
@@ -68,6 +69,7 @@ __all__ = [
     "Contact",
     "EdgeEnd",
     "InertiaBounds",
+    "IntegrationCells",
     "IntegrationWork",
     "IntersectionCurve",
     "IntersectionEdge",
