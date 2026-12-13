@@ -87,7 +87,7 @@ class PointMove:
         self, *, max_angle=np.pi / 2, min_area_ratio=0.0, max_depth=0, max_boxes=4096, max_probes=0
     ):
         """Enclose the normal turn and projected area on all affected windows."""
-        return check_motion(self, max_angle, min_area_ratio, max_depth, max_boxes, max_probes)
+        return check_motion(self, {}, max_angle, min_area_ratio, max_depth, max_boxes, max_probes)
 
     def limit_motion(self, *, steps=8, **options):
         """Bisect toward a longer checked drag, using check_motion options."""
