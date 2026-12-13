@@ -30,6 +30,8 @@ class ChartBasis:
         self.scales = scales
         self.ids = ids
         self._matrices = {}
+        self._by_id = {handle: key for key, handle in ids.items()}
+        self._nets = {}
 
     @classmethod
     def initial(cls):
@@ -126,12 +128,30 @@ class ChartBasis:
             self._matrices[cache] = extraction(keys, self.scales, cell, du, dv)
         return self._matrices[cache]
 
-    def field_nets(self, i, keys, orders, values, origin, gain):
-        """Homogeneous correction nets in chart coordinates for a single LR cell."""
-        delta = gain * (np.array([values[self.ids[k]] for k in keys]) - origin)
+    def invalidate(self, control, donors):
+        """A donor changes the reference blend throughout this chart."""
+        if control in donors:
+            self._nets.clear()
+        elif control in self._by_id:
+            for i in self.layout.incident(self._by_id[control]):
+                self._nets.pop(i, None)
+
+    def field_nets(self, i, orders, values, origin, gain):
+        """Reuse current corrections for evaluation and spatial bounds."""
+        if i not in self._nets:
+            self._nets[i] = {}
+        cached = self._nets[i]
+        delta = None
         for du, dv in orders:
-            net = self._matrix(i, keys, du, dv).T @ delta
-            yield (du, dv), net.reshape(4 - du, 4 - dv, 4)
+            key = du, dv
+            if key not in cached:
+                if delta is None:
+                    keys = self._keys(i)
+                    delta = gain * (np.array([values[self.ids[k]] for k in keys]) - origin)
+                net = self._matrix(i, keys, du, dv).T @ delta
+                cached[key] = net.reshape(4 - du, 4 - dv, 4)
+                cached[key].setflags(write=False)
+            yield key, cached[key]
 
     def add_fields(self, fields, u, v, values, order, side, detail):
         origin = detail.blend(values)
@@ -140,9 +160,7 @@ class ChartBasis:
             bv = [bernstein(t, 3 - d) for d in range(order + 1)]
             nets = {ij: [] for ij in fields}
             for i in cells:
-                for ij, net in self.field_nets(
-                    i, self._keys(i), fields, values, origin, detail.gain
-                ):
+                for ij, net in self.field_nets(i, fields, values, origin, detail.gain):
                     nets[ij].append(net)
             for (du, dv), group in nets.items():
                 fields[du, dv][rows] += indexed_field(bu[du], bv[dv], group, inv, runs)

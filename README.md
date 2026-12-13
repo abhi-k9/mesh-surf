@@ -60,6 +60,8 @@ print(jet.du, jet.dv, jet.duv)
 
 The first segment activates a flat locally refined (LR) cubic basis in $[0.25,0.75]^2$. It expands a central handle into 25 controls and this particular split adds one more. On a quad-only cage an existing single face handle transfers exactly and appears in `edit.retired`. Choose segment editing before inserting a second nested handle at the same center. In a mixed cage, chart centers are distinct from original face centers. Segment endpoints must lie on transverse lines, initially spaced by 1/16. Set `continuity` to 2, 1 or 0 to select the detail's knot multiplicity. A segment can increase multiplicity. Use `SplinePanel` for reversible knot editing over a rectangular domain.
 
+Repeated point, normal and derivative calls [reuse local corrections](research/connected-cages/chart_batches.md#reusing-current-corrections). A change to a local control invalidates only its affected cells. Changing a base control used by the whole chart can invalidate all its corrections. Storage grows with the cells and derivative orders queried on the current layout.
+
 **Current scope.** Use consistently wound manifold cages with one or two incident faces per boundary vertex and at least three per interior vertex. See the [connected-cage construction and insertion checks](research/connected-cages/README.md).
 
 ### Choose an irregular corner rule and measure curvature
