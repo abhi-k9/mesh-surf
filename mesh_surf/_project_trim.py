@@ -163,18 +163,27 @@ def project_trimmed(views, points, *, seed=None, tolerance=1e-10, max_iterations
     instead requests uniform subdivision of each native cell.
     Check converged and residual before using a returned address.
     """
+    views = _views(views)
+    return _project(views, _model_points(points), seed, tolerance, max_iterations, depth)
+
+
+def _views(views):
     views = (views,) if isinstance(views, TrimmedSurface) else tuple(views)
     if not views or not all(isinstance(v, TrimmedSurface) for v in views):
         raise TypeError("expected one or more TrimmedSurface views")
     for view in views:
         view._check()
+    return views
+
+
+def _project(views, points, seed, tolerance, max_iterations, depth, *, atlases=None):
+    """Share evaluation and optionally retain the domains for a global search."""
     tolerance = _positive(tolerance, "tolerance")
     limit = count(max_iterations, "max_iterations")
     if depth is not None:
         depth = count(depth, "depth")
         if depth > 4:
             raise ValueError("depth must be at most 4")
-    points = _model_points(points)
     shape = points.shape[:-1]
     points = points.reshape(-1, 3)
     n = len(points)
@@ -192,7 +201,9 @@ def project_trimmed(views, points, *, seed=None, tolerance=1e-10, max_iterations
         if not n:
             break
         atlas = {}
-        for domain in domains(view, depth):
+        if atlases is not None:
+            atlases.append(atlas)
+        for domain in domains(view, depth, retain=atlases is not None):
             atlas[domain.chart] = domain
             for q, rows, start in _candidates(domain, source, points, distance, seed, seen):
                 xyz, error, steps = solve(domain, rows, points[q], start, tolerance, limit)

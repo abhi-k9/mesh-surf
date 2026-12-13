@@ -59,7 +59,7 @@ def projection(lo, hi, n, origin):
 class Piece:
     """Spatial support and subdivision data. Never cached on the editable cage."""
 
-    def __init__(self, source, cell, nets, lo, hi, du, dv, depth):
+    def __init__(self, source, cell, nets, lo, hi, du, dv, depth, widths=None):
         self.source = source
         self.cell = cell
         self.nets = nets
@@ -68,6 +68,7 @@ class Piece:
         self.lower, self.upper = lo.min(axis=0), hi.max(axis=0)
         self.size = np.max(self.upper - self.lower)
         self.du, self.dv = du, dv
+        self.widths = widths
 
     @property
     def box(self):
@@ -124,7 +125,7 @@ class Piece:
         return projection(self.lo, self.hi, n, origin)
 
 
-def _pieces(sources, boxes, nets, depth):
+def _pieces(sources, boxes, nets, depth, *, derivative_widths=False):
     """Enclose each homogeneous coefficient plus its point-dependent detail.
 
     The same displacement can be added to every Bernstein coefficient
@@ -156,6 +157,10 @@ def _pieces(sources, boxes, nets, depth):
 
     # Tangent numerators differ from the true tangents by the positive
     # factor w. Normalize each cone with a single positive scalar.
+    widths = []
+    if derivative_widths:
+        denominator = Bounds(weight.lo.min(axis=1), weight.hi.max(axis=1))
+
     def tangent(ij):
         f = nets[ij].reshape(n, -1, 4)
         xyz = f[:, :, :3] - ref[:, None] * f[:, :, 3:]
@@ -164,11 +169,18 @@ def _pieces(sources, boxes, nets, depth):
         x = Bounds(xyz.min(axis=1), xyz.max(axis=1)) + part[:, :3]
         y = Bounds(dw.min(axis=1), dw.max(axis=1)) + part[:, 3:]
         t = x - point * y
+        if derivative_widths:
+            # Absolute derivative ranges for enclosing the error of linear
+            # interpolation on a UV triangle, before normalizing the cones.
+            with np.errstate(over="ignore", invalid="ignore"):
+                partial = t / denominator
+                widths.append(partial.hi - partial.lo + _EPS * partial.max_abs())
         scale = t.max_abs().max(axis=1, keepdims=True)
         t = t / np.where(scale > 0, scale, 1.0)
         return Bounds(t.lo - _EPS, t.hi + _EPS)
 
     du, dv = tangent((1, 0)), tangent((0, 1))
+    widths = np.stack(widths, axis=1) if widths else [None] * n
     origin = np.array([s.origin for s in sources]) + ref
     margin = _EPS * (np.array([s.scale for s in sources]) + np.abs(origin) + point.max_abs())
     lo = np.nextafter(position.lo + (origin - margin)[:, None], -np.inf)
@@ -184,7 +196,8 @@ def _pieces(sources, boxes, nets, depth):
             hi[i],
             du[i],
             dv[i],
-            depth,
+            depth[i] if isinstance(depth, np.ndarray) else depth,
+            widths[i],
         )
         for i, b in enumerate(boxes)
     )
@@ -258,7 +271,7 @@ def _groups(surface, charts, second_order):
                 yield source, cells, nets
 
 
-def roots(surface, charts=None, *, second_order=False):
+def roots(surface, charts=None, *, second_order=False, derivative_widths=False):
     """Batch polynomial cells of matching degree, keeping detail maps local."""
     batch = []
 
@@ -266,7 +279,7 @@ def roots(surface, charts=None, *, second_order=False):
         cells = np.array([b for _, boxes, _ in batch for b in boxes])
         sources = [s for s, boxes, _ in batch for _ in boxes]
         nets = {k: np.concatenate([g[k] for _, _, g in batch]) for k in batch[0][2]}
-        return _pieces(sources, cells, nets, 0)
+        return _pieces(sources, cells, nets, 0, derivative_widths=derivative_widths)
 
     for source, cells, nets in _groups(surface, charts, second_order):
         if batch and (
@@ -277,7 +290,9 @@ def roots(surface, charts=None, *, second_order=False):
             yield from unpack()
             batch.clear()
         if source.details:
-            yield from _pieces([source] * len(cells), np.array(cells), nets, 0)
+            yield from _pieces(
+                [source] * len(cells), np.array(cells), nets, 0, derivative_widths=derivative_widths
+            )
         else:
             batch.append((source, cells, nets))
     if batch:
