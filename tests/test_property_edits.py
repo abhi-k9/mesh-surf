@@ -11,6 +11,12 @@ def grid():
     return SplinePanel([[[i, j, 0.0] for j in range(5)] for i in range(5)], degree=1)
 
 
+if __package__:
+    from .test_spline_mesh import mixed
+else:
+    from test_spline_mesh import mixed
+
+
 class EditTests(unittest.TestCase):
     def test_corner_move_and_weight(self):
         s = grid()
@@ -45,3 +51,27 @@ class EditTests(unittest.TestCase):
         s.set_weight(0, 0.8)
         self.assertEqual(plan.refresh(), 0)
         self.assertEqual(plan.measure().area, p.area)
+
+    def test_shared_mixed_cage_seam(self):
+        s = mixed(corner_rule="g2")
+        handle = s.insert_edge_point(1, 2)
+        s.set_control_point(handle, s.control_points[handle] + [0, 0, 0.03])
+        plan = SurfaceIntegration(s)
+        before = plan.measure()
+        s.set_weight(handle, 1.125)
+        s.set_control_point(handle, s.control_points[handle] + [0, 0, 0.02])
+        n = plan.refresh()
+        self.assertTrue(0 < n < before.elements_checked)
+        current = plan.measure()
+        fresh = surface_properties(s)
+        np.testing.assert_allclose(current.centroid.lower, fresh.centroid.lower, atol=1e-12)
+        np.testing.assert_allclose(current.inertia.upper, fresh.inertia.upper, atol=1e-12)
+
+    def test_cage_window_outside_edit(self):
+        s = mixed()
+        h = s.insert_face_point(1)
+        plan = SurfaceIntegration(s, chart=0)
+        before = plan.measure()
+        s.set_control_point(h, [1, 0, 0.5])
+        self.assertEqual(plan.refresh(), 0)
+        self.assertEqual(plan.measure().area, before.area)
