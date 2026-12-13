@@ -1,0 +1,38 @@
+"""Continuity, orientation and conditioning during a proposed control drag."""
+
+import unittest
+
+import numpy as np
+
+from mesh_surf import SplinePanel, plan_point_move
+
+if __package__:
+    from .test_spline_mesh import mixed
+else:
+    from test_spline_mesh import mixed
+
+
+def square():
+    return SplinePanel([[[i, j, 0] for j in range(2)] for i in range(2)], degree=1)
+
+
+class MotionTests(unittest.TestCase):
+    def test_preview_frame_isolated(self):
+        for s, prefix in [(mixed(corner_rule="g2"), (4,)), (square(), ())]:
+            ids = None
+            if prefix:
+                ids = s.insert_segment(4, "u", 0.53125, 0.375, 0.625, continuity=0).created
+            args = (*prefix, np.linspace(0, 1, 33), 0.5)
+            old = s.frame(*args, side="-+")
+            p = plan_point_move(
+                s, (*prefix, 0.53125, 0.5), [0, 0, 0.02], relative=True, controls=ids
+            )
+            future = p.frame(*args, side="-+")
+            for a, b in zip(s.frame(*args, side="-+"), old):
+                np.testing.assert_array_equal(a, b)
+            self.assertGreater(abs(future.normal - old.normal).max(), 0.001)
+            p.apply()
+            for a, b in zip(s.frame(*args, side="-+"), future):
+                np.testing.assert_allclose(a, b, atol=1e-14)
+            with self.assertRaisesRegex(ValueError, "stale"):
+                p.frame(*args)

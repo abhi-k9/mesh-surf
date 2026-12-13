@@ -107,6 +107,8 @@ Use `editor.plan_normal(distances, side="++")` for a signed distance along each 
 
 The [direct editing study](research/connected-cages/drag.md) compares the prepared solver with a separate least-squares solve and measures the response between pins.
 
+Inspect `move.frame(*site, side="++")` to evaluate the proposed position, tangents and oriented normal, including at arrays of parameters. The preview keeps the original cage and its cached geometry intact.
+
 ### Evaluate a point, tangents and normal together
 
 Call `frame(chart, u, v)` on a connected mesh or `frame(u, v)` on a panel. Trimmed views accept the same arguments as their source. The returned `SurfaceFrame` holds four XYZ arrays with the broadcast shape of the parameters.
