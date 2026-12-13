@@ -26,6 +26,7 @@ from ._shell_intersect import ShellContact, ShellIntersectionReport, shell_inter
 from ._shell_topology import ShellIssue
 from ._singular import SingularReport, singular_intersections
 from ._solid import SolidBody, SolidBoundary, SolidReport, classify_solid
+from ._solid_query import SolidQuery, query_solid
 from ._spatial import SurfaceBox, spatial_bounds
 from ._sync import TrimSeam, TrimSyncReport, synchronize_trims
 from ._tangency import SingularPoint
@@ -62,6 +63,7 @@ __all__ = [
     "SingularReport",
     "SolidBody",
     "SolidBoundary",
+    "SolidQuery",
     "SolidReport",
     "SplineMesh",
     "SplinePanel",
@@ -82,6 +84,7 @@ __all__ = [
     "classify_solid",
     "intersection_graph",
     "intersections",
+    "query_solid",
     "shell_intersections",
     "singular_intersections",
     "spatial_bounds",

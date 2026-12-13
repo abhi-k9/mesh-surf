@@ -622,6 +622,30 @@ assert solid.volume == 792
 
 [See cross sections, numerical checks and timings](research/connected-cages/solid.md)
 
+## Query points and signed distances
+
+Use `query_solid(solid, points)` after `classify_solid`. The report reuses its search tree across calls. For example, sample the three cubes above along their common X axis.
+
+```python
+from mesh_surf import query_solid
+
+samples = np.array([[0.5, 0, 0], [1.5, 0, 0], [3, 0, 0], [6, 0, 0]])
+hit = query_solid(solid, samples)
+assert hit.location.tolist() == ["material", "void", "boundary", "exterior"]
+np.testing.assert_allclose(hit.signed_distance, [-0.5, 0.5, 0, 1])
+
+corners = solid.vertices[solid.triangles[hit.faces]]
+reconstructed = np.einsum("ij,ijk->ik", hit.barycentric, corners)
+np.testing.assert_allclose(reconstructed, hit.closest, atol=1e-14)
+```
+
+- Pass a finite XYZ point or an array of shape `(..., 3)`. The read-only `SolidQuery` arrays preserve the leading dimensions, including empty batches. A single point gives zero-dimensional arrays for scalar fields.
+- Distances in model units are negative in material and positive in an enclosed void or the exterior. Only points on a stored triangle count as boundary. There is no snapping tolerance.
+- `closest` gives the nearest XYZ position. `faces` and `components` identify its triangle row and boundary component. Exact ties use the lowest triangle row. The three `barycentric` weights follow the corner order in `solid.triangles`, including reversed cavities.
+- With `assemble_shell`, `sources`, `charts`, `regions` and `uv` identify the source of the chosen triangle. A panel uses chart `-1`. These four fields are `None` for a raw `check_shell` mesh. The UV interpolates triangle corners and gives a starting point for projection onto the original spline. Evaluating the spline there can move the point.
+
+[See the query validation and projection accuracy](research/connected-cages/queries.md)
+
 ## Try a folded sheet with Catmull–Clark subdivision
 
 ```python
