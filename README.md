@@ -66,6 +66,8 @@ Repeated point, normal and derivative calls [reuse local corrections](research/c
 
 Use `plan = mesh.plan_segment(chart, "u", 0.53125, 0.375, 0.625)` to preview an insertion. Inspect `plan.created`, `plan.retired` and `plan.actual` before `plan.apply()`. An intervening cage edit makes the plan stale. The original `insert_segment` applies the same plan immediately.
 
+`mesh.chart_segments(chart)` lists internal compact detail knots, including the initial grid. `axis` is 0 for u or 1 for v. Inside each span the cubic detail allows continuity order `3 - multiplicity`. `mesh.chart_knots(chart)` maps each active compact handle ID to its two local knot vectors. Both snapshots are empty before activation. They describe the added detail, so a smoother detail cannot raise the continuity of the underlying cage.
+
 ### Evaluate a point, tangents and normal together
 
 Call `frame(chart, u, v)` on a connected mesh or `frame(u, v)` on a panel. Trimmed views accept the same arguments as their source. The returned `SurfaceFrame` holds four XYZ arrays with the broadcast shape of the parameters.
