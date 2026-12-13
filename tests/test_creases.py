@@ -5,14 +5,22 @@ import unittest
 import numpy as np
 from numpy.testing import assert_allclose
 
-from mesh_surf import SplinePanel, intersection_graph, synchronize_trims
+from mesh_surf import (
+    SplinePanel,
+    TrimmedSurface,
+    intersection_graph,
+    surface_regions,
+    synchronize_trims,
+)
 
 if __package__:
     from .test_chart_batches import edited
+    from .test_spatial import bowl
     from .test_sync import views, wall
     from .test_trim import whole
 else:
     from test_chart_batches import edited
+    from test_spatial import bowl
     from test_sync import views, wall
     from test_trim import whole
 
@@ -104,3 +112,32 @@ class CreaseTests(unittest.TestCase):
             self.assertIsNone(bad.second)
             with self.assertRaisesRegex(TypeError, "conform_creases"):
                 synchronize_trims(*pair, conform_creases="yes")
+
+    def test_decimal_local_endpoint_on_an_internal_diagonal(self):
+        for x, start, end in ((0.1, 0.5, 0.9), (0.2, 0.4, 0.8), (0.1 + 1e-8, 0.5, 0.9)):
+            s = SplinePanel([[[i / 12, j / 12, 0] for j in range(13)] for i in range(13)])
+            s.edit_segment("u", x, start, end, continuity=0)
+            m = whole(s).tessellate(conform_creases=True, max_depth=0, chord_tolerance=1)
+            self.assertFalse(m.truncated)
+            self.assertAlmostEqual(length(m.uv, 0, x), 2 * (end - start))
+            det = np.linalg.det(m.uv[:, 1:] - m.uv[:, :1])
+            self.assertAlmostEqual(det.sum(), 2)
+            self.assertGreater(det.min(), 0)
+            ends = m.triangles[(m.uv[..., 0] == x) & (m.uv[..., 1] == end)]
+            self.assertEqual(len(set(ends)), 1)
+            self.assertEqual(len(m.triangles), 6 if x in (0.1, 0.2) else 8)
+
+    def test_constraint_stops_at_both_banks_of_a_hole(self):
+        k = 0.37
+        s = SplinePanel(
+            [[[x, y, 0] for y in (0, 1)] for x in (0, k, 1)],
+            degree=1,
+            knots=([0, 0, k, 1, 1], [0, 0, 1, 1]),
+        )
+        report = surface_regions(s, intersection_graph(s, bowl(-0.04)))
+        view = TrimmedSurface(s, report, keep=report.locate(0, 0))
+        m = view.tessellate(conform_creases=True)
+        self.assertFalse(m.truncated)
+        retained = 1 - 2 * np.sqrt(0.04 - (k - 0.33) ** 2)
+        self.assertAlmostEqual(length(m.uv, 0, k), 2 * retained, places=8)
+        self.assertTrue(view.contains(*m.uv.mean(axis=1).T).all())
