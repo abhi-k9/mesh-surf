@@ -46,7 +46,7 @@ The first term includes rounding, chart joins and fixed seam positions. The seco
 
 Intersect the triangle's UV bounding rectangle with every overlapping native cell on its chart. This also covers any cell fragment lying outside the triangle but inside its rectangle. The extra area can make the bound loose near holes or narrow cuts. No knot edge or auxiliary triangle is added to the output.
 
-Restrict the six homogeneous Bernstein nets for position, first and second partials to the overlapping rectangles. Work in native parameter units, using the existing derivative nets to avoid differencing near-coincident restricted coefficients. Center the numerator locally. Take each component's coefficient hull and add the [compact edit intervals](../../mesh_surf/_mesh_bounds.py), including any corner coordinate change. Apply the same [rational quotient rule](../../mesh_surf/_bezier.py) as the point evaluator with interval operands. Positive control weights supply a denominator floor when independent detail intervals reach zero.
+[Restrict the six homogeneous Bernstein nets](restrictions.md) for position, first and second partials to the overlapping rectangles. Work in native parameter units, using the existing derivative nets to avoid differencing near-coincident restricted coefficients. Center the numerator locally. Take each component's coefficient hull and add the [compact edit intervals](../../mesh_surf/_mesh_bounds.py), including any corner coordinate change. Apply the same [rational quotient rule](../../mesh_surf/_bezier.py) as the point evaluator with interval operands. Positive control weights supply a denominator floor when independent detail intervals reach zero.
 
 ### Crossing a knot
 
@@ -92,11 +92,11 @@ Repeat the [576 cases](tessellation_precision.md#independent-check-over-576-stri
 | $2^{40}$ | 1 | 39 | 57 | 0 |
 | **Total** | **5** | **466** | **68** | **42** |
 
-All 466 bounded passes met the continuous target. For the four earlier misses at $2^{38}$ a corner residual already equals the requested tolerance. The code stops at 18 triangles with `bound_precision`. At $2^{40}$ and rise 28, the earlier maximum was $4h/7$ against a target of $0.55h$. The new mesh has 162 triangles with a maximum of $0.5h$ and a bound of $0.513672h$. Ten of the 110 incomplete meshes did satisfy the analytic target. This is the cost of reserving a numerical margin.
+All 466 bounded passes met the continuous target. For the four earlier misses at $2^{38}$ a corner residual already equals the requested tolerance. The code stops at 18 triangles with `bound_precision`. At $2^{40}$ and rise 28, the earlier maximum was $4h/7$ against a target of $0.55h$. The refined mesh has 164 triangles with a maximum of $0.5h$ and a bound of $0.513672h$. Ten of the 110 incomplete meshes did satisfy the analytic target. This is the cost of reserving a numerical margin.
 
 ## Cost on trimmed and edited surfaces
 
-These are medians of five calls per existing view using Python 3.12 and NumPy 2.3.5 with one OpenBLAS thread. Timings depend on load. The [trim audit](trim.md) supplies the fixtures and the exact quadratic reference for the hole. The local edit check uses 64 seeded barycentric samples per triangle and can underestimate the maximum.
+The table records the original study, before the [obtuse triangle split rule](seam_bounds.md#an-interior-diagonal-that-survives-every-pass) and [batched restriction](restrictions.md) changes. The timings are medians of five calls per existing view using Python 3.12 and NumPy 2.3.5 with one OpenBLAS thread. Timings depend on load. The [trim audit](trim.md) supplies the fixtures and the exact quadratic reference for the hole. The local edit check uses 64 seeded barycentric samples per triangle and can underestimate the maximum.
 
 | Surface | Target | Mode | Triangles | Independent check | Upper bound | Median |
 | --- | ---: | --- | ---: | ---: | ---: | ---: |
@@ -104,6 +104,8 @@ These are medians of five calls per existing view using Python 3.12 and NumPy 2.
 | Bowl with a hole | 0.005 | Bounded | 661 | 0.004862 | 0.004996 | 56.71 ms |
 | Local control edit | 0.003 | Sampled | 334 | 0.002922 | — | 36.38 ms |
 | Local control edit | 0.003 | Bounded | 1,324 | 0.002360 | 0.002704 | 393.96 ms |
+
+With the current split rule the local edit takes 362 sampled triangles or 984 bounded triangles. The independent checks and maximum bound agree with the table to the displayed precision. The [timing comparison](restrictions.md#validation-and-cost) uses the same refinement rule on both sides to isolate the cost of restriction.
 
 ## Follow-up on paired seam traces
 

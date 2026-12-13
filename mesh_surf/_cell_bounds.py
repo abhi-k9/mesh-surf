@@ -24,9 +24,30 @@ def native_cells(surface, charts, frame):
     return cells
 
 
-def _transforms(size, spans):
-    """Reuse the same one-dimensional restrictions on dyadic strips."""
-    return np.stack([_matrix(size, a, b) for a, b in spans])
+def _transforms(sizes, spans):
+    """Restrict all requested Bernstein degrees on one axis in a single pass.
+
+    Row k at degree d is the coefficient vector of
+    (1-a+a*z)**(d-k) * (1-b+b*z)**k. Appending a factor at a gives
+    rows 0 through d-1. Append one at b to the last row to get row d.
+    """
+    n = len(spans)
+    if n <= 8:
+        # Small groups on split cells often repeat the same dyadic strips.
+        return {m: np.stack([_matrix(m, a, b) for a, b in spans]) for m in sizes}
+    a, b = spans.T
+    prev = np.ones((n, 1, 1))
+    result = {1: prev} if 1 in sizes else {}
+    for d in range(1, max(sizes)):
+        matrix = np.zeros((n, d + 1, d + 1))
+        matrix[:, :d, :d] = (1 - a[:, None, None]) * prev
+        matrix[:, :d, 1:] += a[:, None, None] * prev
+        matrix[:, d, :d] = (1 - b[:, None]) * prev[:, -1]
+        matrix[:, d, 1:] += b[:, None] * prev[:, -1]
+        if d + 1 in sizes:
+            result[d + 1] = matrix
+        prev = matrix
+    return result
 
 
 @lru_cache(maxsize=1024)
@@ -43,15 +64,12 @@ def _fields(cell, nets, source, boxes):
     low = np.maximum(0, fractions[:, :, 0] - _PAD)
     high = np.minimum(1, fractions[:, :, 1] + _PAD)
     spans = np.stack((low, high), axis=2)
-    rows, columns = {}, {}
+    rows = _transforms({net.shape[0] for net in nets.values()}, spans[:, 0])
+    columns = _transforms({net.shape[1] for net in nets.values()}, spans[:, 1])
     fields = {}
 
     def restrict(net):
         m, k = net.shape[:2]
-        if m not in rows:
-            rows[m] = _transforms(m, spans[:, 0])
-        if k not in columns:
-            columns[k] = _transforms(k, spans[:, 1])
         # Restrict the derivative nets directly in the original UV units.
         strip = (rows[m] @ net.reshape(m, -1)).reshape(n, m, k, 4)
         return columns[k][:, None] @ strip
