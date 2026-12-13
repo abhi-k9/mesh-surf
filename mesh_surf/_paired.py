@@ -13,8 +13,8 @@ from ._trace_domain import Domain
 class TrimSyncIssue:
     """A failed synchronization check, with distances in model units.
 
-    gap is a measured separation. gap_bound is the numerical upper bound
-    when the failed chord has been checked in bounded mode.
+    gap and error are measured separation and interpolation error. The
+    two bounds are available for segments checked in bounded mode.
     """
 
     reason: str
@@ -23,13 +23,16 @@ class TrimSyncIssue:
     gap: float | None = None
     error: float | None = None
     gap_bound: float | None = None
+    chord_bound: float | None = None
 
 
 class SyncFailure(Exception):
     """Abort before exposing a partial weld."""
 
-    def __init__(self, reason, edge=None, chord=None, gap=None, error=None, gap_bound=None):
-        self.issue = TrimSyncIssue(reason, edge, chord, gap, error, gap_bound)
+    def __init__(
+        self, reason, edge=None, chord=None, gap=None, error=None, gap_bound=None, chord_bound=None
+    ):
+        self.issue = TrimSyncIssue(reason, edge, chord, gap, error, gap_bound, chord_bound)
         super().__init__(reason)
 
 
@@ -54,9 +57,9 @@ def measure(a, b):
     return gap, chord_errors(a, b, start, end), start, end
 
 
-def chord_errors(a, b, start, end):
+def chord_errors(a, b, start, end, *, t=_T):
     """Compare both traces with the chosen shared endpoints in the same frame."""
-    straight = (1 - _T) * start[:, None] + _T * end[:, None]
+    straight = (1 - t) * start[:, None] + t * end[:, None]
     return np.maximum(np.hypot.reduce(a - straight, axis=2), np.hypot.reduce(b - straight, axis=2))
 
 
@@ -110,24 +113,32 @@ def _span(surfaces, sites, edge, offset, limits, remaining, bounds):
                 "vertex_gap", edge, offset + int(i), float(gap[i, 4 * j]), float(error[i, 4 * j])
             )
         upper = None
-        measured = gap.max(axis=1)
+        measured = np.column_stack((gap.max(axis=1), error.max(axis=1)))
         if bounds is not None:
             keys = tuple(-1 if c is None else c for c in charts)
-            upper, measured, floor = bounds.enclose(keys, paths, gap, gap_tol)
-            # All endpoints survive subsequent paired refinement.
-            fixed = np.nextafter(gap[:, ::4].max(axis=1) + floor, np.inf)
-            if (fixed > gap_tol).any():
-                i = int(np.flatnonzero(fixed > gap_tol)[0])
+            endpoints = (np.stack((start, end), axis=1) + domain.origin) - domain.origin
+            error = chord_errors(*values, endpoints[:, 0], endpoints[:, 1])
+            fixed = np.column_stack((gap[:, ::4].max(axis=1), error[:, ::4].max(axis=1)))
+            # An already rounded endpoint survives every subsequent split.
+            invalid = fixed[:, 1] > min(gap_tol, chord_tol)
+            if invalid.any():
+                i = int(np.flatnonzero(invalid)[0])
+                raise SyncFailure(
+                    "position_precision", edge, offset + i, float(fixed[i, 0]), float(fixed[i, 1])
+                )
+            upper, measured, floor = bounds.enclose(keys, paths, gap, error, endpoints, limits[:2])
+            exhausted = (np.nextafter(fixed + floor, np.inf) > limits[:2]).any(axis=1)
+            if exhausted.any():
+                i = int(np.flatnonzero(exhausted)[0])
                 raise SyncFailure(
                     "bound_precision",
                     edge,
                     offset + i,
-                    float(measured[i]),
-                    float(error[i].max()),
-                    float(upper[i]),
+                    *map(float, measured[i]),
+                    *map(float, upper[i]),
                 )
         tested = measured if upper is None else upper
-        bad = (tested > gap_tol) | (error.max(axis=1) > chord_tol)
+        bad = (tested > limits[:2]).any(axis=1)
         if not bad.any():
             return sites
         count = int(bad.sum())
@@ -145,9 +156,8 @@ def _span(surfaces, sites, edge, offset, limits, remaining, bounds):
                         issue or "correction",
                         edge,
                         offset + i,
-                        float(measured[i]),
-                        float(error[i].max()),
-                        None if upper is None else float(upper[i]),
+                        *map(float, measured[i]),
+                        *(() if upper is None else map(float, upper[i])),
                     )
                 refined.append(mid)
             refined.append(b)

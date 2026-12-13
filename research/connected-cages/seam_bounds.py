@@ -26,10 +26,11 @@ def checked(views, target, chord=0.02, **options):
     )
     assert not report.issues, report.issues
     assert report.max_gap <= report.gap_bound <= target
+    assert report.max_chord_error <= report.chord_bound <= chord
     assert report.first.vertices is report.second.vertices
     assert max(report.first.error_bound, report.second.error_bound) <= chord
     (seam,) = report.seams
-    assert len(seam.gap_bounds) == len(seam.vertices) - 1
+    assert len(seam.gap_bounds) == len(seam.chord_bounds) == len(seam.vertices) - 1
     return seam
 
 
@@ -164,6 +165,14 @@ def protected():
     t = np.arange(5) / 4
     xx = s[:-1, None] * (1 - t) + s[1:, None] * t
     sampled = np.abs(f(xx) - f(s[:-1, None]) * (1 - t) - f(s[1:, None]) * t).max()
+    assert sampled < 0.001665 < max(peaks)
+    fixed = synchronize_trims(
+        *views, max_segments=len(s) - 1, chord_tolerance=0.001677, bounded=True
+    )
+    (issue,) = fixed.issues
+    assert issue.reason == "segment_limit" and issue.gap_bound <= 0.0001
+    assert issue.error < 0.001677 < max(peaks) <= issue.chord_bound
+    print(f"Fixed seam  measured {issue.error:.10g}  bound {issue.chord_bound:.10g}")
     report = synchronize_trims(*views, gap_tolerance=0.0001, chord_tolerance=0.001665, bounded=True)
     print(
         f"Protected edge  {len(s) - 1} chords  sampled {sampled:.10g}  actual {max(peaks):.10g}  "
