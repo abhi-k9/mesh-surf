@@ -173,6 +173,7 @@ class PointEditor:
         self._ids = ids
         self._revision = surface._revision
         self._points = None
+        self._normals = {}
         try:
             self._blocks = [
                 _Block(indices, block, coeff.T, cost)
@@ -188,6 +189,23 @@ class PointEditor:
     @property
     def rank(self):
         return sum(b.rank for b in self._blocks)
+
+    def plan_normal(self, distances, *, side="++"):
+        """Move along starting unit normals. Zero distances pin sites."""
+        if self.stale:
+            raise ValueError("stale point editor")
+        if side not in ("++", "+-", "-+", "--"):
+            raise ValueError("invalid normal side")
+        distances = np.asarray(distances, dtype=float)
+        if distances.shape != (len(self._sites),) or not np.isfinite(distances).all():
+            raise ValueError("expected one finite distance per site")
+        targets = np.zeros((len(distances), 3))
+        for i in np.flatnonzero(distances):
+            key = i, side
+            if key not in self._normals:
+                self._normals[key] = self._surface.normal(*self._sites[i], side=side)
+            targets[i] = distances[i] * self._normals[key]
+        return self.plan(targets, relative=True)
 
     def plan(self, targets, *, relative=False):
         """Propose one XYZ target or relative displacement per site."""

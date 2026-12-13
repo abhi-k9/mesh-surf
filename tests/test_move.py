@@ -190,3 +190,27 @@ class MoveTests(unittest.TestCase):
         np.testing.assert_allclose(np.array([s.point(*x) for x in sites]) - old, delta, atol=2e-15)
         with self.assertRaisesRegex(ValueError, "stale"):
             p.offset_at(0, 0, 0)
+
+    def test_one_sided_normal_drag(self):
+        s = mixed()
+        ids = s.insert_segment(4, "u", 0.53125, 0.375, 0.625, continuity=0).created
+        site = 4, 0.53125, 0.5
+        b = s.basis(*site)
+        h = max(ids, key=lambda i: b.get(i, 0))
+        s.set_control_point(h, s.control_points[h] + [0, 0, 0.13])
+        pin = 4, 0.46, 0.42
+        editor = PointEditor(s, [site, pin])
+        left = editor.plan_normal([0.02, 0], side="-+")
+        right = editor.plan_normal([0.02, 0])
+        self.assertGreater(np.linalg.norm(left.offset_at(*site) - right.offset_at(*site)), 1e-3)
+        np.testing.assert_allclose(
+            left.offset_at(*site), 0.02 * s.normal(*site, side="-+"), atol=1e-14
+        )
+        np.testing.assert_allclose(left.offset_at(*pin), np.zeros(3), atol=1e-14)
+        with patch.object(s, "normal", side_effect=AssertionError):
+            editor.plan_normal([-0.03, 0])
+        with self.assertRaisesRegex(ValueError, "distance"):
+            editor.plan_normal([1, np.inf])
+        left.apply()
+        with self.assertRaisesRegex(ValueError, "stale"):
+            editor.plan_normal([0.02, 0])
