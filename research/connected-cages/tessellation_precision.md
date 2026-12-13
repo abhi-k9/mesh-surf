@@ -64,11 +64,11 @@ Each row contains 96 runs. A reporting error means `max_error` disagrees with th
 
 The largest new discrepancy with the sampled reference was below $2.5\times10^{-15}h$. Of 85 incomplete meshes, 84 stopped at a stored vertex and one reached the depth limit. The earlier version accepted 405 meshes, including the 29 false passes. Rounding could also inflate the measured error and force extra splits.
 
-## Next step
+## Follow-up on full-triangle bounds
 
 The five missed peaks are a limitation of sampling. At $2^{40}$ with $A=28$, the largest probe gives $0.53125h$ against a target of $0.55h$. The continuous maximum is $4h/7$. The right plot shows the same limitation near zero. The cubic $3hu(1-u)(1-2u)$ vanishes at both ends and the midpoint. Its two triangle centroids give $2h/9$, below the $h/4$ target. Its true peak magnitude is $\sqrt{3}h/6$.
 
-Add an optional conservative error bound over each retained UV triangle. The [bounded projection implementation](../../mesh_surf/_distance_bounds.py) already encloses curved triangles using derivative intervals. For triangles crossing spline cells, clip to each cell and compare each clipped corner with the original stored triangle. Add a bound on the remaining curved interpolation error. Refine only where the bound is too large and report any inconclusive cases separately from sampled passes. The quadratic and cubic counterexamples above give direct acceptance tests.
+The [tessellation bounds study](tessellation_bounds.md) checks these examples with `bounded=True`. It uses derivative intervals over the overlap of the triangle’s UV rectangle with each spline cell. A first derivative enclosure covers knot crossings. A second derivative enclosure tightens the test within a single cell. These checks leave the default sampled mode unchanged.
 
 ## Reproduce
 

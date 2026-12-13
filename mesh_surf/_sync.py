@@ -26,6 +26,7 @@ from ._tessellate import (
     _groups,
     _refine,
 )
+from ._tessellation_bounds import check_bounded
 from ._trace import _positive
 from ._triangulate import TriangulationError
 from ._trim import TrimmedSurface
@@ -247,20 +248,24 @@ def synchronize_trims(
     max_depth=10,
     max_segments=20000,
     max_triangles=200000,
+    bounded=False,
 ):
     """Synchronize all graph edges common to two selected trim boundaries.
 
     Use views partitioned on the first and second sides of the same graph.
     Each must expose a single bank of every common edge. gap_tolerance tests
     the two UV traces at vertices and quarter points. chord_tolerance tests
-    both meshes in model units. These are sampled checks. max_segments is
-    shared across common edges, max_triangles is per face mesh, and max_depth
-    applies separately to boundary and interior refinement. Both meshes
-    sample unpaired diagonals connecting two seam vertices, even if the
-    initial chord error passes. Check the resulting shell for interference.
+    both meshes in model units. With bounded=True require numerical upper
+    bounds over both sets of UV triangles. The seam gaps remain sampled.
+    max_segments is shared across common edges and max_triangles applies
+    to each mesh. max_depth applies separately to boundary and interior
+    refinement. Both meshes sample unpaired diagonals connecting two seam
+    vertices, even if the initial chord error passes. Check the resulting
+    shell for interference.
 
     Seam gaps are measured before rounding the world vertices. An issue
     of position_precision means a rounded seam or mesh vertex failed a check.
+    bound_precision means the numerical allowance prevents a bounded pass.
     Check issues before accessing the meshes. A failed check withholds both.
     """
     views = (first, second)
@@ -276,6 +281,7 @@ def synchronize_trims(
         "second",
     ) or first.surface is second.surface:
         raise ValueError("use the first and second sides of two distinct surfaces in graph order")
+    check_bounded(bounded)
     gap = _positive(gap_tolerance, "gap_tolerance")
     chord = _positive(chord_tolerance, "chord_tolerance")
     depth = count(max_depth, "max_depth")
@@ -303,11 +309,16 @@ def synchronize_trims(
                 depth,
                 limit,
                 Constraints(np.array(protected[i]), targets[i]),
+                bounded=bounded,
             )
             if mesh.truncated:
                 if mesh.reason == "position_precision":
                     raise SyncFailure("position_precision", error=mesh.max_vertex_error)
-                raise SyncFailure("mesh_limit", error=mesh.max_error)
+                if mesh.reason == "bound_precision":
+                    raise SyncFailure("bound_precision", error=mesh.error_bound)
+                raise SyncFailure(
+                    "mesh_limit", error=mesh.error_bound if bounded else mesh.max_error
+                )
             meshes.append(mesh)
         a, b = _combine(*meshes, partners)
         return TrimSyncReport(a, b, seams, views, ())
