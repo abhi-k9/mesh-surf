@@ -268,3 +268,24 @@ class PropertyTests(unittest.TestCase):
         for opts in ({}, {"mass_tolerance": np.nan}):
             with self.assertRaisesRegex(ValueError, "tolerance"):
                 errors.check(**opts)
+
+    def test_decision_guided_refinement(self):
+        s = cylinder()
+        plan = SurfaceIntegration(s)
+        coarse = whole(s).tessellate(chord_tolerance=1.0)
+        first = plan.check_facets(coarse, mass_tolerance=0.05, max_elements=1)
+        self.assertFalse(first.decided)
+        self.assertEqual(first.reason, "element_limit")
+        bad = plan.check_facets(coarse, mass_tolerance=0.05)
+        self.assertTrue(bad.decided)
+        self.assertEqual(bad.exceeded, ("mass",))
+        self.assertLess(plan.work.elements_checked, 500)
+        good = plan.check_facets(coarse, mass_tolerance=0.4)
+        self.assertTrue(good.passed)
+        self.assertEqual(plan.work.new_evaluations, 0)
+        fine = whole(s).tessellate(chord_tolerance=0.01)
+        check = plan.check_facets(
+            fine, mass_tolerance=0.02, centroid_tolerance=0.02, inertia_tolerance=0.02
+        )
+        self.assertTrue(check.passed)
+        self.assertTrue(plan.measure().converged)

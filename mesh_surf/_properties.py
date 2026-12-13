@@ -54,6 +54,7 @@ class FacetCheck:
     errors: FacetDiscrepancy
     exceeded: tuple[str, ...]
     unresolved: tuple[str, ...]
+    reason: str | None = None
 
     @property
     def passed(self):
@@ -89,6 +90,9 @@ class SurfaceProperties:
     def compare_facets(self, mesh):
         """Compare a completed sheet in the same frame with the stored bounds."""
         p = facet_mass_properties(mesh, density=self.density)
+        return self._discrepancy(p)
+
+    def _discrepancy(self, p):
         tensor = p.inertia if self.about is None else p.inertia_about(self.about)
         return FacetDiscrepancy(
             self.mass.error_interval(p.mass),
@@ -151,13 +155,7 @@ class _Joint:
             "inertia": inertia,
         }
         self.active = tuple(k for k, t in self.targets.items() if entries[k].width > t)
-        # Use a dimensionless ratio so model units cannot dominate a joint
-        # decision. Normalize before weighting to handle extreme targets.
-        ratios = {k: entries[k].width / self.targets[k] for k in self.active}
-        worst = max(ratios.values(), default=1.0)
-        self.weights = {
-            k: r / worst if np.isfinite(worst) else float(np.isinf(r)) for k, r in ratios.items()
-        }
+        self._rank(entries)
         return SurfaceProperties(
             area,
             mass,
@@ -169,6 +167,15 @@ class _Joint:
             self.active,
             center.reason or inertia.reason or mass.reason,
         )
+
+    def _rank(self, entries):
+        # Use a dimensionless ratio so model units cannot dominate a joint
+        # decision. Normalize before weighting to handle extreme targets.
+        ratios = {k: entries[k].width / self.targets[k] for k in self.active}
+        worst = max(ratios.values(), default=1.0)
+        self.weights = {
+            k: r / worst if np.isfinite(worst) else float(np.isinf(r)) for k, r in ratios.items()
+        }
 
     def priority(self, values):
         # Compare fractions of uncertainty, never raw widths in different units.
@@ -189,6 +196,20 @@ class _Joint:
                 relative = width / largest if np.isfinite(largest) else np.isinf(width)
                 scores[finite] = np.maximum(scores[finite], relative * self.weights[key])
         return scores
+
+
+class _FacetGoal(_Joint):
+    def __init__(self, mesh, about, density, targets):
+        super().__init__(about, density, targets)
+        # The facet geometry stays fixed throughout the adaptive search.
+        self.candidate = facet_mass_properties(mesh, density=self.density)
+
+    def summarize(self, *args):
+        result = super().summarize(*args)
+        self.check = result._discrepancy(self.candidate)._check(self.targets)
+        self.active = () if self.check.decided else self.check.unresolved
+        self._rank({k: getattr(result, k) for k in self.active})
+        return replace(result, unmet=self.active)
 
 
 def surface_properties(
@@ -367,7 +388,29 @@ class SurfaceIntegration:
             "inertia": inertia_tolerance,
             "principal": principal_tolerance,
         }
-        joint = _Joint(about, density, targets)
+        return self._solve(_Joint(about, density, targets), max_depth, max_elements)
+
+    def check_facets(
+        self,
+        mesh,
+        *,
+        about=None,
+        density=1.0,
+        mass_tolerance=None,
+        centroid_tolerance=None,
+        inertia_tolerance=None,
+        max_depth=8,
+        max_elements=100000,
+    ):
+        """Refine until the completed mesh meets or exceeds a requested error limit."""
+        if self.stale:
+            raise ValueError("stale integration, rebuild after editing")
+        targets = _error_targets(mass_tolerance, centroid_tolerance, inertia_tolerance)
+        goal = _FacetGoal(mesh, about, density, targets)
+        result = self._solve(goal, max_depth, max_elements)
+        return replace(goal.check, reason=None if goal.check.decided else result.reason)
+
+    def _solve(self, joint, max_depth, max_elements):
         depth = count(max_depth, "max_depth")
         limit = count(max_elements, "max_elements")
         if self._state is None:
