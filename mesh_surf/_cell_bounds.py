@@ -33,10 +33,10 @@ def _panel_group(group):
     return roots, nets, _Context(scales)
 
 
-def native_cells(surface, charts, frame):
+def native_cells(surface, charts, frame, *, second_order=True):
     """Collect derivative nets in native units. Panel charts use the key -1."""
     cells = defaultdict(list)
-    for source, boxes, fields in cell_groups(surface, charts, True, frame):
+    for source, boxes, fields in cell_groups(surface, charts, second_order, frame):
         chart = -1 if source.chart is None else source.chart
         # A group shares its degree, local frame, compact edits and weight floor.
         context = _Context(
@@ -116,7 +116,7 @@ def _fields(roots, nets, source, boxes, ids):
         # independent detail intervals lose the correlation between terms.
         weights = fields[0, 0].lo[:, 3]
         weights[weights <= 0] = source.weight_floor
-    return rational_jet(lambda i, j: fields[i, j], 2)
+    return rational_jet(lambda i, j: fields[i, j], 2 if (2, 0) in nets else 1)
 
 
 def _hits(cells, low, high):
@@ -133,13 +133,16 @@ def _hits(cells, low, high):
             yield ids[part] + start, rows[part]
 
 
-def overlaps(cells, low, high):
+def overlaps(cells, low, high, *, first_only=False):
     """Enclose all cell intersections of a batch of query rectangles.
 
     Rows can repeat within a batch. Accumulate every incident cell's
     first derivatives. A Hessian needs a cell containing the whole query.
     """
     for roots, nets, source in cells:
+        if first_only and (2, 0) in nets:
+            # Reuse a positional snapshot without restricting its Hessian.
+            nets = {key: net for key, net in nets.items() if sum(key) <= 1}
         for ids, rows in _hits(roots, low, high):
             boxes = roots[ids]
             left, right = boxes[:, (0, 2)], boxes[:, (1, 3)]

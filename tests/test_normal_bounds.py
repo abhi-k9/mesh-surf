@@ -6,13 +6,16 @@ import numpy as np
 
 from mesh_surf import SplinePanel
 from mesh_surf._bounds import Bounds
+from mesh_surf._cell_bounds import native_cells, overlaps
 from mesh_surf._normal_bounds import _cone
 
 if __package__:
+    from .test_chart_batches import edited
     from .test_creases import ridge
     from .test_panel import cylinder
     from .test_trim import whole
 else:
+    from test_chart_batches import edited
     from test_creases import ridge
     from test_panel import cylinder
     from test_trim import whole
@@ -76,3 +79,15 @@ class NormalBoundTests(unittest.TestCase):
         self.assertFalse(m.truncated)
         self.assertLessEqual(m.normal_bound, 0.15)
         self.assertTrue((m.corner_angles.max(axis=1) <= m.normal_bounds).all())
+
+    def test_first_order_boxes_match_shared_position_cache(self):
+        for s, charts, chart in ((cylinder(), None, -1), (edited()[0], [2], 2)):
+            first = native_cells(s, charts, s._origin, second_order=False)[chart]
+            full = native_cells(s, charts, s._origin)[chart]
+            self.assertTrue(all(len(nets) == 3 for _, nets, _ in first))
+            query = np.array([[0.32, 0.41]]), np.array([[0.6, 0.76]])
+            for a, b in zip(overlaps(first, *query), overlaps(full, *query), strict=True):
+                self.assertEqual(len(a[-1]), 3)
+                for f, g in zip(a[-1], b[-1][:3], strict=True):
+                    np.testing.assert_allclose(f.lo, g.lo, atol=1e-13)
+                    np.testing.assert_allclose(f.hi, g.hi, atol=1e-13)

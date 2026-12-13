@@ -13,3 +13,7 @@ A circular cone of half-angle below π/2 is convex. Compute the largest angle of
 ## Virtual subdivision
 
 When samples pass but the box fails, test four UV children against the same facet once before inserting real vertices. Only use exactly representable midpoints so the children cover the original triangle. Rejecting that shortcut leaves the original bound in place. The cylinder above passed within a 128-triangle budget.
+
+## Derivative work
+
+Normal checks use only position and the first two partials. An angular-only snapshot therefore requests three homogeneous fields per cell. A combined positional and angular check shares the same snapshot and skips Hessian restrictions during angular evaluation. The tests compare interval endpoints with the six-field path on a rational cylinder and an edited mixed chart.

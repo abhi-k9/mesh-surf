@@ -344,7 +344,9 @@ def _refine(
     cells = None
     if bound_normals:
         selected = None if charts[0] == -1 else np.unique(charts)
-        cells = bounds.cells if bounded else native_cells(surface, selected, origin)
+        cells = (
+            bounds.cells if bounded else native_cells(surface, selected, origin, second_order=False)
+        )
     angular_upper = tested_angle = None
     upper, kept = None, ()
     angular, corner_normals = None, None
