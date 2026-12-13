@@ -103,6 +103,8 @@ Call `move.offset_at(chart, u, v)` or `move.offset_at(u, v)` on a panel to inspe
 
 Use `editor.plan_normal(distances, side="++")` for a signed distance along each starting unit normal. A zero distance pins the site without evaluating its normal. At an interior knot choose the desired one-sided derivative. At a cage crease select the chart on the desired side.
 
+The [direct editing study](research/connected-cages/drag.md) compares the prepared solver with a separate least-squares solve and measures the response between pins.
+
 ### Evaluate a point, tangents and normal together
 
 Call `frame(chart, u, v)` on a connected mesh or `frame(u, v)` on a panel. Trimmed views accept the same arguments as their source. The returned `SurfaceFrame` holds four XYZ arrays with the broadcast shape of the parameters.
