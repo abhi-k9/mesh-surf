@@ -140,6 +140,16 @@ def surface_properties(
     )
 
 
+@dataclass(frozen=True)
+class IntegrationWork:
+    """Evaluation counters at the end of a successful measure call."""
+
+    elements_checked: int = 0
+    new_evaluations: int = 0
+    active_elements: int = 0
+    deepest_level: int = 0
+
+
 class SurfaceIntegration:
     """Reusable refinement on a fixed surface domain. Construction is lazy."""
 
@@ -152,6 +162,12 @@ class SurfaceIntegration:
         self._subdivision = subdivision
         self._state = None
         self._previous = None
+        self._work = IntegrationWork()
+
+    @property
+    def work(self):
+        """Work of the last call, including discarded trial cuts."""
+        return self._work
 
     @property
     def stale(self):
@@ -207,6 +223,12 @@ class SurfaceIntegration:
                 lambda r: not r.unmet,
                 previous,
             )
+        self._work = IntegrationWork(
+            state.checked,
+            state.checked - self._work.elements_checked,
+            len(state.values),
+            int(state.levels.max()),
+        )
         self._state, self._evaluate, self._split = state, evaluate, split
         self._previous, self._key = result, key
         if result.unmet:

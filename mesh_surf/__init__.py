@@ -34,7 +34,12 @@ from ._partition import (
     surface_regions,
 )
 from ._project_trim import TrimProjection, project_trimmed
-from ._properties import SurfaceIntegration, SurfaceProperties, surface_properties
+from ._properties import (
+    IntegrationWork,
+    SurfaceIntegration,
+    SurfaceProperties,
+    surface_properties,
+)
 from ._regions import RegionCheck, RegionIssue
 from ._scalar import ScalarBounds
 from ._shell import ShellComponent, ShellReport, assemble_shell, check_shell
@@ -63,6 +68,7 @@ __all__ = [
     "Contact",
     "EdgeEnd",
     "InertiaBounds",
+    "IntegrationWork",
     "IntersectionCurve",
     "IntersectionEdge",
     "IntersectionGraph",
