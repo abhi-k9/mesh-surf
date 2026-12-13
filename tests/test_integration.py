@@ -177,3 +177,14 @@ class InertiaTests(unittest.TestCase):
         for bad in ({"about": [0, 1]}, {"density": np.nan}, {"density": 0}, {"tolerance": -1}):
             with self.assertRaises(ValueError):
                 surface_inertia(plane(), **bad)
+
+    def test_exact_affine_covariance(self):
+        from mesh_surf import facet_mass_properties
+
+        panel = plane((0, 0, 1), (2, 0, 1), (1, 3, 0))
+        view = whole(panel)
+        expected = facet_mass_properties(view.tessellate()).inertia
+        for s, n in ((panel, 1), (view, 2)):
+            r = surface_inertia(s, tolerance=1e-8, max_elements=n)
+            self.check(r, expected)
+            self.assertEqual(r.elements_checked, n)

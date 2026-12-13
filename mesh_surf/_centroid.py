@@ -8,6 +8,7 @@ import numpy as np
 from ._bounds import Bounds
 from ._cell_bounds import _PAD
 from ._centered import mean_site
+from ._covariance import covariance
 
 
 @dataclass(frozen=True, eq=False)
@@ -77,9 +78,8 @@ class PositionRange:
         radius = np.where(np.isfinite(radius), radius, np.inf)
         result = np.column_stack((area, p - radius, p + radius))
         if order == 2:
-            from ._inertia_bounds import covariance
-
-            result = np.column_stack((result, covariance(variation)))
+            cov = covariance(self, area, variation, radius, low, high, sites, shift, tri)
+            result = np.column_stack((result, cov))
         return result
 
 
