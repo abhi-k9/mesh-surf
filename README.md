@@ -572,7 +572,7 @@ Use `errors.check(mass_tolerance=0.01, centroid_tolerance=0.001)` to check one o
 
 ### Choose a mesh by physical error
 
-`tessellate_to_properties(trim, chord_tolerance=0.1, mass_tolerance=0.01)` starts with a crease-conforming tessellation of the retained UV region. Select mass, centroid or inertia limits and supply matching `density` and `about` if needed. When the comparison proves a limit is exceeded, it quarters the chord target and tries again, for at most `max_passes` (default 6). `max_elements` and `integration_depth` limit the shared integration. `mesh_depth` and `max_triangles` constrain tessellation. Check `converged`, `reason` and `check` before using `mesh`. An incomplete mesh has no comparison. Use `bounded=True` to request numerical full-triangle chord bounds as well.
+`tessellate_to_properties(trim, chord_tolerance=0.1, mass_tolerance=0.01)` starts with a crease-conforming tessellation of the retained UV region. Select mass, centroid or inertia limits and supply matching `density` and `about` if needed. When the comparison proves a limit is exceeded, it quarters the chord target and tries again, for at most `max_passes` (default 6). `max_elements` and `integration_depth` limit the shared integration. Each new pass starts with the last indexed UV triangulation and keeps the existing crease cuts. `mesh_depth` limits new refinement levels per pass. `max_triangles` caps the whole mesh. Check `converged`, `reason` and `check` before using `mesh`. An incomplete mesh has no comparison. Use `bounded=True` to request numerical full-triangle chord bounds as well.
 
 ## Check normal variation before meshing
 

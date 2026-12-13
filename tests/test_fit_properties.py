@@ -49,3 +49,24 @@ class PropertyMeshTests(unittest.TestCase):
             tessellate_to_properties(trim)
         with self.assertRaisesRegex(TypeError, "TrimmedSurface"):
             tessellate_to_properties(plane(), mass_tolerance=0.05)
+
+    def test_reuse_trim_boundary(self):
+        from unittest.mock import patch
+
+        trim = whole(cylinder())
+        with patch.object(trim, "tessellate", wraps=trim.tessellate) as build:
+            r = tessellate_to_properties(
+                trim, chord_tolerance=0.5, mass_tolerance=0.03, bounded=True
+            )
+        self.assertEqual(build.call_count, 1)
+        self.assertGreater(r.passes, 1)
+        self.assertTrue(r.converged)
+        self.assertLessEqual(r.mesh.error_bound, r.chord_tolerance)
+
+    def test_later_mesh_limit(self):
+        r = tessellate_to_properties(
+            whole(cylinder()), chord_tolerance=1.0, mass_tolerance=0.03, max_triangles=2
+        )
+        self.assertEqual(r.reason, "mesh_triangle_limit")
+        self.assertTrue(r.mesh.truncated)
+        self.assertIsNone(r.check)
