@@ -52,6 +52,20 @@ def tensor_field(bu, bv, net):
     return weights @ net.reshape(-1, 4)
 
 
+def indexed_field(bu, bv, nets, indices, runs=None):
+    """Evaluate a batch of equal-degree fields in the original sample order."""
+    if len(nets) == 1:
+        return tensor_field(bu, bv, nets[0])
+    n = len(bu)
+    weights = (bu[:, :, None] * bv[:, None, :]).reshape(n, 1, -1)
+    if runs is not None:
+        out = np.empty((n, 4))
+        for part, net in zip(runs, nets, strict=True):
+            out[part] = weights[part, 0] @ net.reshape(-1, 4)
+        return out
+    return (weights @ np.asarray(nets)[indices].reshape(n, -1, 4))[:, 0]
+
+
 class BezierCell:
     def __init__(self, layout, index, degrees, homogeneous):
         self.cell = layout.mesh.cells[index]
@@ -110,11 +124,8 @@ def evaluate(cells, indices, u, v, order):
     def field(i, j):
         if i > first.p or j > first.q:
             return np.zeros((len(s), 4))
-        if len(cells) == 1:
-            return tensor_field(bu[i], bv[j], first.derivative_net(i, j))
-        nets = np.asarray([cell.derivative_net(i, j) for cell in cells])
-        weights = (bu[i][:, :, None] * bv[j][:, None, :]).reshape(len(s), 1, -1)
-        return (weights @ nets[indices].reshape(len(s), -1, 4))[:, 0]
+        nets = [cell.derivative_net(i, j) for cell in cells]
+        return indexed_field(bu[i], bv[j], nets, indices)
 
     return rational_jet(field, order, origin)
 

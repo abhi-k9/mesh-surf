@@ -1,11 +1,12 @@
 """Replace one compact face profile by its locally refined cubic basis."""
 
+from itertools import pairwise
 from operator import index
 from typing import NamedTuple
 
 import numpy as np
 
-from ._bezier import bernstein, tensor_field
+from ._bezier import bernstein, indexed_field
 from ._lr import KnotMesh, Layout, Line, RefinementError, extraction, tensor_basis
 
 _KNOTS = (0.25,) * 3 + tuple(i / 16 for i in range(4, 13)) + (0.75,) * 3
@@ -91,20 +92,32 @@ class ChartBasis:
                 next_id += 1
         return ChartBasis(layout, scales, ids), created
 
-    def _rows(self, u, v, side):
+    def _blocks(self, u, v, side):
+        """Gather central samples once, including one-sided knot choices."""
         rows = np.flatnonzero((0.25 < u) & (u < 0.75) & (0.25 < v) & (v < 0.75))
-        if not len(rows):
-            return
-        idx = self.layout.index.locate(u[rows], v[rows], side, self.layout.mesh.domain)
-        order = np.argsort(idx, kind="stable")
-        for part in np.split(order, np.flatnonzero(np.diff(idx[order])) + 1):
-            i = idx[part[0]]
-            cell = self.layout.mesh.cells[i]
-            selected = rows[part]
-            s = (u[selected] - cell.u0) / (cell.u1 - cell.u0)
-            t = (v[selected] - cell.v0) / (cell.v1 - cell.v0)
-            keys = [k for k in self.layout.support[i] if k in self.ids]
-            yield i, keys, selected, s, t
+        # At most 131072 gathered bicubic coefficients per field.
+        for start in range(0, len(rows), 8192):
+            selected = rows[start : start + 8192]
+            x, y = u[selected], v[selected]
+            idx = self.layout.index.locate(x, y, side, self.layout.mesh.domain)
+            runs = None
+            if len(idx) == 1:
+                cells, inv = idx, None
+                a, b, c, d = self.layout.mesh.cells[idx[0]]
+            else:
+                cells, inv = np.unique(idx, return_inverse=True)
+                if len(cells) > 1 and len(idx) >= 128 * len(cells):
+                    # Keep the shared basis evaluation but contract each
+                    # dense run against one fixed net, avoiding a gather.
+                    order = np.argsort(inv, kind="stable")
+                    selected, x, y, inv = selected[order], x[order], y[order], inv[order]
+                    cuts = np.r_[0, np.flatnonzero(np.diff(inv)) + 1, len(inv)]
+                    runs = [slice(a, b) for a, b in pairwise(cuts)]
+                a, b, c, d = np.asarray([self.layout.mesh.cells[i] for i in cells])[inv].T
+            yield cells, inv, runs, selected, (x - a) / (b - a), (y - c) / (d - c)
+
+    def _keys(self, i):
+        return [k for k in self.layout.support[i] if k in self.ids]
 
     def _matrix(self, i, keys, du, dv):
         cache = i, du, dv
@@ -122,14 +135,21 @@ class ChartBasis:
 
     def add_fields(self, fields, u, v, values, order, side, detail):
         origin = detail.blend(values)
-        for i, keys, rows, s, t in self._rows(u, v, side):
+        for cells, inv, runs, rows, s, t in self._blocks(u, v, side):
             bu = [bernstein(s, 3 - d) for d in range(order + 1)]
             bv = [bernstein(t, 3 - d) for d in range(order + 1)]
-            for (du, dv), net in self.field_nets(i, keys, fields, values, origin, detail.gain):
-                fields[du, dv][rows] += tensor_field(bu[du], bv[dv], net)
+            nets = {ij: [] for ij in fields}
+            for i in cells:
+                for ij, net in self.field_nets(
+                    i, self._keys(i), fields, values, origin, detail.gain
+                ):
+                    nets[ij].append(net)
+            for (du, dv), group in nets.items():
+                fields[du, dv][rows] += indexed_field(bu[du], bv[dv], group, inv, runs)
 
     def add_basis(self, weights, u, v, side, detail):
-        for i, keys, _, s, t in self._rows(u, v, side):
+        for (i,), _, _, _, s, t in self._blocks(u, v, side):
+            keys = self._keys(i)
             b = np.outer(bernstein(s, 3), bernstein(t, 3)).ravel()
             influence = detail.gain * (self._matrix(i, keys, 0, 0) @ b)
             for k, x in zip(keys, influence):
