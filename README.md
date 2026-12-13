@@ -812,6 +812,8 @@ assert solid.volume == 792
 
 `solid_mass_properties(solid, density=1.0)` requires a successful classification and a positive mass per cubed model unit. Its `mass` and read-only XYZ `centroid` describe the triangle solid. The signed tetrahedron sum includes voids and islands. It uses exact fractions for the stored binary coordinates until conversion of the result to floats. Refine the source mesh to assess geometric error.
 
+`inertia` is a read-only symmetric 3×3 tensor about the mass centroid in model axes. Units are mass times squared model length. Off-diagonal entries use the negative product of inertia convention. Centralization and cavity subtraction happen before rounding. An unrepresentable mass or diagonal inertia raises `ArithmeticError`.
+
 ## Query points and signed distances
 
 Use `query_solid(solid, points)` after `classify_solid`. The report reuses its search tree across calls. For example, sample the three cubes above along their common X axis.

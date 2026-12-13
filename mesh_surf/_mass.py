@@ -17,6 +17,7 @@ class MassProperties:
 
     mass: float
     centroid: np.ndarray
+    inertia: np.ndarray
 
 
 def _density(value):
@@ -28,23 +29,33 @@ def _density(value):
     return Fraction(rho)
 
 
+_PAIRS = tuple((i, j) for i in range(3) for j in range(i, 3))
+
+
 def _tetrahedra(vertices, triangles):
     """Accumulate integer numerators per block for the signed tetrahedra (0,a,b,c)."""
-    total = np.full(4, Fraction(0), dtype=object)
+    total = np.full(10, Fraction(0), dtype=object)
     for start in range(0, len(triangles), 4096):
         faces = triangles[start : start + 4096]
         ids, indices = np.unique(faces.ravel(), return_inverse=True)
         xyz, h = lattice(vertices[ids].tolist())
         volume = 0
         first = [0] * 3
+        second = [0] * 6
         for i, j, k in indices.reshape(-1, 3).tolist():
             a, b, c = xyz[i], xyz[j], xyz[k]
             det = dot(a, cross(b, c))
             volume += det
+            sums = [a[d] + b[d] + c[d] for d in range(3)]
             for d in range(3):
-                first[d] += det * (a[d] + b[d] + c[d])
+                first[d] += det * sums[d]
+            # Tetrahedral barycentric products average 1/10 on
+            # the diagonal and 1/20 on distinct vertex pairs.
+            for entry, (u, v) in enumerate(_PAIRS):
+                second[entry] += det * (sums[u] * sums[v] + a[u] * a[v] + b[u] * b[v] + c[u] * c[v])
         total[0] += Fraction(volume, 6 * h**3)
-        total[1:] += [Fraction(x, 24 * h**4) for x in first]
+        total[1:4] += [Fraction(x, 24 * h**4) for x in first]
+        total[4:] += [Fraction(x, 120 * h**5) for x in second]
     return total
 
 
@@ -52,7 +63,15 @@ def _properties(integrals):
     m = integrals[0]
     if float(m) <= 0:
         raise ArithmeticError("nonpositive or unrepresentable mass")
-    return MassProperties(float(m), _freeze(np.asarray(integrals[1:] / m, dtype=float)))
+    center = integrals[1:4] / m
+    q = np.empty((3, 3), dtype=object)
+    for (i, j), raw in zip(_PAIRS, integrals[4:], strict=True):
+        q[i, j] = q[j, i] = raw - m * center[i] * center[j]
+    inertia = np.eye(3, dtype=int) * q.trace() - q
+    tensor = np.asarray(inertia, dtype=float)
+    if (tensor.diagonal() <= 0).any():
+        raise ArithmeticError("nonpositive or unrepresentable inertia")
+    return MassProperties(float(m), _freeze(np.asarray(center, dtype=float)), _freeze(tensor))
 
 
 def solid_mass_properties(solid, *, density=1.0):
