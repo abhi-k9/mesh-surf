@@ -15,6 +15,11 @@ class TrimSyncIssue:
 
     gap and error are measured separation and interpolation error. The
     two bounds are available for segments checked in bounded mode.
+    side names the affected input, when known. mesh_reason records the
+    underlying trim failure. normal_turn measures rotation along a seam,
+    normal_error the largest sampled facet deviation, both in radians.
+    normal_triangle gives the UV corners of the triangle containing the
+    largest sample, in normal_chart (-1 for panels) and normal_region.
     """
 
     reason: str
@@ -24,15 +29,20 @@ class TrimSyncIssue:
     error: float | None = None
     gap_bound: float | None = None
     chord_bound: float | None = None
+    side: str | None = None
+    mesh_reason: str | None = None
+    normal_turn: float | None = None
+    normal_error: float | None = None
+    normal_chart: int | None = None
+    normal_region: int | None = None
+    normal_triangle: tuple[tuple[float, float], ...] | None = None
 
 
 class SyncFailure(Exception):
     """Abort before exposing a partial weld."""
 
-    def __init__(
-        self, reason, edge=None, chord=None, gap=None, error=None, gap_bound=None, chord_bound=None
-    ):
-        self.issue = TrimSyncIssue(reason, edge, chord, gap, error, gap_bound, chord_bound)
+    def __init__(self, reason, *args, **details):
+        self.issue = TrimSyncIssue(reason, *args, **details)
         super().__init__(reason)
 
 
@@ -171,12 +181,20 @@ def _span(surfaces, sites, edge, offset, limits, remaining, bounds, normal_toler
                     else _midpoint(domain, a, b, start[i], end[i], min(gap_tol, chord_tol))
                 )
                 if mid is None:
+                    side = turn = None
+                    if turns:
+                        peak = int(turns[1][i] > turns[0][i])
+                        if turns[peak][i] > normal_tolerance:
+                            side = ("first", "second")[peak]
+                            turn = float(turns[peak][i])
                     raise SyncFailure(
                         issue or "correction",
                         edge,
                         offset + i,
                         *map(float, measured[i]),
                         *(() if upper is None else map(float, upper[i])),
+                        side=side,
+                        normal_turn=turn,
                     )
                 refined.append(mid)
             refined.append(b)

@@ -42,3 +42,13 @@ When the selected face is a single disk with a completely paired boundary, check
 | 0.05 | 824 | 62 | 0.049578 |
 
 Both pass bounded positional checks and solid classification with gap tolerance 0.01 and at most 1,000 triangles per face. This example does not guarantee convergence for arbitrary trims.
+
+## A missed angular peak
+
+Consider a degree (6, 1) extrusion with x = u, y = v and Bernstein heights (0, 0, 1/270, −1/360, 1/270, 0, 0). Its derivative in u is
+
+`u (u − 1/3) (u − 1/2) (u − 2/3) (u − 1)`.
+
+All seven samples on each initial triangle lie at roots of this polynomial. The two facets are horizontal. With chord tolerance 0.02, `bounded=True` and angular target 0.001 radians, the positional upper bound is about 0.01059 and the largest sampled angle is below 10⁻¹⁵ radians. A 1,001-point slice finds an angle of 0.004762 radians. The audit compares the analytic derivative formula with the evaluated normals.
+
+When diagnosing a failure, `normal_turn` on a shared chord and `normal_error` on a triangle are separate quantities. The latter describes only the samples on the last mesh. Even a successful report cannot rule out a peak between probes. A useful next experiment is to enclose the oriented cross product of the two derivative fields on each clipped Bézier cell, then test its direction against the allowed cone about the facet normal. Near a singularity that test should remain inconclusive until regularity can be established.

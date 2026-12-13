@@ -20,7 +20,27 @@ def bowl():
     )
 
 
+def missed_peak():
+    """A smooth extruded panel whose slope vanishes at every initial probe."""
+    heights = (0, 0, 1 / 270, -1 / 360, 1 / 270, 0, 0)
+    s = SplinePanel([[[i / 6, v, z] for v in (0, 1)] for i, z in enumerate(heights)], degree=(6, 1))
+    m = whole(s).tessellate(chord_tolerance=0.02, normal_tolerance=0.001, bounded=True)
+    assert not m.truncated and m.error_bound <= 0.02
+    # The first two triangles span the horizontal plane. An independent
+    # derivative polynomial supplies the true angular change along a slice.
+    u = np.linspace(0, 1, 1001)
+    slope = u * (u - 1 / 3) * (u - 0.5) * (u - 2 / 3) * (u - 1)
+    actual = np.arctan(np.abs(slope))
+    normal = s.normal(u, 0.5)
+    np.testing.assert_allclose(actual, np.arctan2(abs(normal[:, 0]), normal[:, 2]), atol=1e-15)
+    print(
+        f"degree six  measured {m.max_normal_error:.6g}  horizontal reference peak {actual.max():.6g} radians"
+    )
+    assert actual.max() > 0.0047
+
+
 def audit():
+    missed_peak()
     v = bowl()
     for tolerance in (0.2, 0.05, 0.01, 0.002):
         m = v.tessellate(chord_tolerance=tolerance, normals=True)
