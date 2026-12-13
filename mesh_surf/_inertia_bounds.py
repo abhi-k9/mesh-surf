@@ -8,9 +8,7 @@ import numpy as np
 from . import _centroid
 from ._bounds import Bounds
 from ._cell_bounds import _PAD
-
-_I, _J = np.triu_indices(3)
-_DIAG = _I == _J
+from ._covariance import _DIAG, _I, _J
 
 
 @dataclass(frozen=True, eq=False)
@@ -29,13 +27,6 @@ class InertiaBounds:
     @property
     def converged(self):
         return self.reason is None
-
-
-def covariance(variation):
-    # Variance around the true mean is at most the mean squared
-    # distance from any fixed site. Cauchy-Schwarz bounds mixed entries.
-    limit = variation[:, _I] * variation[:, _J] * (1 + 8 * _PAD)
-    return np.column_stack((np.where(_DIAG, 0.0, -limit), limit))
 
 
 def _outer(delta):
