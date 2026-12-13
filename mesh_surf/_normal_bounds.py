@@ -22,15 +22,27 @@ _CORNERS = np.indices((2, 2, 2)).reshape(3, -1).T.astype(bool)
 def _cone(box, face):
     """A forward circular cone is convex, so testing its eight generators suffices."""
     corners = np.where(_CORNERS, box.hi[:, None], box.lo[:, None])
-    axial = np.sum(corners * face[:, None], axis=2)
-    transverse = np.hypot.reduce(np.cross(corners, face[:, None]), axis=2)
-    angle = np.arctan2(transverse, axial).max(axis=1) + _PAD
-    # For a wider cap, interior directions can be worse than all vertices.
-    forward = np.where(angle < np.pi / 2, angle, np.pi)
+
+    def maximum(vectors, axis):
+        axial = np.sum(vectors * axis[:, None], axis=2)
+        transverse = np.hypot.reduce(np.cross(vectors, axis[:, None]), axis=2)
+        return np.arctan2(transverse, axial).max(axis=1) + _PAD
+
+    angle = maximum(corners, face)
     valid = (
         np.isfinite(angle) & np.all(box.lo <= box.hi, axis=1) & np.any(box.min_abs() > 0, axis=1)
     )
-    return np.where(valid, forward, np.inf)
+    # A wide spherical cap need not be convex. Center a second cap
+    # on the closest point of the box to zero. Its projection on every
+    # box vector is at least its own squared length, hence positive.
+    wide = np.flatnonzero(valid & (angle >= np.pi / 2))
+    if len(wide):
+        nearest = np.clip(0.0, box.lo[wide], box.hi[wide])
+        axis = nearest / np.hypot.reduce(nearest, axis=1)[:, None]
+        radius = maximum(corners[wide], axis)
+        turn = maximum(axis[:, None], face[wide])
+        angle[wide] = np.where(radius < np.pi / 2, np.minimum(np.pi, radius + turn), np.pi)
+    return np.where(valid, angle, np.inf)
 
 
 def _enclose(cells, uv, face):
