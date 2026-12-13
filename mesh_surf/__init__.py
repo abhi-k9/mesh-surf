@@ -14,7 +14,12 @@ from ._graph import (
     intersection_graph,
 )
 from ._intersect import Contact, IntersectionReport, SurfaceSite, intersections
-from ._mass import MassProperties, PrincipalInertia, solid_mass_properties
+from ._mass import (
+    MassProperties,
+    PrincipalInertia,
+    combine_mass_properties,
+    solid_mass_properties,
+)
 from ._normal_cone import NormalCone, normal_cone, normal_cones
 from ._paired import TrimSyncIssue
 from ._partition import (
@@ -97,6 +102,7 @@ __all__ = [
     "assemble_shell",
     "check_shell",
     "classify_solid",
+    "combine_mass_properties",
     "intersection_graph",
     "intersections",
     "normal_cone",

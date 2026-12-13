@@ -5,7 +5,12 @@ import unittest
 import numpy as np
 from numpy.testing import assert_array_equal
 
-from mesh_surf import check_shell, classify_solid, solid_mass_properties
+from mesh_surf import (
+    check_shell,
+    classify_solid,
+    combine_mass_properties,
+    solid_mass_properties,
+)
 
 if __package__:
     from .test_shell import OUTWARD, TETRA
@@ -113,3 +118,19 @@ class MassTests(unittest.TestCase):
         self.assertFalse(p.principal(relative_gap=0.5).isolated.any())
         with self.assertRaisesRegex(ValueError, "relative_gap"):
             p.principal(relative_gap=-1)
+
+    def test_assembly(self):
+        regions = (cube(1), cube(2, (5, 0, 0)), cube(1, (-5, 0, 0)))
+        parts = [
+            solid_mass_properties(solid(region), density=i + 1) for i, region in enumerate(regions)
+        ]
+        direct = solid_mass_properties(solid(*regions), density=[1, 2, 3])
+        nested = combine_mass_properties(parts[2], combine_mass_properties(*parts[:2]))
+        for p in (nested, combine_mass_properties(*parts)):
+            self.assertEqual(p.mass, direct.mass)
+            assert_array_equal(p.centroid, direct.centroid)
+            assert_array_equal(p.inertia, direct.inertia)
+        with self.assertRaises(ValueError):
+            combine_mass_properties()
+        with self.assertRaises(TypeError):
+            combine_mass_properties(parts[0], 1)
