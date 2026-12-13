@@ -238,3 +238,13 @@ class MotionTests(unittest.TestCase):
         self.assertEqual(p.limit_motion(steps=0).fraction, 0)
         r.apply()
         self.assertGreater(s.point(1, 1)[0], 0.25)
+
+    def test_total_search_budget(self):
+        p = plan_point_move(square(), (1, 1), [-1.5, 0, 0], relative=True)
+        r = p.limit_motion(steps=15, total_boxes=2)
+        self.assertTrue(r.budget_exhausted)
+        self.assertEqual(r.boxes_checked, 2)
+        self.assertEqual(r.fraction, 0.5)
+        self.assertTrue(r.check.clear)
+        with self.assertRaisesRegex(ValueError, "total_boxes"):
+            p.limit_motion(total_boxes=0)
