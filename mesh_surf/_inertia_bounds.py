@@ -9,6 +9,7 @@ from . import _centroid
 from ._bounds import Bounds
 from ._cell_bounds import _PAD
 from ._covariance import _DIAG, _I, _J
+from ._scalar import ScalarBounds
 
 
 @dataclass(frozen=True, eq=False)
@@ -23,6 +24,29 @@ class InertiaBounds:
     @property
     def width(self):
         return float(np.max(self.upper - self.lower))
+
+    def axis_moment(self, direction):
+        """Bound the moment about a line through the integration reference."""
+        if np.iscomplexobj(direction):
+            raise ValueError("direction must be real")
+        d = np.asarray(direction, dtype=float)
+        if d.shape != (3,) or not np.isfinite(d).all() or not d.any():
+            raise ValueError("direction must be a nonzero finite XYZ vector")
+        with np.errstate(all="ignore"):
+            d = d / max(abs(d))
+            coefficients = np.outer(d, d) / (d @ d)
+            scale = max(abs(self.lower).max(), abs(self.upper).max())
+            if not np.isfinite(scale):
+                return ScalarBounds(
+                    0.0, np.inf, self.elements_checked, self.reason or "unresolved_moments"
+                )
+            if scale == 0:
+                return ScalarBounds(0.0, 0.0, self.elements_checked, self.reason)
+            terms = Bounds(self.lower / scale, self.upper / scale) * coefficients
+            # Keep the full symmetric product including both mixed entries.
+            lo = max(0.0, float(np.nextafter((terms.lo.sum() - 8 * _PAD) * scale, 0.0)))
+            hi = float(np.nextafter((terms.hi.sum() + 8 * _PAD) * scale, np.inf))
+        return ScalarBounds(lo, hi, self.elements_checked, self.reason)
 
     def error_interval(self, tensor):
         """Bound Frobenius distance to a tensor in the same axes and units."""
