@@ -17,3 +17,5 @@ The method intersects two numerical enclosures. Cells crossing a knot or admitti
 ## Surface centroid
 
 Use the same UV mean site c and bound the displacement `D = P - P(c)`. For a lower density bound a, `E[JD] = a E[D] + E[(J-a)D]`. The first term uses the derivative-width estimate on position. The second uses the density range times a bound on mean absolute displacement. Divide their combined bound by the lower mean density and intersect with the full displacement range. When the density can vanish, retain the latter. This recovers the centroid of an affine planar triangle or rectangle to numerical precision on its initial cell.
+
+Weights affect both numerator and denominator of the centroid. At a trial coordinate t the smallest possible residual `sum(w (x-t))` uses the largest allowed area below t and the smallest above t. Solving for a zero preserves that dependence. A final residual divided by a conservative total-area endpoint keeps the enclosure valid even if iteration stops early. Negating x gives the upper endpoint.

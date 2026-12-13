@@ -72,21 +72,42 @@ def priority(values):
     return np.where(np.isfinite(cost), cost, np.inf)
 
 
+def _minimum_mean(x, a, b):
+    """Bound the smallest weighted mean with independently uncertain weights."""
+    # At a trial center t, minimize sum(w * (x-t)) by selecting the
+    # larger weight to its left. Newton updates solve that piecewise
+    # linear residual. A final residual bound works even before convergence.
+    total = fsum(b)
+    minimum = fsum(a)
+    t = fsum(b * x) / total
+    for _ in range(4):
+        w = np.where(x < t, b, a)
+        next_t = fsum(w * x) / fsum(w)
+        if t == next_t:
+            break
+        t = next_t
+    delta = x - t
+    w = np.where(delta < 0, b, a)
+    residual = fsum(w * delta) - _PAD * fsum(w * (abs(x) + abs(t)))
+    return max(x.min(), t + residual / (total if residual >= 0 else minimum) - _PAD * abs(t))
+
+
 def summarize(origin, values, checked, previous):
-    area = Bounds(values[:, :1], values[:, 1:2])
-    den = Bounds(fsum(area.lo[:, 0]), fsum(area.hi[:, 0]))
-    if den.lo <= 0 or not np.isfinite(values).all():
+    # Normalize positions and weights before forming any products.
+    a, b = values[:, 0], values[:, 1]
+    if not np.isfinite(values).all() or not np.any(a > 0):
         lo, hi = np.full(3, -np.inf), np.full(3, np.inf)
     else:
-        bounds = Bounds(values[:, 2:5], values[:, 5:])
-        moment = bounds * (area / den)
-        pad = _PAD * bounds.max_abs().max(axis=0)
-        lo = origin + np.maximum(
-            bounds.lo.min(axis=0), np.array(list(map(fsum, moment.lo.T))) - pad
-        )
-        hi = origin + np.minimum(
-            bounds.hi.max(axis=0), np.array(list(map(fsum, moment.hi.T))) + pad
-        )
+        scale = b.max()
+        a, b = a / scale, b / scale
+        size = np.abs(values[:, 2:]).max(axis=0)
+        coords = values[:, 2:] / np.where(size > 0, size, 1)
+        if fsum(a) == 0:
+            lo, hi = coords[:, :3].min(axis=0), coords[:, 3:].max(axis=0)
+        else:
+            lo = [_minimum_mean(x, a, b) for x in coords[:, :3].T]
+            hi = [-_minimum_mean(-x, a, b) for x in coords[:, 3:].T]
+        lo, hi = origin + lo * size[:3], origin + hi * size[3:]
         lo, hi = np.nextafter(lo, -np.inf), np.nextafter(hi, np.inf)
     if previous is not None:
         lo, hi = np.maximum(lo, previous.lower), np.minimum(hi, previous.upper)
