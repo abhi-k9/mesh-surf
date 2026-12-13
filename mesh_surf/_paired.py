@@ -11,29 +11,36 @@ from ._trace_domain import Domain
 
 @dataclass(frozen=True)
 class TrimSyncIssue:
-    """A failed synchronization check. Distances use model units."""
+    """A failed synchronization check, with distances in model units.
+
+    gap is a measured separation. gap_bound is the numerical upper bound
+    when the failed chord has been checked in bounded mode.
+    """
 
     reason: str
     edge: int | None = None
     chord: int | None = None
     gap: float | None = None
     error: float | None = None
+    gap_bound: float | None = None
 
 
 class SyncFailure(Exception):
     """Abort before exposing a partial weld."""
 
-    def __init__(self, reason, edge=None, chord=None, gap=None, error=None):
-        self.issue = TrimSyncIssue(reason, edge, chord, gap, error)
+    def __init__(self, reason, edge=None, chord=None, gap=None, error=None, gap_bound=None):
+        self.issue = TrimSyncIssue(reason, edge, chord, gap, error, gap_bound)
         super().__init__(reason)
 
 
 _T = np.linspace(0, 1, 5)[None, :, None]
 
 
-def samples(surface, chart, starts, ends, *, frame):
-    """Evaluate both vertices and three interior points per UV chord."""
-    uv = (1 - _T) * np.asarray(starts)[:, None] + _T * np.asarray(ends)[:, None]
+def samples(surface, chart, starts, ends, *, frame, t=_T):
+    """Evaluate paired UV chords at the same fractions in the shared frame."""
+    a, b = np.asarray(starts)[:, None], np.asarray(ends)[:, None]
+    # Keep roundoff on a constant axis from moving a probe off its knot.
+    uv = np.clip((1 - t) * a + t * b, np.minimum(a, b), np.maximum(a, b))
     args = () if chart is None else (chart,)
     local = surface._evaluate(*args, *uv.transpose(2, 0, 1), "++", 0, local=True)[0]
     return local + (surface._origin - frame)
@@ -81,15 +88,17 @@ def _midpoint(domain, a, b, p, q, tol):
     return trial.contact
 
 
-def _span(surfaces, sites, edge, offset, limits, remaining):
+def _span(surfaces, sites, edge, offset, limits, remaining, bounds):
     gap_tol, chord_tol, depth = limits
     charts = sites[0].first.chart, sites[0].second.chart
     domain = Domain(surfaces, charts)
     level = 0
     while True:
-        values = []
+        values, paths = [], []
         for surface, chart, side in zip(surfaces, charts, ("first", "second"), strict=True):
             uv = np.array([getattr(site, side).uv for site in sites])
+            if bounds is not None:
+                paths.append(np.stack((uv[:-1], uv[1:]), axis=1))
             values.append(samples(surface, chart, uv[:-1], uv[1:], frame=domain.origin))
         gap, error, start, end = measure(*values)
         # Graph vertices are fixed. Moving one in isolation could disconnect
@@ -100,7 +109,25 @@ def _span(surfaces, sites, edge, offset, limits, remaining):
             raise SyncFailure(
                 "vertex_gap", edge, offset + int(i), float(gap[i, 4 * j]), float(error[i, 4 * j])
             )
-        bad = (gap.max(axis=1) > gap_tol) | (error.max(axis=1) > chord_tol)
+        upper = None
+        measured = gap.max(axis=1)
+        if bounds is not None:
+            keys = tuple(-1 if c is None else c for c in charts)
+            upper, measured, floor = bounds.enclose(keys, paths, gap, gap_tol)
+            # All endpoints survive subsequent paired refinement.
+            fixed = np.nextafter(gap[:, ::4].max(axis=1) + floor, np.inf)
+            if (fixed > gap_tol).any():
+                i = int(np.flatnonzero(fixed > gap_tol)[0])
+                raise SyncFailure(
+                    "bound_precision",
+                    edge,
+                    offset + i,
+                    float(measured[i]),
+                    float(error[i].max()),
+                    float(upper[i]),
+                )
+        tested = measured if upper is None else upper
+        bad = (tested > gap_tol) | (error.max(axis=1) > chord_tol)
         if not bad.any():
             return sites
         count = int(bad.sum())
@@ -118,8 +145,9 @@ def _span(surfaces, sites, edge, offset, limits, remaining):
                         issue or "correction",
                         edge,
                         offset + i,
-                        float(gap[i].max()),
+                        float(measured[i]),
                         float(error[i].max()),
+                        None if upper is None else float(upper[i]),
                     )
                 refined.append(mid)
             refined.append(b)
@@ -128,7 +156,7 @@ def _span(surfaces, sites, edge, offset, limits, remaining):
         level += 1
 
 
-def refine_graph(surfaces, graph, shared, limits, budget):
+def refine_graph(surfaces, graph, shared, limits, budget, bounds=None):
     """Only replace synchronized edges. Preserve endpoints and span changes."""
     edges = list(graph.edges)
     total = sum(len(s) - 1 for i in shared for s in edges[i].spans)
@@ -139,7 +167,7 @@ def refine_graph(surfaces, graph, shared, limits, budget):
         spans = []
         offset = 0
         for sites in edges[i].spans:
-            new = _span(surfaces, sites, i, offset, limits, budget - total)
+            new = _span(surfaces, sites, i, offset, limits, budget - total, bounds)
             total += len(new) - len(sites)
             offset += len(new) - 1
             spans.append(new)

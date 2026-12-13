@@ -17,11 +17,11 @@ g(t)=\|A(t)-B(t)\|,\qquad
 e(t)=\max\big(\|A(t)-L(t)\|,\|B(t)-L(t)\|\big).
 $$
 
-`gap_tolerance` limits $g$ and `chord_tolerance` limits $e$, both in model units. The second tolerance also applies to the [interior mesh probes](trim.md). Passing `bounded=True` also requires a [full-triangle bound](tessellation_bounds.md) on each mesh. The gap between the two parameterized traces is still sampled, even then. The seam's `vertex_gap` is the largest separation of the original evaluated endpoints before sharing the average. `max_gap` includes interior samples. After welding, looking only at the output vertices would always give zero separation.
+`gap_tolerance` limits $g$ and `chord_tolerance` limits $e$, both in model units. The second tolerance also applies to the [interior mesh probes](trim.md). Passing `bounded=True` also requires a [full-triangle bound](tessellation_bounds.md) on each mesh. This option also checks an [upper bound on the trace gap](seam_bounds.md) over each shared chord. The seam's `vertex_gap` is the largest separation of the original evaluated endpoints before sharing the average. `max_gap` includes interior samples. After welding, looking only at the output vertices would always give zero separation.
 
 The [shared coordinate frame](contact_precision.md) keeps the gap and chord checks local. Before committing the mesh, round the common endpoints to world XYZ, translate those endpoints back and repeat the chord check. Each endpoint must also be within both tolerances of each incident trace.
 
-Interpolated UVs are a correspondence inherited from the graph. A gap here measures disagreement under that correspondence. It can be positive even when the two traces cover the same set of model points. It is neither a closest-point distance nor a general upper bound on separation between samples.
+Interpolated UVs are a correspondence inherited from the graph. A gap here measures disagreement under that correspondence. It can be positive even when the two traces cover the same set of model points. It depends on the parameter correspondence. Use `gap_bound` for a numerical upper bound between samples.
 
 ## Pairing and refinement
 
@@ -63,14 +63,14 @@ The audit also checks six weight ratios from 0.35 to 5 in both operand orders. S
 
 ## Interpreting failures
 
-Invalid numeric options, stale views, self queries and incompatible graph inputs raise an exception. A synchronization issue returns both meshes as `None`. Inspect the first issue's `reason` and, where available, its `edge`, `chord`, `gap` and `error`. Chords are numbered in graph order at the current refinement pass.
+Invalid numeric options, stale views, self queries and incompatible graph inputs raise an exception. A synchronization issue returns both meshes as `None`. Inspect the first issue's `reason` and, where available, its `edge`, `chord`, `gap`, `gap_bound` and `error`. The measured `gap` can meet the tolerance while `gap_bound` still requires refinement. Chords are numbered in graph order at the current refinement pass.
 
 | Reason | What to inspect |
 | --- | --- |
 | `no_shared_edge`, `ambiguous_bank` | Select regions sharing a complete edge, with one bank per surface. |
 | `vertex_gap`, `correction`, `boundary_gap`, `junction_gap` | Check the paired sites, tangent conditioning and tracing tolerance. Retrace more finely if needed. |
 | `position_precision` | A rounded seam fails the endpoint or chord test, or a stored vertex fails the [mesh check](tessellation_precision.md). In the latter case `edge` is `None` and `error` is the largest corner residual. Use a local model origin or review the output tolerance. |
-| `bound_precision` | A retained corner or the model scale leaves too little margin for a numerical bound. Inspect `error` and review the tolerance. |
+| `bound_precision` | A retained endpoint or the model scale leaves too little margin for a numerical bound. Inspect `gap_bound` on a paired chord or `error` for a face mesh and review the tolerance. |
 | `depth_limit`, `segment_limit`, `mesh_limit` | Check the reported residuals and available refinement budget. For an incomplete bounded mesh, `error` reports its maximum upper bound when available. |
 | `partition`, `topology`, `boundary`, `disconnected`, `junction`, `triangulation` | Inspect the topology and UV precision. A refined polygon or correspondence could not be validated. |
 

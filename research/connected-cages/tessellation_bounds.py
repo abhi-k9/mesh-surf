@@ -126,6 +126,7 @@ def seam():
     assert not r.issues
     assert max(r.first.error_bound, r.second.error_bound) <= 0.02
     x, gap = exact(r.seams[0].spans[0], 3)
+    assert np.all(gap <= r.seams[0].gap_bounds) and r.gap_bound <= 0.004533
     print(f"Seam  {len(x) - 1} chords  sampled gap {r.max_gap:.10g}  continuous {gap.max():.10g}")
 
 
