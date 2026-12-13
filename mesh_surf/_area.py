@@ -186,25 +186,39 @@ def _area_width(values):
     return values[:, 1] - values[:, 0]
 
 
-def _integrate(
-    elements, labels, evaluate, tolerance, depth, limit, split, summary, priority, joint=None
-):
+@dataclass(frozen=True)
+class _Partition:
+    """Active leaves and total work, including discarded directional trials."""
+
+    elements: np.ndarray
+    labels: np.ndarray
+    values: np.ndarray
+    levels: np.ndarray
+    checked: int
+
+    @classmethod
+    def initial(cls, elements, labels, evaluate, limit):
+        n = len(elements)
+        if n > limit:
+            raise ValueError("max_elements is too small for the initial cells")
+        return cls(elements, labels, evaluate(elements, labels), np.zeros(n, dtype=int), n)
+
+
+def _integrate(state, evaluate, depth, limit, split, summary, priority, done, previous=None):
     trials = 6 if split is _bisect_triangles else 4
-    n = len(elements)
-    if n > limit:
-        raise ValueError("max_elements is too small for the initial cells")
-    values = evaluate(elements, labels)
-    levels = np.zeros(n, dtype=int)
-    checked = n
-    best = None
+    elements, labels = state.elements, state.labels
+    values, levels, checked = state.values, state.levels, state.checked
+    best = previous
+
+    def finish(reason=None):
+        result = best if reason is None else replace(best, reason=reason)
+        return result, _Partition(elements, labels, values, levels, checked)
+
     blocked = False
     while True:
         best = summary(values, checked, best)
-        if joint is not None:
-            if not best.unmet:
-                return best
-        elif tolerance is None or best.width <= tolerance:
-            return best
+        if done(best):
+            return finish()
         pending = np.flatnonzero(levels < depth)
         if elements.ndim == 3:
             a, b = elements[pending].transpose(1, 0, 2)
@@ -217,10 +231,10 @@ def _integrate(
                 # All remaining rectangles have just one usable direction.
                 trials = 2
         if not len(pending):
-            return replace(best, reason="parameter_precision" if blocked else "depth_limit")
+            return finish("parameter_precision" if blocked else "depth_limit")
         capacity = (limit - checked) // (2 if split is _halves else trials)
         if capacity < 1:
-            return replace(best, reason="element_limit")
+            return finish("element_limit")
         widths = priority(values[pending])
         # Prefer the largest contributions to global uncertainty.
         chosen = np.flatnonzero(widths >= widths.max() * 0.25)
@@ -234,7 +248,7 @@ def _integrate(
                 # The remaining budget may fit another, one-axis element.
                 small = np.flatnonzero(available[ok] == 1)
                 if not len(small):
-                    return replace(best, reason="element_limit")
+                    return finish("element_limit")
                 chosen = small[[widths[small].argmax()]]
             else:
                 chosen = chosen[fits]
@@ -446,16 +460,13 @@ def _integral(
         )
     if joint is not None:
         summary, priority = partial(joint.summarize, surface._origin), joint.priority
+
+    def done(result):
+        if joint is not None:
+            return not result.unmet
+        return area_tolerance is None or result.width <= area_tolerance
+
     with np.errstate(all="ignore"):
-        return _integrate(
-            elements,
-            labels,
-            evaluate,
-            area_tolerance,
-            depth,
-            limit,
-            split,
-            summary,
-            priority,
-            joint,
-        )
+        state = _Partition.initial(elements, labels, evaluate, limit)
+        result, _ = _integrate(state, evaluate, depth, limit, split, summary, priority, done)
+        return result
