@@ -84,13 +84,15 @@ def _preview(surface, ids, displacements, rows, requested, rank):
     )
 
 
-def plan_point_move(surface, site, target, *, controls=None, relative=False):
-    """Move a point to target with minimum summed squared control movement.
+def plan_point_move(surface, site, target, *, controls=None, relative=False, stiffness=None):
+    """Move a point to target with minimum weighted squared control movement.
 
     A site is (chart,u,v) for a connected cage or (u,v) for a panel.
     Restrict the available degrees of freedom with an iterable of control IDs.
     """
-    return plan_point_moves(surface, [site], [target], controls=controls, relative=relative)
+    return plan_point_moves(
+        surface, [site], [target], controls=controls, relative=relative, stiffness=stiffness
+    )
 
 
 def _solve(matrix, delta):
@@ -107,7 +109,7 @@ def _solve(matrix, delta):
     return motion, int(rank)
 
 
-def plan_point_moves(surface, sites, targets, *, controls=None, relative=False):
+def plan_point_moves(surface, sites, targets, *, controls=None, relative=False, stiffness=None):
     """Simultaneously move several points. A zero relative vector pins a point."""
     if not isinstance(surface, (SplineMesh, SplinePanel)):
         raise TypeError("expected a SplineMesh or SplinePanel")
@@ -127,7 +129,15 @@ def plan_point_moves(surface, sites, targets, *, controls=None, relative=False):
     ids = sorted({i for row in rows for i in row})
     if not ids:
         raise RefinementError("no selected control influences the point")
-    matrix = np.array([[row.get(i, 0) for i in ids] for row in rows])
+    cost = {} if stiffness is None else dict(stiffness)
+    for i, value in cost.items():
+        _key(surface, i)
+        cost[i] = float(value)
+        if not np.isfinite(cost[i]) or cost[i] <= 0:
+            raise ValueError("stiffness must be finite and positive")
+    # Solve for sqrt(cost) times the displacements in Euclidean coordinates.
+    freedom = 1 / np.sqrt([cost.get(i, 1.0) for i in ids])
+    matrix = np.array([[row.get(i, 0) for i in ids] for row in rows]) * freedom
     try:
         with np.errstate(over="raise", invalid="raise", divide="raise"):
             delta = (
@@ -136,6 +146,6 @@ def plan_point_moves(surface, sites, targets, *, controls=None, relative=False):
                 else targets - np.array([surface.point(*site) for site in sites])
             )
             motion, rank = _solve(matrix, delta)
-            return _preview(surface, ids, motion, rows, delta, rank)
+            return _preview(surface, ids, motion * freedom[:, None], rows, delta, rank)
     except (FloatingPointError, np.linalg.LinAlgError) as exc:
         raise RefinementError("point move exceeds floating-point range") from exc

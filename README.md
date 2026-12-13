@@ -95,6 +95,8 @@ Set `relative=True` to supply an XYZ displacement directly. This preserves offse
 
 A weakly influencing control may need to travel much farther than the requested point. Use `move.apply(max_motion=..., max_residual=...)` to cap control travel and missed target distance independently in model units. Either limit can be omitted. A rejected plan leaves the cage unchanged.
 
+Both planners take `stiffness={control_id: cost, ...}`. A positive finite cost multiplies the squared travel of that control. Unlisted controls have cost 1. Use higher costs to favor local detail over shared cage vertices, or exclude IDs with `controls` to lock them completely.
+
 ### Evaluate a point, tangents and normal together
 
 Call `frame(chart, u, v)` on a connected mesh or `frame(u, v)` on a panel. Trimmed views accept the same arguments as their source. The returned `SurfaceFrame` holds four XYZ arrays with the broadcast shape of the parameters.
