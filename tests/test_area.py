@@ -4,18 +4,20 @@ import unittest
 
 import numpy as np
 
-from mesh_surf import SplinePanel, surface_area
+from mesh_surf import SplinePanel, TrimmedSurface, surface_area
 
 if __package__:
     from .test_creases import ridge
     from .test_panel import cylinder
-    from .test_spatial import sheet
+    from .test_spatial import bowl, plane, sheet
     from .test_spline_mesh import mixed
+    from .test_trim import partition, whole
 else:
     from test_creases import ridge
     from test_panel import cylinder
-    from test_spatial import sheet
+    from test_spatial import bowl, plane, sheet
     from test_spline_mesh import mixed
+    from test_trim import partition, whole
 
 
 class AreaTests(unittest.TestCase):
@@ -76,3 +78,24 @@ class AreaTests(unittest.TestCase):
             surface_area(mesh, (0.1, 0.5, 0.1, 0.8))
         with self.assertRaisesRegex(ValueError, "max_elements"):
             surface_area(mesh, max_elements=2)
+
+    def test_retained_hole_and_complement(self):
+        s = plane()
+        report = partition(s, bowl(-0.04))
+        outside = TrimmedSurface(s, report, keep=report.locate(0, 0))
+        r = surface_area(outside)
+        self.contains(r, outside.regions[0].uv_area)
+        self.assertLess(r.width, 1e-9)
+        self.contains(surface_area(TrimmedSurface(s, report, keep=[0, 1])), 1.0)
+        with self.assertRaisesRegex(ValueError, "domain"):
+            surface_area(outside, chart=0)
+        s.set_control_point(next(iter(s.control_points)), [0, 0, 0.2])
+        with self.assertRaisesRegex(ValueError, "stale"):
+            surface_area(outside)
+
+    def test_curved_trim_subdivision(self):
+        s = whole(cylinder())
+        r = surface_area(s, area_tolerance=0.3)
+        self.assertTrue(r.converged)
+        self.contains(r, np.pi / 2)
+        self.assertGreater(r.elements_checked, 2)

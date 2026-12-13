@@ -5,11 +5,13 @@ from math import fsum
 
 import numpy as np
 
-from ._cell_bounds import native_cells, overlaps
+from ._bounds import Bounds
+from ._cell_bounds import _PAD, native_cells, overlaps
 from ._normal_bounds import _cross_box
 from ._normal_cone import _window
 from ._spatial import count
-from ._tessellate import _groups
+from ._tessellate import _coarse, _groups
+from ._trim import TrimmedSurface
 from .spline_mesh import SplineMesh
 
 
@@ -76,7 +78,36 @@ def _quarters(boxes):
     return np.stack((a, b), axis=2).reshape(-1, 2, 2)
 
 
-def _integrate(elements, labels, evaluate, tolerance, depth, limit):
+def _triangle_children(tri):
+    """Keep outward UV intervals for true edge midpoints during integration."""
+    other = tri[:, [1, 2, 0]]
+    mid = tri * 0.5 + other * 0.5
+    # Allow a rounding step for the sum and underflow of each half.
+    for _ in range(2):
+        mid = np.nextafter(mid, np.array([-np.inf, np.inf])[:, None])
+    mid = np.clip(mid, np.minimum(tri, other), np.maximum(tri, other))
+    sites = np.concatenate((tri, mid), axis=1)
+    pattern = [[0, 3, 5], [3, 1, 4], [5, 4, 2], [3, 4, 5]]
+    return sites[:, pattern].reshape(-1, 3, 2, 2)
+
+
+def _triangle_measure(cells, tri):
+    # Bound the fraction of the UV box occupied by this triangle. The
+    # Jacobian interval may include exterior values, but only retained
+    # parameter area contributes to the integral.
+    lo, hi = tri[:, :, 0].min(axis=1), tri[:, :, 1].max(axis=1)
+    spans = hi - lo
+    if np.any(spans <= 0):
+        raise ValueError("trim triangle collapses in parameter space")
+    norm = (tri - lo[:, None, None]) / spans[:, None, None]
+    coords = Bounds(norm[:, :, 0] - _PAD, norm[:, :, 1] + _PAD)
+    a, b = coords[:, 1] - coords[:, 0], coords[:, 2] - coords[:, 0]
+    det = a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0]
+    fraction = np.column_stack((det.min_abs(), det.max_abs())) * 0.5
+    return _measure(cells, np.stack((lo, hi), axis=1)) * fraction
+
+
+def _integrate(elements, labels, evaluate, tolerance, depth, limit, split):
     n = len(elements)
     if n > limit:
         raise ValueError("max_elements is too small for the initial cells")
@@ -103,8 +134,8 @@ def _integrate(elements, labels, evaluate, tolerance, depth, limit):
         if len(chosen) > capacity:
             chosen = chosen[np.argsort(-widths[chosen], kind="stable")[:capacity]]
         rows = pending[chosen]
-        children = _quarters(elements[rows])
-        if (children[:, 0] >= children[:, 1]).any():
+        children = split(elements[rows])
+        if split is _quarters and (children[:, 0] >= children[:, 1]).any():
             return AreaBounds(*best, checked, "parameter_precision")
         keep = np.ones(len(elements), dtype=bool)
         keep[rows] = False
@@ -119,7 +150,7 @@ def _integrate(elements, labels, evaluate, tolerance, depth, limit):
 def surface_area(
     surface, bounds=None, *, chart=None, area_tolerance=None, max_depth=8, max_elements=100000
 ):
-    """Enclose area over a panel, mesh or one mesh chart in native coordinates.
+    """Enclose area over a trim, panel, mesh or one mesh chart in native coordinates.
 
     Integrates the absolute Jacobian. Overlapping parameter regions count
     with multiplicity. No tessellation or direction of projection is needed.
@@ -130,25 +161,36 @@ def surface_area(
         area_tolerance = float(area_tolerance)
     depth = count(max_depth, "max_depth")
     limit = count(max_elements, "max_elements")
-    if isinstance(surface, SplineMesh) and chart is None and bounds is None:
+    trimmed = isinstance(surface, TrimmedSurface)
+    if trimmed:
+        if chart is not None or bounds is not None:
+            raise ValueError("a trim already selects its domain")
+        surface._check()
+        _, uv, labels, _ = _coarse(zip(surface._keep, surface.regions, strict=True), limit)
+        elements = np.repeat(uv[:, :, None, :], 2, axis=2)
+        selected = None if labels[0] == -1 else np.unique(labels)
+        surface = surface.surface
+    elif isinstance(surface, SplineMesh) and chart is None and bounds is None:
         selected = None
         rect = np.array((0.0, 1.0, 0.0, 1.0))
     else:
         selected, rect = _window(surface, bounds, chart)
     cells = native_cells(surface, selected, surface._origin, second_order=False)
-    roots = {key: _roots(group, rect) for key, group in cells.items()}
-    labels = np.concatenate(
-        [np.full(len(boxes), key, dtype=np.intp) for key, boxes in roots.items()]
-    )
-    elements = np.concatenate(list(roots.values()))
+    if not trimmed:
+        roots = {key: _roots(group, rect) for key, group in cells.items()}
+        labels = np.concatenate(
+            [np.full(len(boxes), key, dtype=np.intp) for key, boxes in roots.items()]
+        )
+        elements = np.concatenate(list(roots.values()))
+    measure, split = (_triangle_measure, _triangle_children) if trimmed else (_measure, _quarters)
 
     def evaluate(boxes, owners):
         result = np.empty((len(boxes), 2))
         for key, group in _groups(owners):
             for i in range(0, len(group), 512):
                 rows = group[i : i + 512]
-                result[rows] = _measure(cells[key], boxes[rows])
+                result[rows] = measure(cells[key], boxes[rows])
         return result
 
     with np.errstate(all="ignore"):
-        return _integrate(elements, labels, evaluate, area_tolerance, depth, limit)
+        return _integrate(elements, labels, evaluate, area_tolerance, depth, limit, split)
