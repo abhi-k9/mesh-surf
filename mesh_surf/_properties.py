@@ -29,6 +29,7 @@ class SurfaceProperties:
     mass: ScalarBounds
     centroid: _centroid.CentroidBounds
     inertia: _inertia_bounds.InertiaBounds
+    principal: _inertia_bounds.PrincipalBounds
     unmet: tuple[str, ...]
     reason: str | None = None
 
@@ -78,7 +79,14 @@ class _Joint:
             local=local,
         )
         mass = sheet_mass(area, self.density)
-        entries = {"area": area, "mass": mass, "centroid": center, "inertia": inertia}
+        principal = inertia.principal()
+        entries = {
+            "principal": principal,
+            "area": area,
+            "mass": mass,
+            "centroid": center,
+            "inertia": inertia,
+        }
         self.active = tuple(k for k, t in self.targets.items() if entries[k].width > t)
         # Use a dimensionless ratio so model units cannot dominate a joint
         # decision. Normalize before weighting to handle extreme targets.
@@ -88,7 +96,13 @@ class _Joint:
             k: r / worst if np.isfinite(worst) else float(np.isinf(r)) for k, r in ratios.items()
         }
         return SurfaceProperties(
-            area, mass, center, inertia, self.active, center.reason or inertia.reason or mass.reason
+            area,
+            mass,
+            center,
+            inertia,
+            principal,
+            self.active,
+            center.reason or inertia.reason or mass.reason,
         )
 
     def priority(self, values):
@@ -123,6 +137,7 @@ def surface_properties(
     mass_tolerance=None,
     centroid_tolerance=None,
     inertia_tolerance=None,
+    principal_tolerance=None,
     max_depth=8,
     max_elements=100000,
     subdivision="quarters",
@@ -136,6 +151,7 @@ def surface_properties(
         mass_tolerance=mass_tolerance,
         centroid_tolerance=centroid_tolerance,
         inertia_tolerance=inertia_tolerance,
+        principal_tolerance=principal_tolerance,
         max_depth=max_depth,
         max_elements=max_elements,
     )
@@ -272,6 +288,7 @@ class SurfaceIntegration:
         mass_tolerance=None,
         centroid_tolerance=None,
         inertia_tolerance=None,
+        principal_tolerance=None,
         max_depth=8,
         max_elements=100000,
     ):
@@ -283,6 +300,7 @@ class SurfaceIntegration:
             "mass": mass_tolerance,
             "centroid": centroid_tolerance,
             "inertia": inertia_tolerance,
+            "principal": principal_tolerance,
         }
         joint = _Joint(about, density, targets)
         depth = count(max_depth, "max_depth")
