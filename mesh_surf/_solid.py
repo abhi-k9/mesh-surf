@@ -67,6 +67,14 @@ class SolidReport(CornerAngles):
         return self.reason is None
 
     @property
+    def error_bounds(self):
+        return self.shell.error_bounds
+
+    @property
+    def error_bound(self):
+        return self.shell.error_bound
+
+    @property
     def normal_bounds(self):
         """Orientation reversals preserve each face's angular error."""
         return self.shell.normal_bounds

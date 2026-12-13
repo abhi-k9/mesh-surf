@@ -162,3 +162,15 @@ class NormalBoundTests(unittest.TestCase):
         self.assertIsNone(assemble_shell(tagged[0], meshes[1]).normal_bound)
         with self.assertRaisesRegex(ValueError, "normal_bounds"):
             assemble_shell(replace(tagged[0], normal_bounds=[-1.0, 0.0]))
+
+    def test_position_bounds_follow_only_moved_corners(self):
+        meshes, joins = box()
+        parts = [replace(m, error_bounds=np.full(2, 0.002)) for m in meshes]
+        parts[-1].vertices[1, 0] = 0.01
+        shell = assemble_shell(*parts, joins=joins, tolerance=0.011)
+        self.assertAlmostEqual(shell.error_bound, 0.012)
+        self.assertEqual(np.count_nonzero(shell.error_bounds > 0.002), 1)
+        self.assertFalse(shell.error_bounds.flags.writeable)
+        self.assertEqual(classify_solid(shell).error_bound, shell.error_bound)
+        self.assertTrue((parts[-1].error_bounds == 0.002).all())
+        self.assertIsNone(assemble_shell(*meshes).error_bound)

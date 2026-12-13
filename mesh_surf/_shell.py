@@ -83,6 +83,12 @@ class ShellReport(CornerAngles):
     corner_normals: np.ndarray | None = None
     crease_edges: np.ndarray | None = None
     normal_bounds: np.ndarray | None = None
+    error_bounds: np.ndarray | None = None
+
+    @property
+    def error_bound(self):
+        """Largest positional bound after joins in model units."""
+        return None if self.error_bounds is None else float(self.error_bounds.max())
 
     @property
     def normal_bound(self):
@@ -272,6 +278,13 @@ def _joined_bounds(meshes, maps, vertices, field):
             tri = mesh.triangles[affected]
             old = mesh.vertices[tri]
             new = vertices[ids[tri]]
+            if field == "error_bounds":
+                # The displacement of each barycentric interpolant is
+                # bounded by the largest displacement of any of its corners.
+                shift = np.hypot.reduce(new - old, axis=2).max(axis=1)
+                values[affected] = np.nextafter(values[affected] + shift, np.inf)
+                pieces.append(values)
+                continue
             # Compare in the original winding. Reorienting both normal
             # fields later preserves their spherical distance.
             a, b, c = old.transpose(1, 0, 2)
@@ -352,5 +365,6 @@ def assemble_shell(*parts, joins=(), tolerance=1e-8):
         max_join_gap=gap,
         corner_normals=normals,
         crease_edges=creases,
+        error_bounds=_joined_bounds(meshes, maps, vertices, "error_bounds"),
         normal_bounds=_joined_bounds(meshes, maps, vertices, "normal_bounds"),
     )
