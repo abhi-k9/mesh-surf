@@ -4,6 +4,7 @@ from ._area import AreaBounds, surface_area, surface_centroid, surface_inertia
 from ._bezier import SurfaceFrame
 from ._bounded_projection import BoundedProjection, project_trimmed_bounded
 from ._centroid import CentroidBounds
+from ._chart_edit import ChartEditPlan
 from ._coincidence import CoincidentRegion
 from ._diagnostics import SurfaceDiagnostics
 from ._fit_properties import PropertyMesh, PropertyPass, tessellate_to_properties
@@ -68,6 +69,7 @@ __all__ = [
     "BoundarySpan",
     "BoundedProjection",
     "CentroidBounds",
+    "ChartEditPlan",
     "CoincidentRegion",
     "Contact",
     "EdgeEnd",

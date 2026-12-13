@@ -64,6 +64,8 @@ Repeated point, normal and derivative calls [reuse local corrections](research/c
 
 **Current scope.** Use consistently wound manifold cages with one or two incident faces per boundary vertex and at least three per interior vertex. See the [connected-cage construction and insertion checks](research/connected-cages/README.md).
 
+Use `plan = mesh.plan_segment(chart, "u", 0.53125, 0.375, 0.625)` to preview an insertion. Inspect `plan.created`, `plan.retired` and `plan.actual` before `plan.apply()`. An intervening cage edit makes the plan stale. The original `insert_segment` applies the same plan immediately.
+
 ### Evaluate a point, tangents and normal together
 
 Call `frame(chart, u, v)` on a connected mesh or `frame(u, v)` on a panel. Trimmed views accept the same arguments as their source. The returned `SurfaceFrame` holds four XYZ arrays with the broadcast shape of the parameters.
