@@ -37,3 +37,18 @@ class ChartEditTests(unittest.TestCase):
         noop = s.plan_segment(0, "v", 0.45)
         self.assertEqual(noop.apply(), ((), ()))
         self.assertFalse(noop.stale)
+
+    def test_inspect_flat_chart(self):
+        s = mixed()
+        self.assertEqual(s.chart_segments(4), ())
+        plan = s.plan_segment(4, "v", 0.53125, 0.375, 0.625, continuity=0)
+        plan.apply()
+        self.assertIn(plan.actual, s.chart_segments(4))
+        knots = s.chart_knots(4)
+        self.assertEqual(set(knots), set(plan.created))
+        self.assertTrue(all(len(u) == len(v) == 5 for u, v in knots.values()))
+        knots.clear()
+        self.assertGreater(len(s.chart_knots(4)), 0)
+        self.assertEqual(s.chart_knots(3), {})
+        with self.assertRaisesRegex(ValueError, "chart"):
+            s.chart_segments(8)

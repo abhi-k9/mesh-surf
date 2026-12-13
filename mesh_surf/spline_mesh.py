@@ -378,6 +378,28 @@ class SplineMesh:
             anchors = self._vertex_windows(self._base.face_point_id(f))
         return self._insert(("face", f), anchors)
 
+    def _chart_basis(self, chart):
+        f = valid_id(chart, len(self._topology.faces), "chart")
+        detail = self._details.get(("face" if self._base is self._topology else "chart", f))
+        return detail.lr if detail else None
+
+    def chart_segments(self, chart):
+        """Interior knot intervals of the active compact cubic detail."""
+        lr = self._chart_basis(chart)
+        if lr is None:
+            return ()
+        return tuple(
+            Line(d, x, a, b, m)
+            for (d, x), pieces in sorted(lr.layout.mesh.lines.items())
+            if 0.25 < x < 0.75
+            for a, b, m in pieces
+        )
+
+    def chart_knots(self, chart):
+        """Snapshot the two local knot vectors for each compact detail ID."""
+        lr = self._chart_basis(chart)
+        return {} if lr is None else {i: key for key, i in lr.ids.items()}
+
     def insert_segment(self, chart, axis, value, start=0.25, end=0.75, *, continuity=2):
         """Insert a cubic LR segment in the central half of a unit chart.
 

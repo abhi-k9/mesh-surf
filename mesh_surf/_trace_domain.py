@@ -18,11 +18,8 @@ def _grid(surface, chart):
         return surface._layout.mesh.lines, surface.degree
 
     selection(surface, [chart])
-    site = ("face" if surface._topology is surface._base else "chart", chart)
-    detail = surface._details.get(site)
-    if detail and detail.lr:
-        return detail.lr.layout.mesh.lines, (3, 3)
-    return {}, ()
+    lr = surface._chart_basis(chart)
+    return (lr.layout.mesh.lines, (3, 3)) if lr is not None else ({}, ())
 
 
 def _profiles(surface, chart):
