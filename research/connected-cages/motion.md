@@ -25,3 +25,15 @@ Use `max_depth` to quarter only unresolved rectangles. Each child inherits its p
 An in-plane quarter turn of a square gives projected ratio 1 − 2t + 2t². The middle Bernstein coefficient is zero but the actual minimum is 1/2. The implementation also minimizes a quadratic built from the two interval coefficient lower bounds. Both time factors are nonnegative on the path, so the stronger lower bound is safe up to numerical roundoff.
 
 Set `max_probes=20` to seek a measured violation in unresolved rectangles. `witness` gives the chart, UV pair, inward side, path fraction, reason and value. The probes check the projected minimum and the endpoint angle. A missing witness leaves an unresolved bound unresolved.
+
+## Weighted cage audit
+
+Run `PYTHONPATH=. python research/connected-cages/motion.py --audit`. A compact normal drag of 0.005 on a weighted cube uses a 0.15 radian turn limit and 0.75 projected area threshold. Check the enclosures against cross products of interpolated endpoint tangents at 49 × 49 sites and 17 time samples.
+
+| Corner rule | Sampled peak | Initial upper angle | Depth 3 upper angle | Boxes checked |
+| --- | ---: | ---: | ---: | ---: |
+| Cubic | 0.12736 | 0.27348 | 0.14783 | 128 |
+| Regular | 0.12736 | 0.23320 | 0.14927 | 112 |
+| G² | 0.13498 | 0.18931 | 0.14918 | 88 |
+
+All three checks clear after adaptive subdivision. The script also tests a collapsing flat square with identical endpoint normals. Sampling supplies a lower estimate of the maximum angle. The upper estimates use floating-point interval arithmetic with numerical margins and no directed rounding. A clear result concerns the affected regions along a straight drag. It gives no global injectivity guarantee.
