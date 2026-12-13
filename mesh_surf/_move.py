@@ -8,7 +8,7 @@ from ._blocks import matrix_blocks
 from ._chart_coarsen import compact_motion_bound
 from ._lr import RefinementError
 from ._motion import displacement, fold_sample, preview, windows
-from ._motion_bounds import check_motion
+from ._motion_bounds import MotionCheck, check_motion
 from .panel import SplinePanel
 from .spline_mesh import SplineMesh
 
@@ -82,10 +82,16 @@ class PointMove:
             return compact_motion_bound(self._owner, self._updates, self.deviation_bound)
         return self.deviation_bound
 
-    def apply(self, *, max_motion=None, max_residual=None, max_deviation=None):
+    def apply(self, *, max_motion=None, max_residual=None, max_deviation=None, guard=None):
         """Commit the checked homogeneous rows and return moved control IDs."""
         if self.stale:
             raise ValueError("stale point move")
+        if guard is not None:
+            if not isinstance(guard, MotionCheck) or not guard.covers(self):
+                raise ValueError("expected a motion check for this preview")
+            if not guard.clear:
+                reason = guard.witness.reason if guard.witness else "unconfirmed"
+                raise RefinementError(f"motion check failed ({reason})")
         for name, limit, value in (
             ("max_motion", max_motion, self.deviation_bound),
             ("max_residual", max_residual, self.residual),

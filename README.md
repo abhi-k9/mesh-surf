@@ -113,6 +113,8 @@ Inspect `move.frame(*site, side="++")` to evaluate the proposed position, tangen
 
 Use `check = move.check_motion()` to enclose the full drag over affected cells. `area_lower` bounds the signed projected area ratio from below. A clear check establishes positive projected area and bounds normal rotation by `angle_upper` radians. An inconclusive check can reflect wide numerical intervals or a singular initial parametrization. These local tests cannot exclude distant self-intersections.
 
+Pass `guard=check` to `move.apply` to require a clear result for exactly this preview. Use `max_depth` and `max_boxes` in the check to refine uncertain regions, and `max_probes` to seek a reproducible `witness`. A failed guard leaves the cage untouched. Guarding is optional.
+
 ### Evaluate a point, tangents and normal together
 
 Call `frame(chart, u, v)` on a connected mesh or `frame(u, v)` on a panel. Trimmed views accept the same arguments as their source. The returned `SurfaceFrame` holds four XYZ arrays with the broadcast shape of the parameters.

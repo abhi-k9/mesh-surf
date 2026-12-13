@@ -4,7 +4,7 @@ import unittest
 
 import numpy as np
 
-from mesh_surf import SplinePanel, plan_point_move, plan_point_moves
+from mesh_surf import RefinementError, SplinePanel, plan_point_move, plan_point_moves
 from mesh_surf._bounds import Bounds
 from mesh_surf._motion_bounds import swept
 
@@ -193,3 +193,17 @@ class MotionTests(unittest.TestCase):
         w = q.check_motion(max_angle=0.1, max_probes=5).witness
         self.assertEqual(w.reason, "angle")
         self.assertEqual(w.value, q.normal_rotation(*w.uv, side=w.side))
+
+    def test_guards_are_bound_to_the_checked_plan(self):
+        s = square()
+        a = plan_point_move(s, (1, 1), [0, 0, 0.1], relative=True)
+        b = plan_point_move(s, (1, 1), [-2, 0, 0], relative=True)
+        good = a.check_motion()
+        with self.assertRaisesRegex(ValueError, "preview"):
+            b.apply(guard=good)
+        with self.assertRaisesRegex(RefinementError, "motion"):
+            b.apply(guard=b.check_motion())
+        self.assertTrue(good.covers(a))
+        a.apply(guard=good)
+        self.assertFalse(good.covers(a))
+        self.assertTrue(b.stale)
