@@ -832,6 +832,8 @@ print(part.centroid, part.inertia)
 
 Use `combine_mass_properties(*parts)` for separately computed parts in a common model frame. This adds every contribution, including overlaps. For a geometric union, resolve intersections before measuring. Subassemblies retain their unrounded moment sums.
 
+`part.placed(rotation=R, translation=t)` returns a new result for the placement `x' = R x + t`. Coordinates are column vectors. An orthogonal 3×3 matrix may also mirror a part. Omitted arguments default to the identity and zero. Scaling and shear require a new integration.
+
 ## Query points and signed distances
 
 Use `query_solid(solid, points)` after `classify_solid`. The report reuses its search tree across calls. For example, sample the three cubes above along their common X axis.
