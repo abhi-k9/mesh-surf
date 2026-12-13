@@ -119,3 +119,20 @@ class CentroidTests(unittest.TestCase):
         r = surface_centroid(trapezoid, tolerance=0.02)
         self.assertTrue(r.converged)
         self.check(r, [5 / 9, 7 / 9, 0])
+
+    def test_weight_correlation(self):
+        from mesh_surf._centroid import summarize
+
+        p = np.array([[0, 0, 4], [3, 0, 4], [6, 0, 4]])
+        weights = np.array([[1, 2], [1, 4], [1, 2]])
+        r = summarize(np.zeros(3), np.column_stack((weights, p, p)), 3, None)
+        self.assertAlmostEqual(r.lower[0], 2.25)
+        self.assertAlmostEqual(r.upper[0], 3.75)
+        self.assertAlmostEqual(r.upper[2], 4.0)
+
+    def test_translated_window(self):
+        x = 2**40
+        s = plane((x, 0, 0))
+        r = surface_centroid(s, (0.25, 0.5, 0, 1), tolerance=0.001)
+        self.check(r, [x + 0.375, 0.5, 0])
+        self.assertTrue(r.converged)
