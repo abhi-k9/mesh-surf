@@ -81,8 +81,40 @@ def _cut(state, chart, axis, value, lo, hi, limit):
     return _insert(state, marked, sites, limit)
 
 
+def _rectangle(state, segments, limit):
+    """Tile a complete panel directly when all its constraints span it."""
+    triangles, uv, charts, regions = state
+    if len(triangles) != 2 or len(np.unique(triangles)) != 4:
+        return None
+    lo, hi = uv.min(axis=(0, 1)), uv.max(axis=(0, 1))
+    if not np.all((uv == lo) | (uv == hi)):
+        return None
+    # A rectangular trim may cover just a subset of the native domain.
+    # Keep the general path for partial intervals and added boundary sites.
+    cuts = [{lo[i], hi[i]} for i in range(2)]
+    for axis, value, start, end in segments:
+        other = 1 - axis
+        if lo[axis] < value < hi[axis] and start < hi[other] and end > lo[other]:
+            if start > lo[other] or end < hi[other]:
+                return None
+            cuts[axis].add(value)
+    u, v = map(sorted, cuts)
+    size = 2 * (len(u) - 1) * (len(v) - 1)
+    _check_budget(size, limit)
+    nodes = np.stack(np.meshgrid(u, v), axis=-1).reshape(-1, 2)
+    a = np.arange(len(nodes)).reshape(len(v), len(u))[:-1, :-1].ravel()
+    b = a + len(u)
+    cells = np.column_stack((a, a + 1, b + 1, a, b + 1, b)).reshape(-1, 3)
+    return cells, nodes[cells], np.full(size, charts[0]), np.full(size, regions[0])
+
+
 def conform(surface, state, limit):
     for chart in np.unique(state[2]):
-        for segment in intervals(surface, chart):
+        segments = tuple(intervals(surface, chart))
+        if chart == -1 and segments:
+            grid = _rectangle(state, segments, limit)
+            if grid is not None:
+                return grid
+        for segment in segments:
             state = _cut(state, chart, *segment, limit)
     return state
