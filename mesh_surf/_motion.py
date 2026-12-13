@@ -100,3 +100,19 @@ def windows(surface, updates):
             if (f, corner) not in sectors:
                 cover.append(MoveWindow(f, cell))
     return tuple(cover)
+
+
+def displacement(move):
+    """D is a rational spline with the same basis as S for every S + tD."""
+    s = move._owner
+    values = {}
+    changes = dict(move._updates)
+    for key, h in s._values.items():
+        delta = np.zeros(4)
+        delta[3] = h[3]
+        if key in changes:
+            delta[:3] = changes[key][:3] - h[:3]
+        values[key] = delta
+    field = _geometry(s, values)
+    field._origin = np.zeros(3)
+    return field
