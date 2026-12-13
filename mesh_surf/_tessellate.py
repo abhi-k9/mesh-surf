@@ -5,7 +5,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from ._arrangement import _cross
-from ._creases import conform
+from ._creases import conform, crease_edges
 from ._mesh_bounds import mesh_layout
 from ._spatial import count
 from ._tessellation_bounds import TessellationBounds, local_points
@@ -26,6 +26,7 @@ class TrimMesh:
     error_bounds holds one numerical upper bound per triangle if requested.
     corner_normals, if requested and complete, has shape (T,3,3) and
     follows the source chart at each UV corner, even at shared positions.
+    crease_edges holds unique undirected vertex pairs when conforming.
     A truncated result has a reason and retains the last complete pass.
     """
 
@@ -41,6 +42,7 @@ class TrimMesh:
     reason: str | None = None
     error_bounds: np.ndarray | None = None
     corner_normals: np.ndarray | None = None
+    crease_edges: np.ndarray | None = None
 
     @property
     def error_bound(self):
@@ -192,7 +194,16 @@ def tessellate(
     state = _coarse(selected, limit)
     if conform_creases:
         state = conform(surface, state, limit)
-    return _refine(surface, state, tolerance, depth, limit, bounded=bounded, normals=normals)
+    return _refine(
+        surface,
+        state,
+        tolerance,
+        depth,
+        limit,
+        bounded=bounded,
+        normals=normals,
+        conform_creases=conform_creases,
+    )
 
 
 @dataclass(frozen=True)
@@ -257,7 +268,16 @@ def _mark_edges(uv, spans, error, upper, tolerance):
 
 
 def _refine(
-    surface, state, tolerance, depth, limit, constraints=None, *, bounded=False, normals=False
+    surface,
+    state,
+    tolerance,
+    depth,
+    limit,
+    constraints=None,
+    *,
+    bounded=False,
+    normals=False,
+    conform_creases=False,
 ):
     """Append new vertices while keeping any paired boundary segments intact."""
     origin = surface._origin
@@ -372,4 +392,5 @@ def _refine(
         reason,
         upper,
         corner_normals,
+        crease_edges(surface, state, _groups(charts)) if conform_creases else None,
     )

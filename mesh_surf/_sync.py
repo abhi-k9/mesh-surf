@@ -6,7 +6,7 @@ from itertools import pairwise
 
 import numpy as np
 
-from ._creases import conform
+from ._creases import canonical_edges, conform
 from ._intersect import Contact
 from ._paired import (
     SyncFailure,
@@ -328,11 +328,20 @@ def _combine(first, second, partners):
     vertices = np.concatenate((first.vertices, second.vertices[free]))
     triangles = remap[second.triangles]
     boundary = remap[second.boundary_edges]
+    creases = second.crease_edges
+    if creases is not None:
+        creases = canonical_edges(remap[creases])
     for array in (vertices, triangles, boundary):
         array.setflags(write=False)
     return (
         replace(first, vertices=vertices),
-        replace(second, vertices=vertices, triangles=triangles, boundary_edges=boundary),
+        replace(
+            second,
+            vertices=vertices,
+            triangles=triangles,
+            boundary_edges=boundary,
+            crease_edges=creases,
+        ),
     )
 
 
@@ -424,6 +433,7 @@ def synchronize_trims(
                 Constraints(np.array(protected[i]), targets[i]),
                 bounded=bounded,
                 normals=normals,
+                conform_creases=conform_creases,
             )
             if mesh.truncated:
                 if mesh.reason == "position_precision":

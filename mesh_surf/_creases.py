@@ -3,8 +3,8 @@
 import numpy as np
 
 from ._arrangement import _cross
-from ._trace_domain import _grid
-from ._triangle_split import TriangleLimit, _edges, _fan, _split
+from ._trace_domain import _grid, _sharp
+from ._triangle_split import TriangleLimit, _edges, _fan, _pairs, _split
 from ._triangulate import TriangulationError
 
 
@@ -138,3 +138,46 @@ def conform(surface, state, limit):
         for segment in segments:
             state = _cut(state, chart, *segment, limit)
     return state
+
+
+def _features(surface, chart):
+    yield from intervals(surface, chart)
+    if chart != -1:
+        # Chart edges run counterclockwise from the bottom. A mixed face
+        # splits the original cage edge between two child charts.
+        for edge in range(4):
+            if _sharp(surface, chart, edge):
+                yield (edge + 1) % 2, float(edge in (1, 2)), 0.0, 1.0
+
+
+def canonical_edges(pairs):
+    edges = np.unique(np.sort(pairs, axis=1), axis=0)
+    edges.setflags(write=False)
+    return edges
+
+
+def crease_edges(surface, state, groups):
+    """Collect actual mesh edges within a selected knot or sharp cage edge."""
+    triangles, uv, _, _ = state
+    selected = np.zeros(triangles.shape, dtype=bool)
+    for chart, rows in groups:
+        features = tuple(_features(surface, chart))
+        if not features:
+            continue
+        for axis in (0, 1):
+            x = uv[rows, :, axis]
+            r, k = np.nonzero(x == x[:, [1, 2, 0]])
+            order = np.argsort(x[r, k])
+            r, k = rows[r[order]], k[order]
+            positions = uv[r, k, axis]
+            for i, value, start, end in features:
+                if i != axis:
+                    continue
+                group = slice(
+                    positions.searchsorted(value), positions.searchsorted(value, side="right")
+                )
+                a, b = r[group], k[group]
+                y = uv[a, b, 1 - axis]
+                z = uv[a, (b + 1) % 3, 1 - axis]
+                selected[a, b] |= (np.minimum(y, z) >= start) & (np.maximum(y, z) <= end)
+    return canonical_edges(_pairs(triangles, np.flatnonzero(selected)))
