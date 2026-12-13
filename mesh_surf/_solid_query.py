@@ -5,7 +5,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from ._containment import _crossing
-from ._nearest import nearest
+from ._nearest import nearest, source_bounds
 from ._shell import _freeze
 from ._solid import SolidReport
 from ._triangle_tree import _BATCH
@@ -143,13 +143,9 @@ def query_solid(solid, points):
     shell = solid.shell
     interval = None
     if solid.error_bounds is not None:
-        # Every retained parameter has a matching facet point. The closest
-        # facet is an upper witness, but any other face might win on the spline.
-        d = abs(distance)
-        with np.errstate(over="ignore", under="ignore"):
-            lo = np.maximum(0, np.nextafter(np.nextafter(d, 0) - solid.error_bound, -np.inf))
-            hi = np.nextafter(np.nextafter(d, np.inf) + solid.error_bounds[faces], np.inf)
-        interval = result(np.column_stack((lo, hi)))
+        tree, _ = solid._index
+        with np.errstate(all="ignore"):
+            interval = result(source_bounds(shell, tree, points, distance, faces))
     return SolidQuery(
         result(location),
         result(distance),

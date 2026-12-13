@@ -34,11 +34,14 @@ class TriangleTree:
         self.order = _order(lo, hi)
         lo, hi = lo[self.order], hi[self.order]
         self.levels = [(lo, hi)]
+        self.errors = [] if shell.error_bounds is None else [shell.error_bounds[self.order]]
         while len(lo) > 1:
             starts = np.arange(0, len(lo), 2)
             lo = np.minimum.reduceat(lo, starts, axis=0)
             hi = np.maximum.reduceat(hi, starts, axis=0)
             self.levels.append((lo, hi))
+            if self.errors:
+                self.errors.append(np.maximum.reduceat(self.errors[-1], starts))
 
     def point_pairs(self, count, select):
         """Visit point/box pairs in bounded batches, yielding surviving leaves."""

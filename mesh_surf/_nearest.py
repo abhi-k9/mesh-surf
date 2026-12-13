@@ -99,3 +99,27 @@ def nearest(shell, tree, points):
                 if hit.precedes(hits[q]):
                     hits[q] = hit
     return hits
+
+
+def source_bounds(shell, tree, points, distance, faces):
+    """Enclose the unsigned distance using local correspondence bounds."""
+    d = np.nextafter(abs(distance), 0)
+    errors = shell.error_bounds
+    low = d - errors[faces]
+    high = np.nextafter(abs(distance), np.inf) + errors[faces]
+
+    def select(queries, nodes, level):
+        left, right = tree.levels[level]
+        p = points[queries]
+        box = _length(np.maximum(np.maximum(left[nodes] - p, p - right[nodes]), 0))
+        lower = np.maximum(d[queries], box * (1 - _GUARD) - _FLOOR)
+        return lower - tree.errors[level][nodes] < low[queries]
+
+    # Every source facet contributes a lower bound. A subtree can be
+    # discarded only if even its largest displacement cannot lower the
+    # current minimum. Any retained facet also supplies an upper witness.
+    for q, rows in tree.point_pairs(len(points), select):
+        a, b = _bounds(shell.vertices[shell.triangles[rows]], points[q])
+        np.minimum.at(low, q, np.maximum(d[q], a) - errors[rows])
+        np.minimum.at(high, q, b + errors[rows])
+    return np.column_stack((np.maximum(0, np.nextafter(low, -np.inf)), np.nextafter(high, np.inf)))

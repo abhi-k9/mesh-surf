@@ -68,6 +68,20 @@ class SolidQueryTests(unittest.TestCase):
         self.assertEqual(query_solid(s, pts[:0]).source_distance_bounds.shape, (0, 3, 2))
         self.assertIsNone(query_solid(solid(cube(1)), pts).source_distance_bounds)
 
+    def test_source_bounds_use_competing_and_distant_displacements(self):
+        meshes, joins = box()
+        # A large bound on the bottom should not contaminate a nearby
+        # query over the top, but does affect the middle of the box.
+        parts = [
+            replace(m, error_bounds=np.full(2, 0.3 if i == 0 else 0.01))
+            for i, m in enumerate(meshes)
+        ]
+        s = classify_solid(assemble_shell(*parts, joins=joins))
+        r = query_solid(s, [[0.5, 0.5, 1.2], [0.5, 0.5, 0.55]])
+        assert_allclose(r.source_distance_bounds[:, 0], [0.19, 0.25], atol=1e-12)
+        assert_allclose(r.source_distance_bounds[:, 1], [0.21, 0.46], atol=1e-12)
+        self.assertTrue((r.sources == 1).all())
+
     def test_nested_layers_and_face_ties(self):
         s = solid(cube(5), cube(3), cube(1))
         x = [0, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 6]
