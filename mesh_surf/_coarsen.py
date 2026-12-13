@@ -1,41 +1,17 @@
 """Recover coarser controls by inverting local knot insertion in homogeneous space."""
 
-from collections import defaultdict
 from functools import lru_cache
 from math import comb
 
 import numpy as np
 
+from ._blocks import matrix_blocks
 from ._lr import RefinementError, extraction
 
 
 def _fit_blocks(columns, target):
     """Solve independent connected components of the sparse insertion map."""
-    owners = defaultdict(list)
-    for key, entries in columns.items():
-        for row in entries:
-            owners[row].append(key)
-
-    visited = set()
-    for root in columns:
-        if root in visited:
-            continue
-        pending = [root]
-        block, rows = [], {}
-        while pending:
-            key = pending.pop()
-            if key in visited:
-                continue
-            visited.add(key)
-            block.append(key)
-            for row in columns[key]:
-                if row not in rows:
-                    rows[row] = len(rows)
-                    pending.extend(owners[row])
-        matrix = np.zeros((len(rows), len(block)))
-        for j, key in enumerate(block):
-            for row, factor in columns[key].items():
-                matrix[rows[row], j] = factor
+    for block, rows, matrix in matrix_blocks(columns):
         zero = np.zeros(4)
         rhs = np.array([target.get(row, zero) for row in rows])
         # Solve in a local affine frame to avoid fitting a large constant shift.

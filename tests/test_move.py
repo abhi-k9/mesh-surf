@@ -137,3 +137,15 @@ class MoveTests(unittest.TestCase):
         old = s.point(*site)
         p.apply()
         np.testing.assert_allclose(s.point(*site), old + d, atol=1e-14)
+
+    def test_independent_regions_and_unreachable_pin(self):
+        s = panel()
+        sites = [(0, 0), (1, 1), (0, 1)]
+        d = [[0, 0, 1], [0, 0, 1e-15], [0, 0, 0]]
+        p = plan_point_moves(s, sites, d, relative=True, controls=[0, 15])
+        self.assertEqual(p.rank, 2)
+        self.assertEqual(dict(p.motions)[15][2], 1e-15)
+        d[-1][-1] = 1e-25
+        with self.assertRaisesRegex(RefinementError, "influences"):
+            plan_point_moves(s, sites, d, relative=True, controls=[0, 15])
+        self.assertFalse(p.stale)

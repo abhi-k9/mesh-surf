@@ -4,6 +4,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from ._blocks import matrix_blocks
 from ._lr import RefinementError
 from .panel import SplinePanel
 from .spline_mesh import SplineMesh
@@ -135,9 +136,6 @@ def plan_point_moves(surface, sites, targets, *, controls=None, relative=False, 
         cost[i] = float(value)
         if not np.isfinite(cost[i]) or cost[i] <= 0:
             raise ValueError("stiffness must be finite and positive")
-    # Solve for sqrt(cost) times the displacements in Euclidean coordinates.
-    freedom = 1 / np.sqrt([cost.get(i, 1.0) for i in ids])
-    matrix = np.array([[row.get(i, 0) for i in ids] for row in rows]) * freedom
     try:
         with np.errstate(over="raise", invalid="raise", divide="raise"):
             delta = (
@@ -145,7 +143,18 @@ def plan_point_moves(surface, sites, targets, *, controls=None, relative=False, 
                 if relative
                 else targets - np.array([surface.point(*site) for site in sites])
             )
-            motion, rank = _solve(matrix, delta)
-            return _preview(surface, ids, motion * freedom[:, None], rows, delta, rank)
+            moves = {}
+            rank = 0
+            for indices, block, coeff in matrix_blocks(dict(enumerate(rows))):
+                if not block:
+                    if np.any(delta[indices]):
+                        raise RefinementError("no selected control influences a moving point")
+                    continue
+                # Solve for sqrt(cost) times displacement in each independent set.
+                freedom = 1 / np.sqrt([cost.get(i, 1.0) for i in block])
+                motion, r = _solve(coeff.T * freedom, delta[indices])
+                moves.update(zip(block, motion * freedom[:, None]))
+                rank += r
+            return _preview(surface, ids, (moves[i] for i in ids), rows, delta, rank)
     except (FloatingPointError, np.linalg.LinAlgError) as exc:
         raise RefinementError("point move exceeds floating-point range") from exc
