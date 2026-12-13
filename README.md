@@ -93,6 +93,8 @@ Set `relative=True` to supply an XYZ displacement directly. This preserves offse
 
 `plan_point_moves(surface, sites, targets, relative=True)` solves simultaneous constraints, including across chart seams. Give pinned samples a zero offset. Redundant constraints may share one degree of freedom. Inspect `rank` and the maximum `residual` across sites. Incompatible requests raise `RefinementError`.
 
+A weakly influencing control may need to travel much farther than the requested point. Use `move.apply(max_motion=..., max_residual=...)` to cap control travel and missed target distance independently in model units. Either limit can be omitted. A rejected plan leaves the cage unchanged.
+
 ### Evaluate a point, tangents and normal together
 
 Call `frame(chart, u, v)` on a connected mesh or `frame(u, v)` on a panel. Trimmed views accept the same arguments as their source. The returned `SurfaceFrame` holds four XYZ arrays with the broadcast shape of the parameters.
