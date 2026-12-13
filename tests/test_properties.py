@@ -192,3 +192,18 @@ class PropertyTests(unittest.TestCase):
             self.assertFalse(cells.area_bounds.flags.writeable)
             plan.measure(area_tolerance=0.04, max_elements=5000)
             self.assertEqual(len(cells.levels), n)
+
+    def test_axis_moments(self):
+        r = surface_properties(plane(), density=12, about=[0, 0, 0])
+        for direction, expected in (
+            ([1e300, 0, 0], 4),
+            ([0, 0, -1e-300], 8),
+            ([1, 1, 0], 1),
+            ([1, -1, 0], 7),
+        ):
+            moment = r.inertia.axis_moment(direction)
+            self.assertEqual(moment.error_interval(expected)[0], 0)
+            self.assertLess(moment.width, 1e-8)
+        for invalid in ([0, 0, 0], [1, 2], [1, np.inf, 0]):
+            with self.assertRaisesRegex(ValueError, "direction"):
+                r.inertia.axis_moment(invalid)
