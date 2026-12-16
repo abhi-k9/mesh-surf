@@ -53,3 +53,16 @@ class NestedTests(unittest.TestCase):
                 s, {i: [0, 0, 0.001] - p for i, p in s.control_points.items()}
             )
             self.assertFalse(collapse.check_motion(allow_poles=True, max_depth=1).clear)
+
+    def test_nested_motion_search_reuse(self):
+        from unittest.mock import patch
+
+        from mesh_surf._cell_bounds import native_cells
+
+        s = nested()
+        move = plan_control_moves(s, {6: [0, 0, 0.01]}, relative=True)
+        with patch("mesh_surf._motion_bounds.native_cells", wraps=native_cells) as calls:
+            result = move.limit_motion(steps=4, allow_poles=True, max_depth=1)
+        self.assertEqual(result.trials, 5)
+        self.assertEqual(sum(c.args[0] is s for c in calls.call_args_list), 1)
+        self.assertEqual(result.check, result.move.check_motion(allow_poles=True, max_depth=1))
