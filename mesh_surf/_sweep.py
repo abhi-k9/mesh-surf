@@ -1,5 +1,7 @@
 """Continuous spatial bounds for straight, fixed-weight cage edits."""
 
+from functools import cached_property
+
 import numpy as np
 
 from ._motion import preview
@@ -15,6 +17,12 @@ class Sweep:
         self.start, self.end = start, end
         self.lower = np.minimum(start.lower, end.lower)
         self.upper = np.maximum(start.upper, end.upper)
+
+    @cached_property
+    def children(self):
+        return tuple(
+            Sweep(x, y) for x, y in zip(self.start.children, self.end.children, strict=True)
+        )
 
     def box(self, frame):
         return SurfaceBox(

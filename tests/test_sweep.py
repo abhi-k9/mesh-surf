@@ -79,3 +79,13 @@ class SweepTests(unittest.TestCase):
         self.assertGreater(report.pairs_checked, 0)
         self.assertTrue(report.clear)
         self.assertFalse(p.check_collisions(tolerance=0.05).clear)
+
+    def test_subdivide_saddles(self):
+        s = SplineMesh(
+            [(x, y, x * y + z) for z in (0, 0.04) for x, y in [(0, 0), (1, 0), (1, 1), (0, 1)]],
+            [(0, 1, 2, 3), (4, 5, 6, 7)],
+        )
+        p = plan_control_moves(s, {i: [0, 0, 0.001] for i in range(4)}, relative=True)
+        self.assertFalse(p.check_collisions().clear)
+        self.assertTrue(p.check_collisions(max_depth=3).clear)
+        self.assertTrue(p.check_collisions(max_depth=3, max_pairs=2).truncated)
