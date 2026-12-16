@@ -13,7 +13,7 @@ from ._fan import CORNERS
 from ._lr import Cell
 from ._mesh import valid_id
 from ._mesh_bounds import _subnet, add_details, mesh_pieces
-from ._pole import generators, polynomial
+from ._pole import corner_polynomial, generators, polynomial
 from ._regions import _children
 from .panel import SplinePanel
 from .spline_mesh import SplineMesh
@@ -49,6 +49,7 @@ class _Source:
     weight_floor: float
     scale: np.ndarray
     details: tuple | None = None
+    pole: tuple | None = None
 
 
 def projection(lo, hi, n, origin):
@@ -100,13 +101,23 @@ class Piece:
         return polynomial(self.nets[0, 0], self.cell, self.source.details)
 
     @cached_property
+    def direction_net(self):
+        """A translation of the polynomial for direction-only tests."""
+        if self.source.pole is not None:
+            base, corner = self.source.pole
+            net = corner_polynomial(base, self.cell, corner, self.source.details)
+            if net is not None:
+                return net
+        return self.polynomial
+
+    @cached_property
     def chord_cone(self):
         """Sharper directional enclosures for polynomial homogeneous cells."""
-        if self.polynomial is None:
+        if self.direction_net is None:
             return self
 
         def cone(axis, fallback):
-            rays = generators(self.polynomial, axis)
+            rays = generators(self.direction_net, axis)
             return fallback if rays is None else Bounds(*rays)
 
         return SimpleNamespace(
@@ -310,7 +321,8 @@ def _groups(surface, charts, second_order, frame, *, panel_ids=None, overlay=Non
                     if changes
                     else None
                 )
-                source = _Source(surface, chart, origin, h[:, 3].min(), scale, details)
+                pole = (surface._net(key)[0, 0], corner) if key in surface._singular else None
+                source = _Source(surface, chart, origin, h[:, 3].min(), scale, details, pole)
                 yield source, cells, nets
 
 
