@@ -53,3 +53,19 @@ The same audit maps the unit square basis vectors to (−1,1,1) and (−1,−1,0
 In a separate move the projected area ratio at the critical corner is 1 − 2t. Requiring strictly more than one quarter means the fraction must stay below 0.375. Shared budgets of 1, 4, 9 and 13 checks give fractions of 0, 0.25, 0.37109375 and 0.37475586 respectively. A zero result can be a consequence of the work budget.
 
 The path probes form tangent changes directly from the weighted displacement field. This can resolve an increment even if subtracting the rounded endpoint derivatives would give zero. For very small angle limits the interval roundoff margin can still prevent a clear result.
+
+## Randomized enclosure checks
+
+Run `OPENBLAS_NUM_THREADS=1 PYTHONPATH=. python research/connected-cages/swept.py --audit`. Forty fixed-seed edits cover weighted refined panels, shared mixed-cage crease and edge controls, and compact controls on three cube corner rules. For each tested chart compare with 96 parameter pairs on two sides and 17 drag fractions. Interior triple knots occur explicitly in the sample set. The test checks the full position, angle and area limits against these observations. The grid alone cannot prove a bound.
+
+The initial implementation with a 0.4 radian limit gave the following numbers of clear checks out of eight per group.
+
+| Group | Depth 1 | Depth 3 |
+| --- | ---: | ---: |
+| Panel | 0 | 8 |
+| Shared | 1 | 5 |
+| Cubic | 5 | 5 |
+| Regular | 7 | 8 |
+| G² | 6 | 6 |
+
+The panel result shows how interval width can dominate even for small movements. An unresolved result at shallow depth is a reason to refine or inspect a witness.
