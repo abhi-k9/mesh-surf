@@ -15,3 +15,7 @@ Use `editor = SiteEditor(surface, site, order=2, controls=ids)` and `move = edit
 `editor.plan_rotation(axis, angle)` rotates the constrained tangent vectors in world coordinates about a fixed point. Use radians and a nonzero XYZ axis. Order 2 rotates all five partials together, preserving signed principal curvatures at the endpoint. Intermediate controls follow straight segments, so the motion check remains useful even for a rigid target frame.
 
 `editor.plan_normal(direction)` aligns a regular normal with a nonzero XYZ direction by the shortest frame rotation. It keeps both tangent lengths and their mutual angle. An exact reversal uses the first tangent as the rotation axis. The straight interpolation to such a reversal collapses a tangent and fails the motion check.
+
+## Prescribe local curvature
+
+For order 2, `editor.plan_curvature([[a, b], [b, c]])` sets the signed curvature form in the orthonormal frame made from the unit u tangent and the normal crossed with that tangent. Entries have inverse distance units. The native parameter axes may have unequal scales and need not be perpendicular. Transforming the form into native coordinates gives the desired normal components of the three second partials. The point, both tangents and the tangential components of these second partials stay fixed.
