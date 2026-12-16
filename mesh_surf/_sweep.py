@@ -38,10 +38,10 @@ class _Section:
 
     def _at(self, t):
         a, b = self._sweep.start, self._sweep.end
-        if a.source.details or b.source.details:
-            return a if t == 0 else b if t == 1 else (a if a.source.details else b)
-        h = (1 - t) * a.nets[0, 0] + t * b.nets[0, 0]
-        return SimpleNamespace(source=self.source, nets={(0, 0): h})
+        h = None
+        if a.polynomial is not None and b.polynomial is not None:
+            h = (1 - t) * a.polynomial + t * b.polynomial
+        return SimpleNamespace(polynomial=h)
 
     @cached_property
     def start(self):
@@ -53,11 +53,11 @@ class _Section:
 
     @cached_property
     def chord_cone(self):
-        if self.start.source.details or self.end.source.details:
+        if self.start.polynomial is None or self.end.polynomial is None:
             return self
 
         def field(axis, original):
-            rays = [generators(p.nets[0, 0], axis) for p in (self.start, self.end)]
+            rays = [generators(p.polynomial, axis) for p in (self.start, self.end)]
             if any(r is None for r in rays):
                 return original
             return Bounds(*(np.vstack(z) for z in zip(*rays)))

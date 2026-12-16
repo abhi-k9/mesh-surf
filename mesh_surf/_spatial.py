@@ -13,7 +13,7 @@ from ._fan import CORNERS
 from ._lr import Cell
 from ._mesh import valid_id
 from ._mesh_bounds import _subnet, add_details, mesh_pieces
-from ._pole import generators
+from ._pole import generators, polynomial
 from ._regions import _children
 from .panel import SplinePanel
 from .spline_mesh import SplineMesh
@@ -96,13 +96,17 @@ class Piece:
         return _pieces([self.source] * 4, boxes, nets, self.depth + 1)
 
     @cached_property
+    def polynomial(self):
+        return polynomial(self.nets[0, 0], self.cell, self.source.details)
+
+    @cached_property
     def chord_cone(self):
         """Sharper directional enclosures for polynomial homogeneous cells."""
-        if self.source.details:
+        if self.polynomial is None:
             return self
 
         def cone(axis, fallback):
-            rays = generators(self.nets[0, 0], axis)
+            rays = generators(self.polynomial, axis)
             return fallback if rays is None else Bounds(*rays)
 
         return SimpleNamespace(

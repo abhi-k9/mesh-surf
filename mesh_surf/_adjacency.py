@@ -143,9 +143,9 @@ def radial_join(a, b):
         if u not in part.cell[:2] or v not in part.cell[2:]:
             return False
         for p in (part.start, part.end) if hasattr(part, "start") else (part,):
-            if p.source.details:
+            if p.polynomial is None:
                 return False
-            cone = radial(p.nets[0, 0], u, v)
+            cone = radial(p.polynomial, u, v)
             if cone is None:
                 return False
             rays.append(cone if sign == 1 else -cone)
@@ -158,9 +158,9 @@ def _trace(part, k):
 
     rays = []
     for p in (part.start, part.end) if hasattr(part, "start") else (part,):
-        if p.source.details:
+        if p.polynomial is None:
             return None
-        edge = np.rot90(p.nets[0, 0], -k)[:, :1]
+        edge = np.rot90(p.polynomial, -k)[:, :1]
         r = generators(edge, 0)
         if r is None:
             return None

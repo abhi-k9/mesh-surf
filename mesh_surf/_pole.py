@@ -98,3 +98,23 @@ def radial(h, u, v):
     if np.any(d <= pad):
         return None
     return Bounds((rays - pad) / d, (rays + pad) / d)
+
+
+def polynomial(net, cell, details):
+    """Recover the exact homogeneous net on a constant part of each detail."""
+    if not details:
+        return net
+    changes, _, cosine, _ = details
+    for window, level, delta in changes:
+        if cosine is not None and window.sharp_axis is None:
+            return None
+        spans = [
+            sorted((x - window.anchor[i]) * window.scales[i] * (4.0**level) for x in cell.span(i))
+            for i in (0, 1)
+        ]
+        if any(a >= 1 for a, b in spans):
+            continue
+        if window.sharp_axis is not None or any(a < 0 or b > 0.25 for a, b in spans):
+            return None
+        net = net + delta
+    return net

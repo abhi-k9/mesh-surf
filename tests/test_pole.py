@@ -131,3 +131,18 @@ class PoleTests(unittest.TestCase):
         self.assertTrue(r.clear)
         collapsed = plan_control_moves(s, {i: -x for i, x in s.control_points.items()})
         self.assertFalse(collapsed.check_collisions(include_neighbors=True, time_depth=2).clear)
+
+    def test_constant_details(self):
+        from mesh_surf._spatial import roots
+
+        s = cage()
+        h = s.insert_face_point(1)
+        s.set_control_point(h, s.control_points[h] + [0, 0, 0.03])
+        p = list(roots(s, [4]))[2]
+        self.assertIsNone(p.polynomial)
+        outside = p.children[0]
+        self.assertIs(outside.polynomial, outside.nets[0, 0])
+        cap = p.children[3].children[3].children[3]
+        self.assertIsNotNone(cap.polynomial)
+        a = cap.polynomial[-1, -1]
+        np.testing.assert_allclose(a[:3] / a[3] + s._origin, s.point(4, 1, 1))
