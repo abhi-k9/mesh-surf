@@ -42,7 +42,7 @@ def generators(h, axis):
     if axis:
         return generators(h.swapaxes(0, 1), 0)
     p, q = h.shape[:2]
-    if p > 10 or q > 10 or p < 2 or q < 2 or np.min(h[..., 3]) <= 0:
+    if p > 10 or q > 10 or p < 2 or q < 1 or np.min(h[..., 3]) <= 0:
         return None
     # Common positive scalings do not affect the directions. Work near
     # the local origin even when the controls carry a large translation.

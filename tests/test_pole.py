@@ -94,3 +94,14 @@ class PoleTests(unittest.TestCase):
             self.assertTrue(np.all((c.lo @ [1 - 2 * u, 1 - 2 * v, 0]) > 0))
         h[-1, -1] = h[0, 0]
         self.assertIsNone(radial(h, 0, 0))
+
+    def test_trace_orientations(self):
+        from mesh_surf import SplinePanel
+        from mesh_surf._adjacency import _trace
+        from mesh_surf._spatial import roots
+
+        s = SplinePanel([[[x, y, 0] for y in range(2)] for x in range(2)], degree=1)
+        p = next(roots(s))
+        for k, d in enumerate(([1, 0, 0], [0, 1, 0], [-1, 0, 0], [0, -1, 0])):
+            rays = _trace(p, k)
+            self.assertGreater((rays.lo @ d).min(), 0.99)

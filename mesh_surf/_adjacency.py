@@ -121,7 +121,7 @@ def shared_boundary(a, b, *, topology_only=False):
     """Retry uncertain joins with the full directional coefficient set."""
     result = _join(a, b, topology_only)
     if result is False and not topology_only and hasattr(type(a), "chord_cone"):
-        return _join(a.chord_cone, b.chord_cone, False) or radial_join(a, b)
+        return _join(a.chord_cone, b.chord_cone, False) or radial_join(a, b) or trace_join(a, b)
     return result
 
 
@@ -150,3 +150,40 @@ def radial_join(a, b):
                 return False
             rays.append(cone if sign == 1 else -cone)
     return _separated(rays)
+
+
+def _trace(part, k):
+    from ._bounds import Bounds
+    from ._pole import generators
+
+    rays = []
+    for p in (part.start, part.end) if hasattr(part, "start") else (part,):
+        if p.source.details:
+            return None
+        edge = np.rot90(p.nets[0, 0], -k)[:, :1]
+        r = generators(edge, 0)
+        if r is None:
+            return None
+        rays.append(r)
+    return Bounds(*(np.vstack(fields) for fields in zip(*rays)))
+
+
+def trace_join(a, b):
+    """Walk to the shared trace first, then along it and back out."""
+    if a.source.chart == b.source.chart:
+        return False
+    faces = a.source.surface._topology.faces
+    f, g = faces[a.source.chart], faces[b.source.chart]
+    for i, v in enumerate(f):
+        if v not in g:
+            continue
+        j = (g.index(v) - 1) % 4
+        if f[(i + 1) % 4] != g[j]:
+            continue
+        x, y = _edge(a.chord_cone, i), _edge(b.chord_cone, j)
+        if not x or not y or x[2] > 1 - y[2] or 1 - y[3] > x[3]:
+            continue
+        c, d = _trace(a, i), _trace(b, j)
+        if c is not None and d is not None and _injective((c, -d), (x[1], -y[1])):
+            return True
+    return False
