@@ -49,11 +49,11 @@ class FoldSample(NamedTuple):
 def fold_sample(move, args, side):
     """Minimize the quadratic projected Jacobian along each control segment."""
     _, a, b = move._owner._evaluate(*args, side, 1, local=True)
-    _, c, d = preview(move)._evaluate(*args, side, 1, local=True)
+    _, c, d = displacement(move)._evaluate(*args, side, 1, local=True)
     with np.errstate(all="ignore"):
         sx, sy = (np.max(abs(x), axis=-1, keepdims=True) for x in (a, b))
         a, b = a / sx, b / sy
-        u, v = c / sx - a, d / sy - b
+        u, v = c / sx, d / sy
         n = np.cross(a, b)
         squared = np.sum(n * n, axis=-1)
         if not np.all(squared > (64 * np.finfo(float).eps) ** 2):
@@ -138,9 +138,9 @@ def displacement(move):
 def peak_turn(move, args, side):
     """Seek interior extrema when the projected area stays positive."""
     _, u, v = move._owner._evaluate(*args, side, 1, local=True)
-    _, a, b = preview(move)._evaluate(*args, side, 1, local=True)
+    _, a, b = displacement(move)._evaluate(*args, side, 1, local=True)
     x, y = abs(u).max(), abs(v).max()
-    u, v, du, dv = u / x, v / y, (a - u) / x, (b - v) / y
+    u, v, du, dv = u / x, v / y, a / x, b / y
     n = np.cross(u, v)
     linear = np.cross(u, dv) + np.cross(du, v)
     quad = np.cross(du, dv)
