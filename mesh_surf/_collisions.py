@@ -13,7 +13,7 @@ from ._intersect import _candidates, _Tree
 from ._lr import Cell
 from ._motion import bind_check, preview
 from ._spatial import SurfaceBox, cage_bounds, common_frame, count, roots, selection
-from ._sweep import Sweep, sweeps
+from ._sweep import Sweep, checked_range, sweeps
 from ._sweep_time import times
 
 
@@ -122,6 +122,7 @@ def _partition(move, parts):
 class CollisionIndex:
     """Reusable stationary obstacle bounds tied to one surface revision."""
 
+    @checked_range
     def __init__(self, surface, *, charts=None):
         chosen = selection(surface, charts)
         self._charts = None if chosen is None else tuple(chosen)
@@ -220,6 +221,7 @@ def resolve_target(move, against):
     return against, index, frame
 
 
+@checked_range
 def check_collisions(
     move,
     tolerance,

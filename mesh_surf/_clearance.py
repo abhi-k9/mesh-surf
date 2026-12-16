@@ -10,7 +10,7 @@ from ._collision_witness import CollisionWitness, closest
 from ._collisions import _split, distance_option, resolve_target
 from ._intersect import _Tree
 from ._spatial import count, roots
-from ._sweep import Sweep, sweeps
+from ._sweep import Sweep, checked_range, sweeps
 from ._sweep_time import box_distance, path_distance
 
 
@@ -41,6 +41,7 @@ class ClearanceBounds:
         return 0.0 if self.empty else self.upper - self.lower
 
 
+@checked_range
 def clearance(move, other, partner, max_pairs, max_depth, max_gap):
     depth = count(max_depth, "max_depth")
     target = distance_option(max_gap, "max_gap")
