@@ -13,6 +13,7 @@ class CollisionWitness:
 
     fraction: float
     contact: Contact
+    interval: tuple[float, float]
 
 
 def _jet(p, uv, t):
@@ -48,6 +49,7 @@ def probe(a, b, interval, tol):
                     _site(second.surface, second.chart, v, y),
                     float(distance),
                 ),
+                interval,
             )
         if not np.isfinite(jac).all():
             break

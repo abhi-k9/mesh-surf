@@ -253,3 +253,16 @@ class SweepTests(unittest.TestCase):
         self.assertEqual(r.pairs_checked, 0)
         with self.assertRaises(ValueError):
             plates().limit_collisions(total_pairs=-1)
+
+    def test_first_possible(self):
+        p = plates()
+        for probes in (0, 1, 16):
+            r = p.check_collisions(max_probes=probes, tolerance=0.2)
+            self.assertAlmostEqual(r.first_possible, 0.4)
+            if probes:
+                self.assertLessEqual(r.first_possible, r.earliest_witness.fraction)
+                self.assertAlmostEqual(r.earliest_witness.fraction, 0.5)
+            else:
+                self.assertIsNone(r.earliest_witness)
+        self.assertEqual(p.check_collisions(max_pairs=1).first_possible, 0)
+        self.assertIsNone(plates(0.5).check_collisions().first_possible)

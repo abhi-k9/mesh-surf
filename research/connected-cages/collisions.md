@@ -61,3 +61,5 @@ motions together in the editor. The library assumes exclusive edit access.
 Use `limited = first.limit_pair(second, steps=8)` to shorten both edits together. The two checked plans are `limited.move` and `limited.partner`. Calling `limited.apply()` reuses their paired check and accepts `first_limits` and `second_limits`.
 
 For both searches, `total_pairs` caps narrow-phase pair visits across all trials. `max_pairs` still applies to each trial. A global budget stop returns the best checked plan so far. Even a zero-budget trial can establish separation if the spatial trees have no candidates. Tree construction and broad-phase traversal are outside this count.
+
+`report.first_possible` is a lower bound on the first possible contact fraction over included pairs. It is zero for a truncated search and `None` after full exclusion. When present, `report.earliest_witness.fraction` gives a measured upper endpoint. The interval may include ordinary clearance before entry into the tolerance band.
