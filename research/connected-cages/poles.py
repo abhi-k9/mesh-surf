@@ -21,7 +21,7 @@ def audit():
         s = fan(n)
         move = plan_control_moves(s, {0: [0.01, 0, 0.01]}, relative=True)
         report = move.check_collisions(include_neighbors=True, max_depth=2, affected_only=True)
-        assert not report.truncated and (n > 5 or report.clear)
+        assert not report.truncated and (n > 7 or report.clear)
         print(n, report.clear, len(report.unresolved), report.pairs_checked)
         backwards = plan_control_moves(s, {i: -x for i, x in s.control_points.items()})
         assert not backwards.check_collisions(include_neighbors=True).clear

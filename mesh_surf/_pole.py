@@ -72,3 +72,28 @@ def generators(h, axis):
     rays = net[live] / size
     margin = error / size
     return rays - margin, rays + margin
+
+
+def radial(h, u, v):
+    """Direction boxes for chords from one corner to every other site."""
+    from ._bounds import Bounds
+
+    if np.min(h[..., 3]) <= 0:
+        return None
+    data = h[:: (-1 if u else 1), :: (-1 if v else 1)]
+    origin = data[0, 0]
+    same = (data == origin).all(axis=2)
+    # Positive interior basis weights and three live opposite corners
+    # force a nonzero combination away from the common corner.
+    if same[0, -1] or same[-1, 0] or same[-1, -1]:
+        return None
+    x = data[np.logical_not(same)]
+    scale = np.max(data[..., 3])
+    a = x[:, :3] * (origin[3] / scale)
+    b = origin[:3] * (x[:, 3:] / scale)
+    rays = a - b
+    d = np.hypot.reduce(rays, axis=1)[:, None]
+    pad = 2048 * np.finfo(float).eps * np.max(abs(data[..., :3]))
+    if np.any(d <= pad):
+        return None
+    return Bounds((rays - pad) / d, (rays + pad) / d)

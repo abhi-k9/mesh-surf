@@ -121,5 +121,32 @@ def shared_boundary(a, b, *, topology_only=False):
     """Retry uncertain joins with the full directional coefficient set."""
     result = _join(a, b, topology_only)
     if result is False and not topology_only and hasattr(type(a), "chord_cone"):
-        return _join(a.chord_cone, b.chord_cone, False)
+        return _join(a.chord_cone, b.chord_cone, False) or radial_join(a, b)
     return result
+
+
+def radial_join(a, b):
+    """Disjoint sectors with only one common chart vertex."""
+    from ._pole import radial
+
+    if a.source.chart == b.source.chart:
+        return False
+    faces = a.source.surface._topology.faces
+    f, g = faces[a.source.chart], faces[b.source.chart]
+    shared = set(f).intersection(g)
+    if len(shared) != 1:
+        return False
+    vertex = shared.pop()
+    rays = []
+    for part, face, sign in ((a, f, 1), (b, g, -1)):
+        u, v = CORNERS[face.index(vertex)]
+        if u not in part.cell[:2] or v not in part.cell[2:]:
+            return False
+        for p in (part.start, part.end) if hasattr(part, "start") else (part,):
+            if p.source.details:
+                return False
+            cone = radial(p.nets[0, 0], u, v)
+            if cone is None:
+                return False
+            rays.append(cone if sign == 1 else -cone)
+    return _separated(rays)
