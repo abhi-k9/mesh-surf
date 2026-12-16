@@ -155,3 +155,33 @@ class NestedTests(unittest.TestCase):
         self.assertEqual([c for c, _ in factors(1 - 2**-9)], [1.0, 1.0, 1.0])
         off = profile_factors(Cell(0.5, 0.625, 0.5, 0.625), ctx.details, (4, 4))
         self.assertEqual(off, [])
+
+    def test_corner_polynomial_with_weight_edits(self):
+        from mesh_surf._bezier import bernstein
+        from mesh_surf._cell_bounds import native_cells
+        from mesh_surf._lr import Cell
+        from mesh_surf._pole import corner_polynomial, tangent_net
+
+        s = nested(5)
+        s.set_weight(9, 0.81)
+        ctx = native_cells(s, [4], s._origin)[4][2][2]
+        base = s._net((4, 2))[0, 0]
+        width = 2.0**-12
+
+        def mid(h):
+            u, v = h.shape[:2]
+            return np.einsum(
+                "i,j,ijk->k",
+                bernstein(np.array([0.5]), u - 1)[0],
+                bernstein(np.array([0.5]), v - 1)[0],
+                h,
+            )
+
+        for i in range(4):
+            box = Cell(1 - (i + 1) * width, 1 - i * width, 1 - width, 1)
+            net = corner_polynomial(base, box, (1, 1), ctx.details)
+            jet = s.derivatives(4, 1 - (i + 0.5) * width, 1 - 0.5 * width)
+            for axis, d in enumerate(jet[1:3]):
+                ref = mid(tangent_net(net, axis)) / mid(net)[3] ** 2 / width
+                np.testing.assert_allclose(ref, d, atol=1e-11)
+        self.assertIsNone(corner_polynomial(base, Cell(0.5, 0.625, 0.5, 0.625), (1, 1), None))

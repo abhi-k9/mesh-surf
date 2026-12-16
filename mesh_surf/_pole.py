@@ -199,3 +199,39 @@ def iter_profile_cells(root, *contexts):
     for a, b in pairwise(x):
         for c, d in pairwise(y):
             yield Cell(a, b, c, d)
+
+
+def corner_polynomial(base, cell, corner, details):
+    """Homogeneous cubic in a translated frame outside the central LR square.
+
+    Subtract the repeated corner *before* restricting. The leading
+    quadratic and cubic terms then survive even on very small cells.
+    Keep large constant profile terms in the reference value only.
+    """
+    from ._lr import Cell
+    from ._mesh_bounds import _contains, pole_subnet
+
+    u, v = corner
+    if base.shape != (4, 4, 4) or not any(
+        (hi <= 0.25 if not s else lo >= 0.75)
+        for s, (lo, hi) in zip(corner, (cell.span(0), cell.span(1)), strict=True)
+    ):
+        return None
+    factors = profile_factors(cell, details, base.shape)
+    if factors is None:
+        return None
+    root = Cell(u * 0.5, u * 0.5 + 0.5, v * 0.5, v * 0.5 + 0.5)
+    if not _contains(root, cell):
+        return None
+    anchor = base[-u, -v].copy()
+    diff = pole_subnet(base - anchor, root, cell)
+    for coefficient, delta in factors:
+        origin = coefficient if np.isscalar(coefficient) else coefficient[-u, -v]
+        anchor += origin * delta
+        if not np.isscalar(coefficient):
+            diff += (coefficient - origin) * delta
+    if not anchor[3] > 0:
+        return None
+    diff[..., :3] -= (diff[..., 3:] / anchor[3]) * anchor[:3]
+    diff[..., 3] += anchor[3]
+    return diff
