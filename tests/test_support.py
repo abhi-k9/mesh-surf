@@ -7,9 +7,13 @@ from mesh_surf._lr import Cell
 from mesh_surf._support import WindowIndex, overlaps
 
 if __package__:
+    from .test_g2 import fan
     from .test_nested import nested
+    from .test_spline_mesh import cube
 else:
+    from test_g2 import fan
     from test_nested import nested
+    from test_spline_mesh import cube
 
 
 class SupportTests(unittest.TestCase):
@@ -75,3 +79,23 @@ class SupportTests(unittest.TestCase):
             self.assertEqual(report.clear, 8 not in handles)
             if 8 in handles:
                 self.assertTrue(m.check_motion(split_profiles=True, allow_poles=True).clear)
+
+    def test_mapped_detail_reaches_beyond_unwarped_square(self):
+        for rule in ("regular", "g2"):
+            s = cube(corner_rule=rule)
+            outer = s.insert_vertex_point(0)
+            h = s.insert_vertex_point(0)
+            m = plan_control_moves(s, {h: [0, 0, 0.001]}, relative=True)
+            for f, b in m.affected_windows():
+                self.assertGreater(s.basis(f, 0.063, 0.063)[h], 0)
+                self.assertEqual(b, Cell(0, 0.09375, 0, 0.09375))
+            self.assertEqual(len(m.affected_windows()), 3)
+            older = plan_control_moves(s, {outer: [0, 0, 0.001]}, relative=True)
+            self.assertTrue(all(b.u0 > 0 or b.v0 > 0 for _, b in older.affected_windows()))
+
+    def test_positive_shear_can_expand_the_opposite_side(self):
+        s = fan(5)
+        h = s.insert_edge_point(0, 1)
+        m = plan_control_moves(s, {h: [0, 0, 0.001]}, relative=True)
+        self.assertGreater(s.basis(0, 0.248, 0.06)[h], 0)
+        self.assertIn((0, Cell(0.21875, 0.5, 0, 0.25)), m.affected_windows())

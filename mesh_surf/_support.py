@@ -50,7 +50,7 @@ class WindowIndex:
 
 def compact_level(surface, key, control):
     """Find the level of an added, non-LR control in an incident sector."""
-    if control < surface._base.size or key in surface._regular:
+    if control < surface._base.size:
         return None
     for detail in surface._in_cell.get(key, ()):
         if detail.lr is not None:
@@ -65,20 +65,36 @@ def compact_level(surface, key, control):
     return None
 
 
-def _band(window, start, stop):
-    outer = 4.0 ** (-start)
-    inner = 0.0 if stop is None else 4.0 ** (-stop)
+def _band(window, start, stop, corner, cosine):
+    """Bound a profile in chart coordinates before the smooth corner shear.
 
-    def span(axis, lo, hi):
+    For half-cell coordinates s,t, the correction to s has magnitude
+    at most t (1-2t)_+^3 <= 27/512. In window units this is < 1/8.
+    The mapped distance to either end lies between half and twice the
+    original. At zero use st/(s+t) <= s, both tapers <= 1 and c >= -1/2.
+    At one both tapers are <= 4(1-s), so use 4 * 27/512 < 1/2.
+    """
+
+    def limits(axis):
         a, b = window.anchor[axis], window.scales[axis]
-        return sorted((a + lo / b, a + hi / b))
+        outer = 4.0 ** (-start)
+        inner = 0.0 if stop is None else 4.0 ** (-stop)
+        if cosine is not None:
+            # Only expand the side on which the shear can enlarge support.
+            if (a == corner[axis]) == (cosine < 0):
+                outer = min(2 * outer, outer + 0.125)
+            else:
+                inner *= 0.5
+        return a, a + inner / b, a + outer / b
 
-    yield Cell(*span(0, inner, outer), *span(1, 0, outer))
-    if inner:
-        yield Cell(*span(0, 0, inner), *span(1, inner, outer))
+    u, mid_u, end_u = limits(0)
+    v, mid_v, end_v = limits(1)
+    yield Cell(*sorted((mid_u, end_u)), *sorted((v, end_v)))
+    if stop is not None:
+        yield Cell(*sorted((u, mid_u)), *sorted((mid_v, end_v)))
 
 
-def compact_cells(window, count, levels):
+def compact_cells(window, count, levels, corner, cosine):
     """Union of closed supports, excluding cores replaced by deeper controls.
 
     A nonterminal basis is its profile minus the next one. Both are
@@ -89,7 +105,7 @@ def compact_cells(window, count, levels):
     start = last = levels[0]
     for level in levels[1:]:
         if level > last + 2:
-            yield from _band(window, start, last + 2)
+            yield from _band(window, start, last + 2, corner, cosine)
             start = level
         last = level
-    yield from _band(window, start, None if last + 1 == count else last + 2)
+    yield from _band(window, start, None if last + 1 == count else last + 2, corner, cosine)
