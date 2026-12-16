@@ -129,3 +129,5 @@ each interval. It tests both sides of the true clearance across three
 model scales, including oblique relative motion and common translation.
 
 The best sample supplies a direction `witness.separation` from the first site to the second, computed before rounding to world coordinates. Project the complete coefficient boxes onto that axis and compare lower supports at both endpoints. This can confirm the measured upper bound without assuming the local solver found a global minimum.
+
+A failed probe can also supply this candidate direction to a collision check. Only the subsequent projection bound can exclude a pair. With one probe per pair, all 60 analytical trials attained the target clearance bracket and measured the in-band approach. All 57 cases with a positive out-of-band test distance excluded that near miss. These results cover translating rectangles and do not establish convergence on general curved surfaces.

@@ -8,13 +8,13 @@ from weakref import ref
 import numpy as np
 
 from ._adjacency import shared_boundary
-from ._collision_witness import CollisionWitness, probe
+from ._collision_witness import CollisionWitness, closest
 from ._intersect import _candidates, _Tree
 from ._lr import Cell
 from ._motion import bind_check, preview
 from ._spatial import SurfaceBox, cage_bounds, common_frame, count, roots, selection
 from ._sweep import Sweep, checked_range, sweeps
-from ._sweep_time import times
+from ._sweep_time import clip, times, witness_support
 
 
 @dataclass(frozen=True)
@@ -299,9 +299,12 @@ def check_collisions(
                 continue
             if shared is None and probes < limit:
                 probes += 1
-                hit = probe(a, b, interval, tol)
-                if hit is not None:
+                hit = closest(a, b, interval, tol)
+                if hit.contact.distance <= tol:
                     witnesses.append(hit)
+                    continue
+                interval = clip(interval, [witness_support(a, b, hit)], tol)
+                if interval is None:
                     continue
             children = _split(a, b, depth)
             if children:
