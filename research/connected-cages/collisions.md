@@ -65,3 +65,13 @@ For both searches, `total_pairs` caps narrow-phase pair visits across all trials
 `report.first_possible` is a lower bound on the first possible contact fraction over included pairs. It is zero for a truncated search and `None` after full exclusion. When present, `report.earliest_witness.fraction` gives a measured upper endpoint. The interval may include ordinary clearance before entry into the tolerance band.
 
 For four or more steps, the search first tries the two grid fractions bracketing `first_possible` where available. Both proposals are checked with rounded controls. When they bracket a transition at the requested resolution, the search ends early. Otherwise it continues by bisection within the trial budget.
+
+## Local injectivity during travel
+
+The two native partials are also affine in time. Any linear functional
+positive on both endpoint tangent enclosures remains positive in between,
+even when the endpoint cones are independently normalized. For each sign
+pattern of a monotone parameter path, the chord test seeks a direction
+with positive projection on all its signed tangent generators. Such a
+path cannot close. Across a chart join, the generators must first be
+unfolded with the edge orientation.

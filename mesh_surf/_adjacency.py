@@ -12,8 +12,8 @@ def _separated(rays):
     Use the sum of their central directions as a candidate separating
     vector. The lower support of every entire box must be positive.
     """
-    lo = np.array([r.lo for r in rays])
-    hi = np.array([r.hi for r in rays])
+    lo = np.array([r.lo for r in rays]).reshape(-1, 3)
+    hi = np.array([r.hi for r in rays]).reshape(-1, 3)
     center = lo + hi
     lengths = np.sqrt(np.sum(center**2, axis=1))
     if np.any(lengths == 0):

@@ -4,6 +4,7 @@ from functools import cached_property
 
 import numpy as np
 
+from ._bounds import Bounds
 from ._motion import preview
 from ._spatial import SurfaceBox, roots
 
@@ -18,6 +19,22 @@ class Sweep:
         self.lower = np.minimum(start.lower, end.lower)
         self.upper = np.maximum(start.upper, end.upper)
 
+    @property
+    def source(self):
+        return self.start.source
+
+    @property
+    def cell(self):
+        return self.start.cell
+
+    @cached_property
+    def du(self):
+        return _generators(self.start.du, self.end.du)
+
+    @cached_property
+    def dv(self):
+        return _generators(self.start.dv, self.end.dv)
+
     @cached_property
     def children(self):
         return tuple(
@@ -31,6 +48,12 @@ class Sweep:
             tuple(map(float, np.nextafter(self.lower + frame, -np.inf))),
             tuple(map(float, np.nextafter(self.upper + frame, np.inf))),
         )
+
+
+def _generators(a, b):
+    # S_u(t) is affine in t, so each intermediate tangent is a positive
+    # combination of the two independently normalized endpoint generators.
+    return Bounds(np.stack((a.lo, b.lo)), np.stack((a.hi, b.hi)))
 
 
 def sweeps(move, frame):

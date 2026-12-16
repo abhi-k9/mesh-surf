@@ -275,3 +275,21 @@ class SweepTests(unittest.TestCase):
         self.assertGreater(r.rejected_fraction, 1 / 3)
         self.assertTrue(r.check.clear and r.check.covers(r.move))
         self.assertFalse(p.scaled(r.rejected_fraction).check_collisions().clear)
+
+    def test_injective_along_motion(self):
+        from mesh_surf._adjacency import shared_boundary
+        from mesh_surf._sweep import sweeps
+
+        s = square()
+        for p, safe in [
+            (translate(s, 1), True),
+            (
+                plan_control_moves(
+                    s, {i: [-2 * x, -2 * y, 0] for i, (x, y, z) in s.control_points.items()}
+                ),
+                False,
+            ),
+        ]:
+            (a,) = sweeps(p, s._origin)
+            self.assertEqual(shared_boundary(a, a), safe)
+            self.assertEqual(shared_boundary(a.children[0], a.children[1]), safe)
