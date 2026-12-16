@@ -47,14 +47,17 @@ def audit():
             minima = move.fold_sample(chart, u, v, allow_poles=True)
             assert minima.ratio.min() >= report.area_lower
             peak = max(peak, float(move.normal_rotation(chart, u, v).max()))
-        assert peak <= report.angle_upper
+        tight = move.check_motion(**opts, max_angle=0.05, min_area_ratio=0.95, tighten=True)
+        assert peak <= tight.angle_upper <= report.angle_upper
+        assert tight.area_lower >= report.area_lower
+        assert tight.boxes_checked == report.boxes_checked
         # Model units. This is a separate question from the orientation check.
         contacts = move.check_collisions(
             include_neighbors=True, affected_only=True, tolerance=1e-12
         )
         assert contacts.clear
         print(
-            f"handles {level}, boxes {report.boxes_checked}, sampled turn {peak:.8g}, upper {report.angle_upper:.8g}, pairs {contacts.pairs_checked}"
+            f"handles {level}, boxes {report.boxes_checked}, sampled turn {peak:.8g}, upper {report.angle_upper:.8g}, tightened {tight.angle_upper:.8g}, pairs {contacts.pairs_checked}"
         )
         move.apply(guard=report, collision_guard=contacts)
         inverse = plan_control_moves(s, {i: -p for i, p in s.control_points.items()})

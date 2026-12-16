@@ -312,3 +312,22 @@ class NestedTests(unittest.TestCase):
         for q in (m.scaled(0).check_motion(**opts), m.check_motion(max_boxes=1, **opts)):
             self.assertTrue(q.split_profiles)
             self.assertEqual(q.boxes_checked, 0)
+
+    def test_tight_motion_on_passing_boxes(self):
+        s = nested(5)
+        move = plan_control_moves(s, {9: [0, 0, 1e-5 * 16**-4]}, relative=True)
+        opts = {
+            "split_profiles": True,
+            "allow_poles": True,
+            "max_angle": 0.05,
+            "min_area_ratio": 0.95,
+        }
+        plain = move.check_motion(**opts)
+        tight = move.check_motion(**opts, tighten=True)
+        self.assertTrue(tight.clear and plain.clear)
+        self.assertLess(tight.angle_upper, 0.0006)
+        self.assertGreaterEqual(tight.area_lower, plain.area_lower)
+        self.assertEqual(plain.boxes_checked, tight.boxes_checked)
+        self.assertFalse(move.check_motion(tighten=True, split_profiles=True).clear)
+        with self.assertRaises(TypeError):
+            move.check_motion(tighten=1)
