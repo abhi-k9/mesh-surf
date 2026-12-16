@@ -24,3 +24,5 @@ Set `max_depth` to quarter ambiguous cells at both endpoints. A child
 inherits its parent's possible time interval. Depth is per side and
 `max_pairs` counts all narrow-phase visits including children. The default
 depth of zero keeps a first screen inexpensive.
+
+`max_probes` enables numerical witnesses in ambiguous pairs. Each `CollisionWitness` stores a drag fraction and a measured `Contact`. A witness blocks the edit. It need not be the first touch. A failed probe never excludes a pair. By default only bounds are computed.

@@ -89,3 +89,16 @@ class SweepTests(unittest.TestCase):
         self.assertFalse(p.check_collisions().clear)
         self.assertTrue(p.check_collisions(max_depth=3).clear)
         self.assertTrue(p.check_collisions(max_depth=3, max_pairs=2).truncated)
+
+    def test_measure_crossing(self):
+        p = plates(3)
+        r = p.check_collisions(max_probes=1)
+        self.assertEqual(r.probes, 1)
+        (w,) = r.witnesses
+        self.assertAlmostEqual(w.fraction, 1 / 3)
+        self.assertLessEqual(w.contact.distance, r.tolerance)
+        self.assertFalse(r.clear)
+        for site in [w.contact.first, w.contact.second]:
+            np.testing.assert_allclose(
+                site.point, p.scaled(w.fraction).frame(site.chart, *site.uv).point, atol=1e-13
+            )
