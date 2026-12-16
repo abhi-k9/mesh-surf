@@ -225,21 +225,10 @@ class _Block:
         moves.update(zip(self.ids, motion * self.freedom[:, None]))
 
 
-class PointEditor:
-    """Prepare fixed surface sites once for repeated drag previews.
+class _LinearEditor:
+    """Solve vector constraints on sparse scalar control rows."""
 
-    Each preview starts at the original control positions. Committing a
-    move or editing the surface in another way expires this editor.
-    """
-
-    def __init__(self, surface, sites, *, controls=None, stiffness=None):
-        if not isinstance(surface, (SplineMesh, SplinePanel)):
-            raise TypeError("expected a SplineMesh or SplinePanel")
-        sites = [tuple(site) for site in sites]
-        width = 3 if isinstance(surface, SplineMesh) else 2
-        if not sites or any(len(site) != width or any(np.ndim(x) for x in site) for site in sites):
-            raise ValueError("expected one or more scalar surface sites")
-        rows = [surface.basis(*site) for site in sites]
+    def __init__(self, surface, rows, controls, stiffness):
         if controls is not None:
             selected = set(controls)
             for i in selected:
@@ -255,12 +244,10 @@ class PointEditor:
             if not np.isfinite(cost[i]) or cost[i] <= 0:
                 raise ValueError("stiffness must be finite and positive")
         self._surface = surface
-        self._sites = sites
         self._rows = rows
         self._ids = ids
         self._revision = surface._revision
         self._points = None
-        self._normals = {}
         try:
             self._blocks = [
                 _Block(indices, block, coeff.T, cost)
@@ -276,6 +263,55 @@ class PointEditor:
     @property
     def rank(self):
         return sum(b.rank for b in self._blocks)
+
+    def plan(self, targets, *, relative=False):
+        """Propose one XYZ target or relative displacement per site."""
+        if self.stale:
+            raise ValueError("stale point editor")
+        targets = np.asarray(targets, dtype=float)
+        if targets.shape != (len(self._rows), 3) or not np.isfinite(targets).all():
+            raise ValueError("expected one finite target 3-vector per site")
+        try:
+            with np.errstate(over="raise", invalid="raise", divide="raise"):
+                if not relative and self._points is None:
+                    self._points = self._initial_targets()
+                delta = targets if relative else targets - self._points
+                moves = {}
+                for block in self._blocks:
+                    block.solve(delta, moves)
+                return _preview(
+                    self._surface,
+                    self._ids,
+                    (moves[i] for i in self._ids),
+                    self._rows,
+                    delta,
+                    self.rank,
+                )
+        except FloatingPointError as exc:
+            raise RefinementError("point move exceeds floating-point range") from exc
+
+
+class PointEditor(_LinearEditor):
+    """Prepare fixed surface sites once for repeated drag previews.
+
+    Each preview starts at the original control positions. Committing a
+    move or editing the surface in another way expires this editor.
+    """
+
+    def __init__(self, surface, sites, *, controls=None, stiffness=None):
+        if not isinstance(surface, (SplineMesh, SplinePanel)):
+            raise TypeError("expected a SplineMesh or SplinePanel")
+        sites = [tuple(site) for site in sites]
+        width = 3 if isinstance(surface, SplineMesh) else 2
+        if not sites or any(len(site) != width or any(np.ndim(x) for x in site) for site in sites):
+            raise ValueError("expected one or more scalar surface sites")
+        rows = [surface.basis(*site) for site in sites]
+        self._sites = sites
+        self._normals = {}
+        super().__init__(surface, rows, controls, stiffness)
+
+    def _initial_targets(self):
+        return np.array([self._surface.point(*site) for site in self._sites])
 
     def plan_normal(self, distances, *, side="++"):
         """Move along starting unit normals. Zero distances pin sites."""
@@ -293,32 +329,6 @@ class PointEditor:
                 self._normals[key] = self._surface.normal(*self._sites[i], side=side)
             targets[i] = distances[i] * self._normals[key]
         return self.plan(targets, relative=True)
-
-    def plan(self, targets, *, relative=False):
-        """Propose one XYZ target or relative displacement per site."""
-        if self.stale:
-            raise ValueError("stale point editor")
-        targets = np.asarray(targets, dtype=float)
-        if targets.shape != (len(self._sites), 3) or not np.isfinite(targets).all():
-            raise ValueError("expected one finite target 3-vector per site")
-        try:
-            with np.errstate(over="raise", invalid="raise", divide="raise"):
-                if not relative and self._points is None:
-                    self._points = np.array([self._surface.point(*site) for site in self._sites])
-                delta = targets if relative else targets - self._points
-                moves = {}
-                for block in self._blocks:
-                    block.solve(delta, moves)
-                return _preview(
-                    self._surface,
-                    self._ids,
-                    (moves[i] for i in self._ids),
-                    self._rows,
-                    delta,
-                    self.rank,
-                )
-        except FloatingPointError as exc:
-            raise RefinementError("point move exceeds floating-point range") from exc
 
 
 def plan_point_moves(surface, sites, targets, *, controls=None, relative=False, stiffness=None):
