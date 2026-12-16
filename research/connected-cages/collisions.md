@@ -83,3 +83,5 @@ between arbitrarily close sites is impossible. If the chord test fails,
 split in UV within `max_depth`. Disjoint descendants use the usual distance
 test and can yield witnesses. A singular pole may keep the result
 unresolved even on a physically smooth surface.
+
+Each unresolved pair records a `reason`. For `interior` a single cell could not be proven injective. For `join` two touching cells could not be unfolded safely. For `separation` two disjoint regions could not be separated by the requested distance. Only the last category is eligible for a numerical witness.

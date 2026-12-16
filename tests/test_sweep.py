@@ -307,3 +307,13 @@ class SweepTests(unittest.TestCase):
         self.assertTrue(translate(s, 1).check_collisions(include_neighbors=True).clear)
         with self.assertRaises(ValueError):
             p.check_collisions(against=square(), include_neighbors=True)
+
+    def test_explain_inconclusive_regions(self):
+        s = square()
+        p = plan_control_moves(s, {i: [-x, -y, 0] for i, (x, y, z) in s.control_points.items()})
+        r = p.check_collisions(include_neighbors=True, max_depth=2, max_probes=2)
+        self.assertEqual({x.reason for x in r.unresolved}, {"interior", "join", "separation"})
+        self.assertTrue(r.witnesses)
+        for w in r.witnesses:
+            self.assertNotEqual(w.contact.first.uv, w.contact.second.uv)
+            self.assertAlmostEqual(w.fraction, 0.5)
