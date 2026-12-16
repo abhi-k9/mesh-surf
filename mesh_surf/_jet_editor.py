@@ -62,3 +62,26 @@ class JetEditor(_LinearEditor):
                 cache[key] = self._surface.derivatives(*c.site, side=c.side)
             targets.append(getattr(cache[key], c.component))
         return np.asarray(targets)
+
+
+class SiteEditor(JetEditor):
+    """Prepare the point and the complete first or second jet at one site."""
+
+    def __init__(self, surface, site, *, order=1, side="++", controls=None, stiffness=None):
+        if order not in (1, 2):
+            raise ValueError("order must be 1 or 2")
+        self._order = order
+        self._site = tuple(site)
+        self._side = side
+        fields = Derivatives._fields[: 3 if order == 1 else 6]
+        specs = [JetConstraint(self._site, k, side) for k in fields]
+        super().__init__(surface, specs, controls=controls, stiffness=stiffness)
+
+    def plan_offset(self, offset):
+        """Translate the selected point while preserving the selected partials."""
+        delta = np.asarray(offset, dtype=float)
+        if delta.shape != (3,) or not np.isfinite(delta).all():
+            raise ValueError("offset must be a finite 3-vector")
+        target = np.zeros((len(self.constraints), 3))
+        target[0] = delta
+        return self.plan(target, relative=True)
