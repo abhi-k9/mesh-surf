@@ -13,3 +13,5 @@ Inspect the full proposed differential state with `move.derivatives(*site)`, `mo
 Use `editor = SiteEditor(surface, site, order=2, controls=ids)` and `move = editor.plan_offset([0, 0, 0.001])`. The default order 1 preserves the two tangents. Order 2 fixes all five partials, including the local shape operator at a regular point. These constraints concern one site. Neighbors still respond to the changed controls.
 
 `editor.plan_rotation(axis, angle)` rotates the constrained tangent vectors in world coordinates about a fixed point. Use radians and a nonzero XYZ axis. Order 2 rotates all five partials together, preserving signed principal curvatures at the endpoint. Intermediate controls follow straight segments, so the motion check remains useful even for a rigid target frame.
+
+`editor.plan_normal(direction)` aligns a regular normal with a nonzero XYZ direction by the shortest frame rotation. It keeps both tangent lengths and their mutual angle. An exact reversal uses the first tangent as the rotation axis. The straight interpolation to such a reversal collapses a tangent and fails the motion check.

@@ -7,6 +7,7 @@ import numpy as np
 from ._angles import unit_direction
 from ._bezier import Derivatives
 from ._move import _LinearEditor
+from ._patch import unit_normal
 from .panel import SplinePanel
 from .spline_mesh import SplineMesh
 
@@ -106,3 +107,16 @@ class SiteEditor(JetEditor):
         # Rodrigues in incremental form avoids cancellation for tiny turns.
         delta[1:] = np.sin(angle) * cross + 2 * np.sin(angle / 2) ** 2 * np.cross(n, cross)
         return self.plan(delta, relative=True)
+
+    def plan_normal(self, direction):
+        """Align the normal by a shortest rotation, with a fixed site position."""
+        initial = self._current()
+        source = unit_normal(initial[1], initial[2])
+        target = unit_direction(direction)
+        axis = np.cross(source, target)
+        sine = np.hypot.reduce(axis)
+        cosine = source @ target
+        if sine == 0:
+            # Pick the native u tangent as the axis of a half turn.
+            axis = initial[1]
+        return self.plan_rotation(axis, np.arctan2(sine, cosine))
