@@ -109,3 +109,29 @@ def compact_cells(window, count, levels, corner, cosine):
             start = level
         last = level
     yield from _band(window, start, None if last + 1 == count else last + 2, corner, cosine)
+
+
+def _subtract(box, cut):
+    if not overlaps(box, cut):
+        yield box
+        return
+    a, b, c, d = box
+    lo, hi = max(a, cut.u0), min(b, cut.u1)
+    if a < lo:
+        yield Cell(a, lo, c, d)
+    if hi < b:
+        yield Cell(hi, b, c, d)
+    if c < cut.v0:
+        yield Cell(lo, hi, c, cut.v0)
+    if cut.v1 < d:
+        yield Cell(lo, hi, cut.v1, d)
+
+
+def uncovered(box, previous):
+    """Clip against the few earlier smooth profiles in a mapped sector."""
+    pieces = [box]
+    for cut in previous:
+        pieces = [part for p in pieces for part in _subtract(p, cut)]
+        if not pieces:
+            break
+    return pieces

@@ -99,3 +99,38 @@ class SupportTests(unittest.TestCase):
         m = plan_control_moves(s, {h: [0, 0, 0.001]}, relative=True)
         self.assertGreater(s.basis(0, 0.248, 0.06)[h], 0)
         self.assertIn((0, Cell(0.21875, 0.5, 0, 0.25)), m.affected_windows())
+
+    def test_mapped_union_preserves_coverage_without_double_counting(self):
+        s = cube(corner_rule="g2")
+        a = s.insert_vertex_point(0)
+        b = s.insert_edge_point(0, 1)
+        ids = (a, b, *s.insert_segment(0, "u", 0.4).created)
+
+        def windows(keys):
+            m = plan_control_moves(s, {k: [0, 0, 0.01] for k in keys}, relative=True)
+            return m.affected_windows()
+
+        original = windows([a]) + windows([b]) + windows(ids[2:])
+        union = windows(ids)
+        self.assertEqual(union, windows(reversed(ids)))
+        for i, (f, box) in enumerate(union):
+            self.assertTrue(all(f != g or not overlaps(box, other) for g, other in union[:i]))
+        for f in {f for f, _ in original}:
+
+            def area(box):
+                return (box.u1 - box.u0) * (box.v1 - box.v0)
+
+            total = sum(area(box) for g, box in union if f == g)
+            if f == 0:
+                self.assertLess(total, sum(area(box) for g, box in original if f == g))
+            for g, box in original:
+                if f == g:
+                    self.assertAlmostEqual(
+                        area(box),
+                        sum(
+                            (min(box.u1, p.u1) - max(box.u0, p.u0))
+                            * (min(box.v1, p.v1) - max(box.v0, p.v0))
+                            for chart, p in union
+                            if f == chart and overlaps(box, p)
+                        ),
+                    )
