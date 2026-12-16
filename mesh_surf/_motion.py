@@ -1,5 +1,7 @@
 """Differential previews of fixed-weight edits in the original chart atlas."""
 
+from collections import ChainMap
+from collections.abc import Mapping
 from copy import copy
 from typing import NamedTuple
 
@@ -33,8 +35,7 @@ def _geometry(surface, values):
 
 
 def preview(move):
-    values = move._owner._values.copy()
-    values.update(move._updates)
+    values = ChainMap(dict(move._updates), move._owner._values)
     return _geometry(move._owner, values)
 
 
@@ -102,18 +103,34 @@ def windows(surface, updates):
     return tuple(cover)
 
 
+class _Displacements(Mapping):
+    """Return weighted increments on demand for touched cells only."""
+
+    def __init__(self, move):
+        self.source = move._owner._values
+        self.changes = dict(move._updates)
+        self.cache = {}
+
+    def __len__(self):
+        return len(self.source)
+
+    def __iter__(self):
+        return iter(self.source)
+
+    def __getitem__(self, key):
+        if key not in self.cache:
+            h = self.source[key]
+            delta = np.zeros(4)
+            delta[3] = h[3]
+            if key in self.changes:
+                delta[:3] = self.changes[key][:3] - h[:3]
+            self.cache[key] = delta
+        return self.cache[key]
+
+
 def displacement(move):
     """D is a rational spline with the same basis as S for every S + tD."""
-    s = move._owner
-    values = {}
-    changes = dict(move._updates)
-    for key, h in s._values.items():
-        delta = np.zeros(4)
-        delta[3] = h[3]
-        if key in changes:
-            delta[:3] = changes[key][:3] - h[:3]
-        values[key] = delta
-    field = _geometry(s, values)
+    field = _geometry(move._owner, _Displacements(move))
     field._origin = np.zeros(3)
     return field
 
