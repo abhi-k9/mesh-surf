@@ -57,3 +57,5 @@ either cage. `first_limits` and `second_limits` are optional dictionaries
 with the same limits and guards as `apply`. Use them for each part's local
 orientation, self-contact or static obstacle requirements. Apply the two
 motions together in the editor. The library assumes exclusive edit access.
+
+Use `limited = first.limit_pair(second, steps=8)` to shorten both edits together. The two checked plans are `limited.move` and `limited.partner`. Calling `limited.apply()` reuses their paired check and accepts `first_limits` and `second_limits`.

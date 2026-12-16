@@ -228,3 +228,15 @@ class SweepTests(unittest.TestCase):
         p.apply_pair(q, check=r, first_limits={"guard": p.check_motion()})
         self.assertTrue(p.stale and q.stale)
         self.assertEqual((a.point(0.5, 0.5)[2], b.point(0.5, 0.5)[2]), (2, 3))
+
+    def test_paired_limit(self):
+        a, b = square(), square()
+        translate(b, 1).apply()
+        p, q = translate(a, 2), translate(b, -1)
+        r = p.limit_pair(q, steps=7)
+        self.assertLess(r.fraction, 1 / 3)
+        self.assertGreater(r.rejected_fraction, 1 / 3)
+        self.assertTrue(r.check.covers(r.move, r.partner))
+        r.apply()
+        self.assertAlmostEqual(a.point(0.5, 0.5)[2], 2 * r.fraction)
+        self.assertAlmostEqual(b.point(0.5, 0.5)[2], 1 - r.fraction)
