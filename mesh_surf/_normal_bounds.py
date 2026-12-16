@@ -144,7 +144,7 @@ def normal_bounds(cells, groups, uv, xyz, sampled, target, *, pole_surface=None)
 def pole_angles(surface, chart, cells, boxes, axes, angles, target=0.0, *, parents=None):
     """Check each polynomial piece of a box that touches a known cubic pole."""
     from ._lr import Cell
-    from ._mesh_bounds import _subnet
+    from ._mesh_bounds import _subnet, pole_subnet
     from ._pole import polynomial
     from ._pole_normals import hull_angle, normal_hull
 
@@ -193,7 +193,7 @@ def pole_angles(surface, chart, cells, boxes, axes, angles, target=0.0, *, paren
                         cache[key] = _subnet(full, parent[2], region)
                 if key not in cache:
                     h = polynomial(
-                        _subnet(nets[0, 0][index], Cell(*root), region), region, ctx.details
+                        pole_subnet(nets[0, 0][index], Cell(*root), region), region, ctx.details
                     )
                     i, j = CORNERS[k]
                     singular = (

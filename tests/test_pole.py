@@ -664,3 +664,17 @@ class PoleTests(unittest.TestCase):
                 p = s.point(4, (a + x) / 2, (c + y) / 2)
                 np.testing.assert_allclose(q[:3] / q[3] + s._origin, p, rtol=0, atol=1e-14)
         self.assertEqual(area, 0.25)
+
+    def test_preserve_repeated_block(self):
+        from mesh_surf._mesh_bounds import Cell, _subnet, pole_subnet
+
+        h = cage()._net((4, 2))[0, 0]
+        root = Cell(0.5, 1, 0.5, 1)
+        child = Cell(0.99, 1, 0.99, 1)
+        net = pole_subnet(h, root, child)
+        self.assertTrue((net[-2:, -2:] == h[-1, -1]).all())
+        damaged = h.copy()
+        damaged[-2, -2, 0] += 1e-10
+        check = pole_subnet(damaged, root, child)
+        np.testing.assert_array_equal(check, _subnet(damaged, root, child))
+        self.assertFalse((check[-2:, -2:] == damaged[-1, -1]).all())

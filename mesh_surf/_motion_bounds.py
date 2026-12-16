@@ -8,7 +8,7 @@ from ._bounds import Bounds
 from ._cell_bounds import _PAD, native_cells, overlaps
 from ._fan import CORNERS
 from ._lr import Cell
-from ._mesh_bounds import _contains, _subnet
+from ._mesh_bounds import _contains, pole_subnet
 from ._motion import bind_check, displacement, peak_turn
 from ._pole import polynomial
 from ._pole_normals import relative_bound
@@ -166,7 +166,7 @@ def _cubic_box(group, box):
     for i, cell in enumerate(cells):
         root = Cell(*cell)
         if _contains(root, box):
-            local = _subnet(nets[0, 0][i], root, box)
+            local = pole_subnet(nets[0, 0][i], root, box)
             return polynomial(local, box, context.details)
     return None
 

@@ -25,6 +25,22 @@ def _subnet(net, root, cell):
     return restrict(net, *transforms)
 
 
+def pole_subnet(net, root, cell):
+    """Preserve an exactly repeated corner block through cubic restriction."""
+    out = _subnet(net, root, cell)
+    if root == cell or net.shape != (4, 4, 4):
+        return out
+    for x, y in CORNERS:
+        if cell[x] == x and cell[2 + y] == y:
+            ix = (slice(-2, None) if x else slice(2), slice(-2, None) if y else slice(2))
+            value = net[-x, -y]
+            # These four controls mix only among themselves. Check the
+            # parent exactly, never infer repetition from a small gap.
+            if np.all(net[ix] == value):
+                out[ix] = value
+    return out
+
+
 def _quarters(cell):
     a, b, c, d = cell
     x, y = a + (b - a) / 2, c + (d - c) / 2
@@ -105,7 +121,8 @@ def mesh_pieces(mesh, key, orders, overlay=None):
     for cell, idx in boxes:
         cells.append(cell)
         for ij in orders:
-            nets[ij].append(_subnet(base[ij], root, cell))
+            restrict_net = pole_subnet if ij == (0, 0) and key in mesh._singular else _subnet
+            nets[ij].append(restrict_net(base[ij], root, cell))
         if idx is not None:
             corrections = lr.field_nets(idx, orders, mesh._values, origin, lr_detail.gain)
             for (i, j), correction in corrections:
