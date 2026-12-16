@@ -4,7 +4,7 @@ import unittest
 
 import numpy as np
 
-from mesh_surf import JetConstraint, JetEditor, RefinementError
+from mesh_surf import JetConstraint, JetEditor, RefinementError, SiteEditor
 
 if __package__:
     from .test_move import panel
@@ -68,3 +68,18 @@ class JetEditorTests(unittest.TestCase):
         np.testing.assert_allclose(s.principal_curvatures(*args), k, atol=1e-13)
         with self.assertRaisesRegex(ValueError, "stale"):
             p.shape_operator(*site)
+
+    def test_translate_without_changing_curvature(self):
+        s = mixed(corner_rule="g2")
+        ids = s.insert_segment(4, "u", 0.49).created
+        site = 4, 0.53, 0.45
+        jet = s.derivatives(*site)
+        editor = SiteEditor(s, site, order=2, controls=ids)
+        d = np.array([0, 0, 0.001])
+        p = editor.plan_offset(d)
+        np.testing.assert_allclose(p.derivatives(*site).point, jet.point + d, atol=2e-13)
+        np.testing.assert_allclose(p.derivatives(*site)[1:], jet[1:], atol=2e-11)
+        np.testing.assert_allclose(p.shape_operator(*site), s.shape_operator(*site), atol=2e-11)
+        self.assertTrue(set(p.apply()) <= set(ids))
+        with self.assertRaisesRegex(ValueError, "order"):
+            SiteEditor(s, site, order=3)

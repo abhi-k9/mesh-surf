@@ -7,3 +7,7 @@ Pass one XYZ target per constraint to `editor.plan` in order. With `relative=Tru
 `move.residuals` reports one Euclidean miss per constraint, in the order supplied. Use `move.apply(max_residual=[...])` for separate limits. Positions use model units, first derivatives use distance per parameter unit and second derivatives use distance per product of parameter units. A scalar limit applies to every row.
 
 Inspect the full proposed differential state with `move.derivatives(*site)`, `move.shape_operator(*site)` or `move.principal_curvatures(*site)`. These support parameter arrays and one-sided derivatives. They evaluate the endpoint at the requested parameters. The motion guard bounds area and normal rotation, leaving curvature to be checked separately.
+
+## Preserve a frame during translation
+
+Use `editor = SiteEditor(surface, site, order=2, controls=ids)` and `move = editor.plan_offset([0, 0, 0.001])`. The default order 1 preserves the two tangents. Order 2 fixes all five partials, including the local shape operator at a regular point. These constraints concern one site. Neighbors still respond to the changed controls.
