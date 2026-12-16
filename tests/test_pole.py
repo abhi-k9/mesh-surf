@@ -208,3 +208,14 @@ class PoleTests(unittest.TestCase):
         s = cage()
         fold = plan_control_moves(s, {i: -x for i, x in s.control_points.items()})
         self.assertFalse(fold.check_motion(allow_poles=True).clear)
+
+    def test_refine_active_pole(self):
+        s = cage()
+        h = s.insert_face_point(1)
+        p = plan_control_moves(s, {h: [0, 0, 0.003]}, relative=True)
+        self.assertFalse(p.check_motion(allow_poles=True).clear)
+        r = p.check_motion(allow_poles=True, max_depth=7)
+        self.assertTrue(r.clear)
+        self.assertGreater(r.area_lower, 0.0)
+        r = p.check_motion(allow_poles=True, max_depth=7, max_boxes=3)
+        self.assertTrue(r.budget_exhausted and not r.clear)
