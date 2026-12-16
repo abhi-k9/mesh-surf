@@ -12,7 +12,7 @@ from ._fan import CORNERS
 from ._lr import Cell
 from ._mesh_bounds import _contains, pole_subnet
 from ._motion import bind_check, displacement, peak_turn
-from ._pole import iter_profile_cells, polynomial
+from ._pole import corner_polynomial, iter_profile_cells, polynomial
 from ._pole_normals import relative_bound
 from ._spatial import count
 
@@ -204,14 +204,22 @@ def _cubic_box(group, box):
     return None
 
 
-def _cubic_bounds(surface, fields, chart, rect, area, angle, failed, allow_poles):
+def _cubic_bounds(surface, delta, fields, chart, rect, area, angle, failed, allow_poles):
     for k, (u, v) in enumerate(CORNERS):
         if (chart, k) in surface._singular and not allow_poles:
             continue
         hits = failed & ((rect[:, 0] >= 0.5) == bool(u)) & ((rect[:, 2] >= 0.5) == bool(v))
         for i in np.flatnonzero(hits):
             box = Cell(*rect[i])
-            parts = [_cubic_box(f[chart][k], box) for f in fields]
+            parts = []
+            for q, f in zip((surface, delta), fields, strict=True):
+                group = f[chart][k]
+                local = None
+                if (chart, k) in surface._singular and any(g[chart][k][2].details for g in fields):
+                    local = corner_polynomial(
+                        q._net((chart, k))[0, 0], box, (u, v), group[2].details
+                    )
+                parts.append(_cubic_box(group, box) if local is None else local)
             if any(p is None for p in parts):
                 continue
             pole = (
@@ -377,7 +385,9 @@ def check_motion(
                 failed = (a <= area) | (b > angle)
                 if failed.any():
                     if chart >= 0:
-                        _cubic_bounds(move._owner, fields, chart, rect, a, b, failed, allow_poles)
+                        _cubic_bounds(
+                            move._owner, delta, fields, chart, rect, a, b, failed, allow_poles
+                        )
                     elif level == 0 and move._owner.degree == (3, 3):
                         _panel_bounds(fields, a, b, failed)
                     failed = (a <= area) | (b > angle)
