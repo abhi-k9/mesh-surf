@@ -503,7 +503,8 @@ class SweepTests(unittest.TestCase):
         p = translate(a, 0.1)
         coarse = p.clearance(b)
         fine = p.clearance(b, max_depth=2)
-        self.assertGreater(fine.lower, coarse.lower)
+        self.assertTrue(coarse.converged)
+        self.assertGreaterEqual(fine.lower, coarse.lower)
         self.assertLessEqual(fine.lower, 0.7 / np.sqrt(2))
         self.assertAlmostEqual(fine.upper, 0.7 / np.sqrt(2))
         self.assertTrue(p.clearance(b, max_gap=1).converged)
@@ -520,3 +521,19 @@ class SweepTests(unittest.TestCase):
         self.assertAlmostEqual(r.lower, 1)
         self.assertAlmostEqual(_minimum_gap([(1.0, 0.0), (0.0, 1.0)]), 0.5)
         self.assertEqual(_minimum_gap([(-1.0, 0.0), (0.0, -1.0)]), 0)
+
+    def test_curved_clearance_refinement(self):
+        from mesh_surf import SplinePanel
+
+        a = SplinePanel(
+            [[[i * 0.5, j, z] for j in range(2)] for i, z in enumerate((1.0, -1.0, 1.0))],
+            degree=(2, 1),
+        )
+        plane = square()
+        translate(plane, -0.25).apply()
+        p = translate(a, 0.1)
+        coarse = p.clearance(plane)
+        refined = p.clearance(plane, max_depth=2)
+        self.assertGreater(refined.lower, coarse.lower)
+        self.assertAlmostEqual(refined.lower, 0.25)
+        self.assertAlmostEqual(refined.upper, 0.25)
