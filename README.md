@@ -158,6 +158,8 @@ For direct cage edits, `plan_control_moves(surface, {control_id: xyz, ...})` pre
 
 `move.check_collisions()` screens for self-contact throughout the drag. By default this compares disjoint native regions, including stationary parts. It excludes a region against itself and cells sharing a parameter or seam site. A clear result concerns only these nonlocal pairs. Inspect `unresolved` and `truncated` for possible contact and exhausted work budgets.
 
+Pass `collision_guard=move.check_collisions(max_depth=2, max_probes=8)` to `move.apply` to require separation. This composes with the independent `guard=move.check_motion()`. Both reports must belong to this current preview. A measured contact, unresolved pair or budget stop rejects the commit before any write. See [continuous collision checks](research/connected-cages/collisions.md).
+
 ### Evaluate a point, tangents and normal together
 
 Call `frame(chart, u, v)` on a connected mesh or `frame(u, v)` on a panel. Trimmed views accept the same arguments as their source. The returned `SurfaceFrame` holds four XYZ arrays with the broadcast shape of the parameters.

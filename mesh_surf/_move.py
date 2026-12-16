@@ -6,7 +6,7 @@ import numpy as np
 
 from ._blocks import matrix_blocks
 from ._chart_coarsen import compact_motion_bound
-from ._collisions import check_collisions
+from ._collisions import CollisionCheck, check_collisions
 from ._curvature import principal_curvatures, shape_operator
 from ._lr import RefinementError
 from ._motion import displacement, fold_sample, panel_motion_bound, preview, windows
@@ -141,7 +141,15 @@ class PointMove:
             return peak
         return panel_motion_bound(self._owner, self._updates, self.deviation_bound)
 
-    def apply(self, *, max_motion=None, max_residual=None, max_deviation=None, guard=None):
+    def apply(
+        self,
+        *,
+        max_motion=None,
+        max_residual=None,
+        max_deviation=None,
+        guard=None,
+        collision_guard=None,
+    ):
         """Commit the checked homogeneous rows and return moved control IDs."""
         if self.stale:
             raise ValueError("stale point move")
@@ -151,6 +159,12 @@ class PointMove:
             if not guard.clear:
                 reason = guard.witness.reason if guard.witness else "unconfirmed"
                 raise RefinementError(f"motion check failed ({reason})")
+        if collision_guard is not None:
+            if not isinstance(collision_guard, CollisionCheck) or not collision_guard.covers(self):
+                raise ValueError("expected a collision check for this preview")
+            if not collision_guard.clear:
+                reason = "contact" if collision_guard.witnesses else "unconfirmed"
+                raise RefinementError(f"collision check failed ({reason})")
         if max_residual is not None and np.ndim(max_residual):
             limits = np.asarray(max_residual, dtype=float)
             if (

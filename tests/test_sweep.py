@@ -4,7 +4,7 @@ import unittest
 
 import numpy as np
 
-from mesh_surf import SplineMesh, plan_control_moves
+from mesh_surf import RefinementError, SplineMesh, plan_control_moves
 
 if __package__:
     from .test_motion import square
@@ -113,3 +113,22 @@ class SweepTests(unittest.TestCase):
             self.assertAlmostEqual(hit.fraction, 0.5)
             self.assertAlmostEqual(hit.contact.distance, 0, places=7)
             self.assertNotEqual(hit.contact.first.uv, hit.contact.second.uv)
+
+    def test_collision_guard(self):
+        p = plates()
+        for report in [
+            p.check_collisions(),
+            p.check_collisions(max_pairs=0),
+            p.check_collisions(max_probes=1),
+        ]:
+            with self.assertRaisesRegex(RefinementError, "collision"):
+                p.apply(collision_guard=report)
+            self.assertFalse(p.stale)
+        q = p.scaled(0.25)
+        guard = q.check_collisions()
+        with self.assertRaisesRegex(ValueError, "collision"):
+            p.apply(collision_guard=guard)
+        self.assertTrue(guard.covers(q))
+        q.apply(collision_guard=guard)
+        self.assertFalse(guard.covers(q))
+        self.assertTrue(p.stale)
