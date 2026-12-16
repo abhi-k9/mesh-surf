@@ -33,11 +33,13 @@ def _panel_group(group):
     return roots, nets, _Context(scales)
 
 
-def native_cells(surface, charts, frame, *, second_order=True, panel_ids=None, overlay=None):
+def native_cells(
+    surface, charts, frame, *, second_order=True, panel_ids=None, overlay=None, sectors=None
+):
     """Collect derivative nets in native units. Panel charts use the key -1."""
     cells = defaultdict(list)
     for source, boxes, fields in cell_groups(
-        surface, charts, second_order, frame, panel_ids=panel_ids, overlay=overlay
+        surface, charts, second_order, frame, panel_ids=panel_ids, overlay=overlay, sectors=sectors
     ):
         chart = -1 if source.chart is None else source.chart
         # A group shares its degree, local frame, compact edits and weight floor.
@@ -45,6 +47,15 @@ def native_cells(surface, charts, frame, *, second_order=True, panel_ids=None, o
             np.full(len(boxes), source.scale.max()), source.details, source.weight_floor
         )
         cells[chart].append((np.asarray(boxes), fields, context))
+    if sectors is not None:
+        # Keep quadrant indices stable for direct lookup. Empty groups
+        # have no intersections and require no geometry extraction.
+        for f, groups in cells.items():
+            active = iter(groups)
+            cells[f] = [
+                next(active) if (f, k) in sectors else (np.empty((0, 4)), {}, _Context(np.empty(0)))
+                for k in range(4)
+            ]
     if -1 in cells and len(cells[-1]) > 1:
         panel = cells[-1]
         cells[-1] = [

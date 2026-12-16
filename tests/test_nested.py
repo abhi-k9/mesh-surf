@@ -284,3 +284,16 @@ class NestedTests(unittest.TestCase):
             self.assertEqual(a.fraction, b.fraction)
             self.assertEqual(a.boxes_checked, b.boxes_checked)
             self.assertEqual(a.budget_exhausted, b.budget_exhausted)
+
+    def test_extract_only_affected_quadrants(self):
+        from unittest.mock import patch
+
+        from mesh_surf._mesh_bounds import mesh_pieces
+
+        s = nested(2)
+        m = plan_control_moves(s, {6: [0, 0, 1e-7]}, relative=True)
+        with patch("mesh_surf._spatial.mesh_pieces", wraps=mesh_pieces) as calls:
+            r = m.check_motion(allow_poles=True, split_profiles=True)
+        self.assertTrue(r.clear)
+        self.assertEqual(calls.call_count, 6)
+        self.assertEqual({c.args[1] for c in calls.call_args_list}, {(4, 2), (5, 2), (6, 2)})

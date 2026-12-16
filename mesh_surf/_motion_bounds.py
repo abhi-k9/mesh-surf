@@ -335,14 +335,18 @@ def check_motion(
     ids = None
     if charts is None:
         ids = tuple(move._owner._layout.cell_ids[c] for c in groups[-1])
+    sectors = None
+    if charts is not None:
+        sectors = frozenset(
+            (f, CORNERS.index((int(box.u0 >= 0.5), int(box.v0 >= 0.5))))
+            for f, boxes in groups.items()
+            for box in boxes
+        )
     delta = displacement(move)
     # A compact handle can be dormant in just one of the two fields.
     # Use the same dyadic restriction order for both weight components.
-    nested = charts is not None and any(
-        len(d.handles) > 1
-        for f in charts
-        for k in range(4)
-        for d in move._owner._in_cell.get((f, k), ())
+    nested = sectors is not None and any(
+        len(d.handles) > 1 for key in sectors for d in move._owner._in_cell.get(key, ())
     )
     overlay = delta if nested else None
     changes = native_cells(
@@ -352,6 +356,7 @@ def check_motion(
         second_order=False,
         panel_ids=ids,
         overlay=move._owner if nested else None,
+        sectors=sectors,
     )
     # Cache just one source snapshot. A shorter trial can round a
     # displacement to zero and change the common subdivision.
@@ -360,7 +365,7 @@ def check_motion(
         if nested
         else None
     )
-    key = charts, ids, layout
+    key = charts, ids, sectors, layout
     if key not in source:
         source.clear()
         source[key] = native_cells(
@@ -370,6 +375,7 @@ def check_motion(
             second_order=False,
             panel_ids=ids,
             overlay=overlay,
+            sectors=sectors,
         )
     fields = source[key], changes
     issues = []
