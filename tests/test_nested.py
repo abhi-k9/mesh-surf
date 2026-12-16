@@ -245,3 +245,12 @@ class NestedTests(unittest.TestCase):
         self.assertEqual(len(common), 25)
         for _, a, b in common:
             np.testing.assert_allclose(a[..., 3], b[..., 3], atol=1e-15, rtol=0)
+
+    def test_edited_turn_over_time(self):
+        s = nested(1)
+        turn = plan_control_moves(s, {i: [-y, x, z] for i, (x, y, z) in s.control_points.items()})
+        opts = {"include_neighbors": True, "max_depth": 1, "time_depth": 3}
+        self.assertFalse(turn.check_collisions(include_neighbors=True).clear)
+        self.assertTrue(turn.check_collisions(**opts).clear)
+        collapse = plan_control_moves(s, {i: -x for i, x in s.control_points.items()})
+        self.assertFalse(collapse.check_collisions(include_neighbors=True, time_depth=1).clear)
