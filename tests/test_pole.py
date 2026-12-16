@@ -448,3 +448,18 @@ class PoleTests(unittest.TestCase):
         self.assertEqual(report.boxes_checked, 6)
         self.assertAlmostEqual(report.area_lower, 0.5)
         self.assertFalse(move.check_motion(min_area_ratio=0.51).clear)
+
+    def test_normal_on_underflowing_spokes(self):
+        if __package__:
+            from .test_spline_mesh import cube
+        else:
+            from test_spline_mesh import cube
+        s = cube()
+        x = np.array([1e-170, 0, 1, 1e-210, 0.3])
+        y = np.array([0, 1e-200, 1e-300, 1, 0.4])
+        f = s.frame(0, x, y)
+        expected = s.normal(0, np.where(x < 1e-145, 0, x), np.where(y < 1e-145, 0, y))
+        np.testing.assert_allclose(f.normal, expected, atol=1e-14)
+        jet = s.derivatives(0, x, y)
+        np.testing.assert_array_equal(f.du, jet.du)
+        np.testing.assert_array_equal(f.dv, jet.dv)
