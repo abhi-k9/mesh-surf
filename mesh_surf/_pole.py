@@ -151,13 +151,19 @@ def polynomial(net, cell, details):
 
 
 def profile_cells(root, *contexts):
-    """Partition a native root only where active compact profiles change span."""
+    """Reusable snapshot of the common profile spans for normal queries."""
+    return tuple(iter_profile_cells(root, *contexts))
+
+
+def iter_profile_cells(root, *contexts):
+    """Emit spans lazily so a small motion budget need not build the full grid."""
     from ._lr import Cell
 
     # During a drag either field can contribute a unique transition.
     profiles = {(w, level) for ctx in contexts if ctx for w, level, _ in ctx[0]}
     if not profiles:
-        return (root,)
+        yield root
+        return
     cuts = [set(root.span(axis)) for axis in (0, 1)]
     for window, level in profiles:
         intervals = []
@@ -175,4 +181,6 @@ def profile_cells(root, *contexts):
                 lo, hi = root.span(axis)
                 cuts[axis].update(t for t in points if lo < t < hi)
     x, y = map(sorted, cuts)
-    return tuple(Cell(a, b, c, d) for a, b in pairwise(x) for c, d in pairwise(y))
+    for a, b in pairwise(x):
+        for c, d in pairwise(y):
+            yield Cell(a, b, c, d)
