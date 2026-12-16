@@ -6,8 +6,9 @@ from types import SimpleNamespace
 import numpy as np
 
 from ._bounds import Bounds
-from ._motion import preview
+from ._motion import panel_ids, preview
 from ._spatial import _EPS, SurfaceBox, roots
+from .panel import SplinePanel
 
 
 class Sweep:
@@ -77,10 +78,17 @@ def _generators(a, b):
     return Bounds(np.stack((a.lo, b.lo)), np.stack((a.hi, b.hi)))
 
 
-def sweeps(move, frame):
+def sweeps(move, frame, *, moving_only=False):
     if move.stale:
         raise ValueError("stale point move")
     a, b = move._owner, preview(move)
+    if isinstance(a, SplinePanel):
+        ids = panel_ids(a, move._updates)
+        changed = {a.cells[i] for i in ids}
+        it = iter(roots(b, frame=frame, panel_ids=ids))
+        for p in roots(a, frame=frame, panel_ids=ids if moving_only else None):
+            yield Sweep(p, next(it) if p.cell in changed else p)
+        return
     old = roots(a, frame=frame, overlay=b)
     new = roots(b, frame=frame, overlay=a)
     # Nested profiles can be activated in opposite orders at the two ends.

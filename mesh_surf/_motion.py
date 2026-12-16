@@ -75,10 +75,13 @@ class MoveWindow(NamedTuple):
     bounds: Cell
 
 
+def panel_ids(surface, updates):
+    return sorted({i for key, _ in updates for i in surface._layout.incident(key)})
+
+
 def windows(surface, updates):
     if isinstance(surface, SplinePanel):
-        ids = {i for key, _ in updates for i in surface._layout.incident(key)}
-        return tuple(MoveWindow(None, surface.cells[i]) for i in sorted(ids))
+        return tuple(MoveWindow(None, surface.cells[i]) for i in panel_ids(surface, updates))
     sectors = set()
     local = {}
     for i, _ in updates:
