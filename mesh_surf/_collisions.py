@@ -5,6 +5,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from ._adjacency import shared_boundary
+from ._collision_witness import CollisionWitness, probe
 from ._intersect import _candidates, _Tree
 from ._spatial import SurfaceBox, count
 from ._sweep import sweeps
@@ -28,11 +29,13 @@ class CollisionCheck:
     pairs_checked: int
     truncated: bool
     tolerance: float
+    witnesses: tuple[CollisionWitness, ...]
+    probes: int
 
     @property
     def clear(self):
         """True if all included paths have been separated."""
-        return not self.truncated and not self.unresolved
+        return not self.truncated and not self.unresolved and not self.witnesses
 
 
 def _split(a, b, depth):
@@ -46,7 +49,7 @@ def _split(a, b, depth):
     return ()
 
 
-def check_collisions(move, tolerance, max_pairs, max_depth):
+def check_collisions(move, tolerance, max_pairs, max_depth, max_probes):
     if (
         np.ndim(tolerance)
         or np.iscomplexobj(tolerance)
@@ -59,6 +62,9 @@ def check_collisions(move, tolerance, max_pairs, max_depth):
     depth = count(max_depth, "max_depth")
     frame = move._owner._origin
     tree = _Tree(list(sweeps(move, frame)))
+    limit = count(max_probes, "max_probes")
+    probes = 0
+    witnesses = []
     issues = []
     checked = 0
     for a, b in _candidates(tree, tree, tol):
@@ -68,14 +74,20 @@ def check_collisions(move, tolerance, max_pairs, max_depth):
         while pending:
             a, b, parent = pending.pop()
             if checked >= budget:
-                return CollisionCheck(tuple(issues), checked, True, tol)
+                return CollisionCheck(tuple(issues), checked, True, tol, tuple(witnesses), probes)
             checked += 1
             interval = times(a, b, tol, parent)
             if interval is None:
                 continue
+            if probes < limit:
+                probes += 1
+                hit = probe(a, b, interval, tol)
+                if hit is not None:
+                    witnesses.append(hit)
+                    continue
             children = _split(a, b, depth)
             if children:
                 pending.extend((x, y, interval) for x, y in reversed(children))
             else:
                 issues.append(CollisionIssue(a.box(frame), b.box(frame), interval))
-    return CollisionCheck(tuple(issues), checked, False, tol)
+    return CollisionCheck(tuple(issues), checked, False, tol, tuple(witnesses), probes)

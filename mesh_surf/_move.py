@@ -107,9 +107,9 @@ class PointMove:
         frame = self._owner._origin
         return tuple(p.box(frame) for p in sweeps(self, frame))
 
-    def check_collisions(self, *, tolerance=1e-8, max_pairs=20000, max_depth=0):
+    def check_collisions(self, *, tolerance=1e-8, max_pairs=20000, max_depth=0, max_probes=0):
         """Screen disjoint native regions for self-contact over the full drag."""
-        return check_collisions(self, tolerance, max_pairs, max_depth)
+        return check_collisions(self, tolerance, max_pairs, max_depth, max_probes)
 
     def check_motion(
         self, *, max_angle=np.pi / 2, min_area_ratio=0.0, max_depth=0, max_boxes=4096, max_probes=0
