@@ -100,8 +100,30 @@ def radial(h, u, v):
     return Bounds((rays - pad) / d, (rays + pad) / d)
 
 
+def profile_row(a, b, reverse, sharp, degree):
+    """Bernstein coefficients on one clipped profile span in chart order."""
+    from ._corner import elevation
+    from ._detail import _PROFILE
+    from ._mesh_bounds import _restriction
+
+    if not 0 <= a < b <= 1:
+        return None
+    if sharp:
+        row = np.array([1.0, 0.0, 0.0, 0.0])
+    else:
+        k = int(4 * a)
+        a, b = 4 * a - k, 4 * b - k
+        if b > 1:
+            return None
+        row = _PROFILE[k]
+    values = _restriction(3, a, b) @ row
+    if degree != 3:
+        values = elevation(3, degree) @ values
+    return values[::-1] if reverse else values
+
+
 def polynomial(net, cell, details):
-    """Recover the exact homogeneous net on a constant part of each detail."""
+    """Recover the exact homogeneous net on a single polynomial span of every detail."""
     if not details:
         return net
     changes, _, cosine, _ = details
@@ -114,7 +136,14 @@ def polynomial(net, cell, details):
         ]
         if any(a >= 1 for a, b in spans):
             continue
-        if window.sharp_axis is not None or any(a < 0 or b > 0.25 for a, b in spans):
+        if window.sharp_axis is None and all(0 <= a < b <= 0.25 for a, b in spans):
+            net = net + delta
+            continue
+        rows = [
+            profile_row(a, b, window.scales[i] < 0, window.sharp_axis == i, net.shape[i] - 1)
+            for i, (a, b) in enumerate(spans)
+        ]
+        if any(r is None for r in rows):
             return None
-        net = net + delta
+        net = net + np.outer(*rows)[..., None] * delta
     return net

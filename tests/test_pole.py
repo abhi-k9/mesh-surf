@@ -146,3 +146,19 @@ class PoleTests(unittest.TestCase):
         self.assertIsNotNone(cap.polynomial)
         a = cap.polynomial[-1, -1]
         np.testing.assert_allclose(a[:3] / a[3] + s._origin, s.point(4, 1, 1))
+
+    def test_profile_rows(self):
+        from mesh_surf._detail import _profile
+        from mesh_surf._pole import profile_row
+
+        for degree in (3, 5, 9):
+            for sharp in (True, False):
+                for a in (0.0, 0.25, 0.5, 0.75):
+                    for reverse in (True, False):
+                        u = np.linspace(0, 1, 11)
+                        row = profile_row(a, a + 0.2, reverse, sharp, degree)
+                        x = a + 0.2 * (1 - u if reverse else u)
+                        np.testing.assert_allclose(
+                            bernstein(u, degree) @ row, _profile(x, 1.0, 0, sharp)[0], atol=1e-14
+                        )
+        self.assertIsNone(profile_row(0.2, 0.4, False, False, 3))
