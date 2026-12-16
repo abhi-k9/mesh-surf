@@ -5,3 +5,5 @@
 Pass one XYZ target per constraint to `editor.plan` in order. With `relative=True` each target specifies a change to the corresponding derivative, so a zero vector fixes that quantity. All quantities are linear in the control positions. The weighted minimum-motion solver uses [rational basis derivatives](basis.md). The returned preview supports the same [motion checks](motion.md) as a point drag.
 
 `move.residuals` reports one Euclidean miss per constraint, in the order supplied. Use `move.apply(max_residual=[...])` for separate limits. Positions use model units, first derivatives use distance per parameter unit and second derivatives use distance per product of parameter units. A scalar limit applies to every row.
+
+Inspect the full proposed differential state with `move.derivatives(*site)`, `move.shape_operator(*site)` or `move.principal_curvatures(*site)`. These support parameter arrays and one-sided derivatives. They evaluate the endpoint at the requested parameters. The motion guard bounds area and normal rotation, leaving curvature to be checked separately.

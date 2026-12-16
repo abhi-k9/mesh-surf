@@ -6,6 +6,7 @@ import numpy as np
 
 from ._blocks import matrix_blocks
 from ._chart_coarsen import compact_motion_bound
+from ._curvature import principal_curvatures, shape_operator
 from ._lr import RefinementError
 from ._motion import displacement, fold_sample, preview, windows
 from ._motion_bounds import MotionCheck, check_motion, limit_motion
@@ -57,6 +58,20 @@ class PointMove:
         if self.stale:
             raise ValueError("stale point move")
         return preview(self).frame(*args, side=side)
+
+    def derivatives(self, *args, side="++"):
+        """Evaluate the full proposed jet before committing."""
+        if self.stale:
+            raise ValueError("stale point move")
+        return preview(self).derivatives(*args, side=side)
+
+    def principal_curvatures(self, *args, side="++"):
+        """Signed principal curvatures of the proposed surface."""
+        return principal_curvatures(self.derivatives(*args, side=side))
+
+    def shape_operator(self, *args, side="++"):
+        """Proposed shape operator in world coordinates."""
+        return shape_operator(self.derivatives(*args, side=side))
 
     def normal_rotation(self, *args, side="++"):
         """Endpoint normal angle in radians at corresponding scalar or array sites."""

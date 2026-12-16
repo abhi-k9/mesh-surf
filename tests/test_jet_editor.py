@@ -52,3 +52,19 @@ class JetEditorTests(unittest.TestCase):
             p.apply(max_residual=[0, 0, 0])
         self.assertFalse(p.stale)
         p.apply(max_residual=[1e-12, 1e-10, 1e-8])
+
+    def test_preview_curvature(self):
+        s = panel()
+        site = 0.5, 0.5
+        p = JetEditor(s, [JetConstraint(site, "duu")]).plan([[0, 0, 2]], relative=True)
+        args = np.linspace(0.2, 0.8, 13), 0.5
+        jets = p.derivatives(*args)
+        shape = p.shape_operator(*args)
+        k = p.principal_curvatures(*args)
+        self.assertGreater(abs(k).max(), 0.01)
+        p.apply()
+        np.testing.assert_allclose(s.derivatives(*args), jets, atol=1e-13)
+        np.testing.assert_allclose(s.shape_operator(*args), shape, atol=1e-13)
+        np.testing.assert_allclose(s.principal_curvatures(*args), k, atol=1e-13)
+        with self.assertRaisesRegex(ValueError, "stale"):
+            p.shape_operator(*site)
