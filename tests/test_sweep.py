@@ -330,3 +330,12 @@ class SweepTests(unittest.TestCase):
         )
         r = q.check_collisions(include_neighbors=True, time_depth=4)
         self.assertTrue(any(w.interval[0] <= 0.25 <= w.interval[1] for w in r.unresolved))
+
+    def test_skew_swept_fan(self):
+        from mesh_surf._adjacency import _separated
+        from mesh_surf._bounds import Bounds
+
+        a = np.deg2rad([0, 90, 210])
+        rays = np.column_stack([np.cos(a), np.sin(a), np.full(3, 0.2)])
+        self.assertTrue(_separated([Bounds(rays - 0.01, rays + 0.01)]))
+        self.assertFalse(_separated([Bounds(rays - 0.21, rays + 0.21)]))

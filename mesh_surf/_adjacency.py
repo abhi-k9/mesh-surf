@@ -26,7 +26,25 @@ def _separated(rays):
     # Try bisecting the two most divergent central directions.
     i, j = divmod(np.argmin(unit @ unit.T), len(unit))
     direction = unit[i] + unit[j]
-    return bool(np.all(np.minimum(lo * direction, hi * direction).sum(axis=1) > _EPS))
+    if np.all(np.minimum(lo * direction, hi * direction).sum(axis=1) > _EPS):
+        return True
+    if len(lo) == len(rays) or np.any(((lo <= 0) & (hi >= 0)).all(axis=1)):
+        return False
+    # For moving fans try a few minimum-norm convex hull iterations.
+    # Each support query includes the complete boxes, not just their centers.
+    x = center.mean(axis=0) * 0.5
+    for _ in range(12):
+        corners = np.where(x >= 0, lo, hi)
+        dots = corners @ x
+        k = np.argmin(dots)
+        if dots[k] > _EPS:
+            return True
+        step = corners[k] - x
+        length = step @ step
+        if length <= _EPS**2:
+            break
+        x = x + step * np.clip(-(step @ x) / length, 0.0, 1.0)
+    return False
 
 
 def _injective(u, v):
