@@ -154,11 +154,41 @@ Use [JetEditor](research/connected-cages/jet_editor.md) to pin positions, tangen
 
 For direct cage edits, `plan_control_moves(surface, {control_id: xyz, ...})` previews several control positions together with fixed weights. Set `relative=True` for displacements. Other handles remain fixed. The same derivative previews, motion guard and fractional search work before committing this batch.
 
-`move.swept_bounds()` returns world-space `SurfaceBox` records for every native region over the full straight control drag. Fixed weights make each point affine in drag fraction. The boxes combine both endpoints on a common partition, including newly active nested details.
+### Check for collisions during a drag
 
-`move.check_collisions()` screens for self-contact throughout the drag. By default this compares disjoint native regions, including stationary parts. It excludes a region against itself and cells sharing a parameter or seam site. A clear result concerns only these nonlocal pairs. Inspect `unresolved` and `truncated` for possible contact and exhausted work budgets.
+`move.check_collisions()` checks for self-contact throughout a straight control move. By default it compares disjoint native regions. A single cell against itself and neighboring cells that share a parameter or seam site are excluded. Set `include_neighbors=True` for additional injectivity checks on those regions. Singular parametrizations may leave those checks unresolved.
 
-Pass `collision_guard=move.check_collisions(max_depth=2, max_probes=8)` to `move.apply` to require separation. This composes with the independent `guard=move.check_motion()`. Both reports must belong to this current preview. A measured contact, unresolved pair or budget stop rejects the commit before any write. See [continuous collision checks](research/connected-cages/collisions.md).
+For a fixture, pass `against=fixture` to check the moving cage against a separate stationary panel or mesh. This example moves a sheet toward a parallel fixture and limits the motion to keep a gap of more than 0.1 model units.
+
+```python
+from mesh_surf import CollisionIndex, SplinePanel, plan_control_moves
+
+def sheet(height):
+    return SplinePanel([[[i, j, height] for j in range(2)] for i in range(2)], degree=1)
+
+part = sheet(0)
+fixture = CollisionIndex(sheet(1))
+drag = plan_control_moves(part, {i: [0, 0, 2] for i in part.control_points}, relative=True)
+crossing = drag.check_collisions(against=fixture, max_probes=1)
+print(crossing.earliest_witness.fraction)  # 0.5
+
+limited_drag = drag.limit_collisions(against=fixture, tolerance=0.1, steps=12)
+assert 0.449 < limited_drag.fraction < 0.45
+distance = limited_drag.move.clearance(fixture)
+assert distance.lower > 0.1
+limited_drag.apply(guard=limited_drag.move.check_motion())
+```
+
+A collision check is clear only when it has no measured contacts, unresolved pairs or budget stop. Pass `collision_guard=check` to `move.apply()` to require a current, clear result. Pass a list of checks to combine self-contact and fixture requirements. The independent `guard` argument checks local orientation and normal turn.
+
+| Editing question | Query |
+| --- | --- |
+| Where can the surface travel? | `move.swept_bounds()` returns world boxes over the entire drag. |
+| How close do two moving parts get? | `first.clearance(second)` gives lower and measured upper bounds. |
+| Can two planned edits run together? | `first.check_pair(second)` checks equal drag fractions. |
+| How much can both parts move? | `first.limit_pair(second)` returns two plans at a common fraction. |
+
+See [continuous collision checks](research/connected-cages/collisions.md) for tolerances, refinement controls, work limits and the numerical tests.
 
 ### Evaluate a point, tangents and normal together
 

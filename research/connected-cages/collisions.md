@@ -13,6 +13,8 @@ roundoff padding. An empty interval excludes the pair. Otherwise the
 reported interval encloses possible contact times. Its endpoints need
 not be actual contacts. All checks use numerical floating-point bounds.
 
+## Bound and refine possible contact times
+
 For skew cells the coordinate slabs can overlap. The same inequalities
 hold along any fixed unit direction. Try endpoint normals and in-plane
 directions perpendicular to the local tangent estimates. Project the
@@ -28,6 +30,8 @@ depth of zero keeps a first screen inexpensive.
 `max_probes` enables numerical witnesses in ambiguous pairs. Each `CollisionWitness` stores a drag fraction and a measured `Contact`. A witness blocks the edit. It need not be the first touch. A failed probe never excludes a pair. By default only bounds are computed.
 
 Each probe adjusts four UV coordinates and one common time using a damped least-squares step in normalized coordinates. Inward derivatives keep each probe on its own side of creases. Only a measured distance at or below the tolerance is accepted.
+
+## Limit a drag and combine guards
 
 `limited = move.limit_collisions(steps=8, max_depth=1)` checks the full
 motion, then the initial configuration and shorter drags if needed.
@@ -49,6 +53,8 @@ for obstacle in obstacles:
     checks.append(move.check_collisions(against=obstacle))
 move.apply(guard=move.check_motion(), collision_guard=checks)
 ```
+
+## Synchronize two moving surfaces
 
 `first.check_pair(second)` compares two moves on distinct surfaces at equal drag fractions. A clear result for synchronized travel cannot authorize a single edit. Use `report.covers(first, second)` in the original order to check validity. This query covers cross-surface contact only.
 
@@ -90,15 +96,17 @@ Use `time_depth` with `include_neighbors=True` to bisect time before subdividing
 
 For strongly skewed moving tangent fans, a bounded minimum-norm iteration proposes additional separating directions. Each proposal must have strictly positive lower support on every complete generator box. Failure to find a direction leaves the join undecided.
 
+## Reuse a stationary obstacle
+
 For repeated edits against the same obstacle, build `index = CollisionIndex(obstacle)` and pass `against=index`. The index uses the obstacle's local frame and stores only its root pieces and spatial tree. Adaptive subdivision remains query-local. Rebuild after any obstacle revision.
 
 For a mesh fixture, `CollisionIndex(obstacle, charts=[2, 3])` indexes just those charts. `report.obstacle_charts` records the restricted scope. A clear result permits contact with omitted charts.
 
+## Closest approach
+
 Clearance uses Euclidean distance. For example, if the swept boxes are separated by 0.08 along each of two axes, their minimum distance already exceeds 0.1 even though neither single-axis gap does.
 
 During a glancing pass the closest box corners can change with time. A candidate direction between the two boxes at the midpoint of the feasible interval yields another pair of whole-trajectory projection bounds. The midpoint distance alone cannot demonstrate separation.
-
-## Closest approach
 
 `move.clearance(other)` brackets the minimum distance to another surface
 or synchronized move over the entire drag. A priority queue explores
@@ -117,6 +125,10 @@ The same fixed directions used for collision clipping supply lower bounds on clo
 `move.clearance(index)` also accepts a reusable stationary `CollisionIndex`. The same revision, coordinate frame and selection rules apply. With an index covering a subset of a mesh, the returned gap covers only those charts.
 
 `move.clearance()` covers disjoint native regions of one cage, using the same exclusions as the default self-contact query. Its value depends on the native partition. On a single cell or a chart with only touching sectors there can be no qualifying pair. In that case `empty` is true, both bounds are infinite and there is no witness.
+
+## Numerical limits
+
+These calculations use floating-point bounds with roundoff allowances. They are not formal interval proofs. Extreme scales can produce unresolved results or range errors. Choose tolerances in model units and verify the query scope before applying a guard.
 
 Witness distances are evaluated from local endpoint differences before interpolating in time. At large coordinates the reported world positions can round together despite a positive measured separation. Replay uses the original segment between stored control rows. Creating a new scaled plan introduces another round of floating-point rounding.
 
