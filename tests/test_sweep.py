@@ -552,3 +552,15 @@ class SweepTests(unittest.TestCase):
         translate(fixture, 0.1).apply()
         with self.assertRaisesRegex(ValueError, "stale"):
             p.clearance(index)
+
+    def test_nonlocal_self_clearance(self):
+        p = plates(0.33)
+        r = p.clearance()
+        self.assertTrue(r.self_query and r.converged)
+        self.assertAlmostEqual(r.lower, 0.67)
+        self.assertAlmostEqual(r.upper, 0.67)
+        self.assertAlmostEqual(plates(2).clearance().upper, 0.0)
+        empty = translate(square(), 1.0).clearance()
+        self.assertTrue(empty.empty)
+        self.assertEqual(empty.gap, 0.0)
+        self.assertIsNone(empty.witness)

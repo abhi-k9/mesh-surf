@@ -5,6 +5,7 @@ from heapq import heappop, heappush
 from itertools import count as sequence
 from math import inf, isfinite
 
+from ._adjacency import shared_boundary
 from ._collision_witness import CollisionWitness, closest
 from ._collisions import CollisionIndex, _split
 from ._intersect import _Tree
@@ -24,6 +25,12 @@ class ClearanceBounds:
     truncated: bool
     max_gap: float
     obstacle_charts: tuple[int, ...] | None
+    self_query: bool
+
+    @property
+    def empty(self):
+        """True when no disjoint native cell pairs exist."""
+        return self.self_query and self.lower == inf and not self.truncated
 
     @property
     def converged(self):
@@ -31,7 +38,7 @@ class ClearanceBounds:
 
     @property
     def gap(self):
-        return self.upper - self.lower
+        return 0.0 if self.empty else self.upper - self.lower
 
 
 def clearance(move, other, partner, max_pairs, max_depth, max_gap):
@@ -44,14 +51,22 @@ def clearance(move, other, partner, max_pairs, max_depth, max_gap):
         if index.stale:
             raise ValueError("stale collision index")
         other = index._surface
-    selection(other, None)
+    self_query = other is None
+    if not self_query:
+        selection(other, None)
     if move._owner is other:
         raise ValueError("expected two distinct surfaces")
     budget = count(max_pairs, "max_pairs")
-    frame = index._frame if index is not None else common_frame(move._owner, other)
+    frame = (
+        move._owner._origin
+        if self_query
+        else (index._frame if index is not None else common_frame(move._owner, other))
+    )
     first = _Tree(list(sweeps(move, frame)))
     cache = {}
-    if index is not None:
+    if self_query:
+        second = first
+    elif index is not None:
         second = index._tree
     else:
         parts = (
@@ -83,18 +98,24 @@ def clearance(move, other, partner, max_pairs, max_depth, max_gap):
             truncated = True
             break
         if isinstance(a, _Tree) and (a.size > 1 or b.size > 1):
-            if a.size >= b.size:
+            if a is b:
+                push(a.left, a.left)
+                push(a.left, a.right)
+                push(a.right, a.right)
+            elif a.size >= b.size:
                 push(a.left, b)
                 push(a.right, b)
             else:
                 push(a, b.left)
                 push(a, b.right)
             continue
-        checked += 1
         if isinstance(a, _Tree):
             a, b = a.piece, b.piece
             if index is not None:
                 b = index._local(b, cache)
+            if self_query and shared_boundary(a.start, b.start, topology_only=True) is not None:
+                continue
+        checked += 1
         lb = max(lb, path_distance(a, b))
         if upper - lb <= target:
             lower = min(lower, lb)
@@ -117,4 +138,5 @@ def clearance(move, other, partner, max_pairs, max_depth, max_gap):
         truncated,
         target,
         index.charts if index is not None else None,
+        self_query,
     )
