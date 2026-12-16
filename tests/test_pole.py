@@ -413,3 +413,14 @@ class PoleTests(unittest.TestCase):
         self.assertTrue(cones[0].bounded)
         for c in cones[1:]:
             self.assertEqual(c.half_angle, cones[0].half_angle)
+
+    def test_travel_and_shape_change(self):
+        s = cage()
+        for travel, limit in [(1e-5, 1e-10), (1e4, 1e-3)]:
+            report = shift(s, (0, 0, travel)).check_motion(
+                max_angle=limit, min_area_ratio=1 - limit, allow_poles=True
+            )
+            self.assertTrue(report.clear)
+        # An inversion with a large common translation still collapses.
+        m = plan_control_moves(s, {i: [0, 0, 1e4] - p for i, p in s.control_points.items()})
+        self.assertFalse(m.check_motion(allow_poles=True).clear)
