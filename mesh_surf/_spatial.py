@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from functools import cached_property
 from operator import index
+from types import SimpleNamespace
 
 import numpy as np
 
@@ -12,6 +13,7 @@ from ._fan import CORNERS
 from ._lr import Cell
 from ._mesh import valid_id
 from ._mesh_bounds import _subnet, add_details, mesh_pieces
+from ._pole import generators
 from ._regions import _children
 from .panel import SplinePanel
 from .spline_mesh import SplineMesh
@@ -92,6 +94,20 @@ class Piece:
             return ()
         boxes, nets = _children(np.array([self.cell]), {k: v[None] for k, v in self.nets.items()})
         return _pieces([self.source] * 4, boxes, nets, self.depth + 1)
+
+    @cached_property
+    def chord_cone(self):
+        """Sharper directional enclosures for polynomial homogeneous cells."""
+        if self.source.details:
+            return self
+
+        def cone(axis, fallback):
+            rays = generators(self.nets[0, 0], axis)
+            return fallback if rays is None else Bounds(*rays)
+
+        return SimpleNamespace(
+            source=self.source, cell=self.cell, du=cone(0, self.du), dv=cone(1, self.dv)
+        )
 
     @cached_property
     def variation(self):

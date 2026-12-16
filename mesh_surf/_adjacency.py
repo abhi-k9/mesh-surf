@@ -12,8 +12,8 @@ def _separated(rays):
     Use the sum of their central directions as a candidate separating
     vector. The lower support of every entire box must be positive.
     """
-    lo = np.array([r.lo for r in rays]).reshape(-1, 3)
-    hi = np.array([r.hi for r in rays]).reshape(-1, 3)
+    lo = np.vstack([r.lo for r in rays])
+    hi = np.vstack([r.hi for r in rays])
     center = lo + hi
     lengths = np.sqrt(np.sum(center**2, axis=1))
     if np.any(lengths == 0):
@@ -24,7 +24,11 @@ def _separated(rays):
         return True
     # A skew fan may have most rays near one side of the halfspace.
     # Try bisecting the two most divergent central directions.
-    i, j = divmod(np.argmin(unit @ unit.T), len(unit))
+    if len(unit) > 32:
+        i = np.argmin(unit @ total)
+        j = np.argmin(unit @ unit[i])
+    else:
+        i, j = divmod(np.argmin(unit @ unit.T), len(unit))
     direction = unit[i] + unit[j]
     if np.all(np.minimum(lo * direction, hi * direction).sum(axis=1) > _EPS):
         return True
@@ -74,7 +78,7 @@ def _corner(part, k):
     return None
 
 
-def shared_boundary(a, b, *, topology_only=False):
+def _join(a, b, topology_only):
     """True for a proven trivial join, False for an uncertain join, None if disjoint.
 
     Called only for two pieces of the same surface. A common UV point
@@ -111,3 +115,11 @@ def shared_boundary(a, b, *, topology_only=False):
                 return False
             common = _separated((*ra, -rb[0], -rb[1]))
     return common
+
+
+def shared_boundary(a, b, *, topology_only=False):
+    """Retry uncertain joins with the full directional coefficient set."""
+    result = _join(a, b, topology_only)
+    if result is False and not topology_only and hasattr(type(a), "chord_cone"):
+        return _join(a.chord_cone, b.chord_cone, False)
+    return result
