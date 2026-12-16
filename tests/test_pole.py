@@ -162,3 +162,21 @@ class PoleTests(unittest.TestCase):
                             bernstein(u, degree) @ row, _profile(x, 1.0, 0, sharp)[0], atol=1e-14
                         )
         self.assertIsNone(profile_row(0.2, 0.4, False, False, 3))
+
+    def test_normal_product(self):
+        from mesh_surf._pole_normals import normal_net
+        from mesh_surf._spatial import roots
+
+        s = cage()
+        p = list(roots(s))[18]
+        h = p.nets[0, 0]
+        n = normal_net(h)
+        self.assertEqual(n.shape, (11, 11, 3))
+        self.assertEqual(np.count_nonzero((n == 0).all(axis=2)), 5)
+        u, v = np.random.default_rng(262).uniform(size=(2, 18))
+        got = np.einsum("ia,ib,abk->ik", bernstein(u, 10), bernstein(v, 10), n)
+        w = np.einsum("ia,ib,ab->i", bernstein(u, 3), bernstein(v, 3), h[..., 3])
+        frame = s.frame(4, 0.5 + 0.5 * u, 0.5 + 0.5 * v)
+        np.testing.assert_allclose(
+            got, np.cross(frame.du, frame.dv) * (0.25 * w**4)[:, None], atol=1e-14
+        )
