@@ -365,3 +365,30 @@ def plan_point_moves(surface, sites, targets, *, controls=None, relative=False, 
     """Simultaneously move several points. A zero relative vector pins a point."""
     editor = PointEditor(surface, sites, controls=controls, stiffness=stiffness)
     return editor.plan(targets, relative=relative)
+
+
+def plan_control_moves(surface, targets, *, relative=False):
+    """Preview a mapping of control IDs to XYZ positions or increments.
+
+    All other controls and all weights stay fixed. Positions are converted
+    in the local model frame before forming a displacement.
+    """
+    if not isinstance(surface, (SplineMesh, SplinePanel)):
+        raise TypeError("expected a SplineMesh or SplinePanel")
+    targets = dict(targets)
+    if not targets:
+        raise ValueError("expected at least one control")
+    deltas = np.array(list(targets.values()), dtype=float)
+    if deltas.shape != (len(targets), 3) or not np.isfinite(deltas).all():
+        raise ValueError("expected one finite XYZ vector per control")
+    rows = [{i: 1.0} for i in targets]
+    try:
+        with np.errstate(over="raise", invalid="raise", divide="raise"):
+            for i, d in zip(targets, deltas):
+                h = surface._values[_key(surface, i)]
+                if not relative:
+                    d -= surface._origin
+                    d -= h[:3] / h[3]
+            return _preview(surface, targets, deltas, rows, deltas, len(rows))
+    except FloatingPointError as exc:
+        raise RefinementError("control move exceeds floating-point range") from exc

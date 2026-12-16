@@ -1,0 +1,40 @@
+"""Checked control-space moves on panels and connected cages."""
+
+import unittest
+
+import numpy as np
+
+from mesh_surf import RefinementError, plan_control_moves
+
+if __package__:
+    from .test_motion import square
+    from .test_move import panel
+    from .test_spline_mesh import mixed
+else:
+    from test_motion import square
+    from test_move import panel
+    from test_spline_mesh import mixed
+
+
+class ControlMoveTests(unittest.TestCase):
+    def test_commit_multiple_controls(self):
+        for s in (panel(), mixed()):
+            before = s.control_points
+            weights = s.weights
+            target = {0: before[0] + [0, 0, 0.05], 1: before[1] - [0, 0, 0.01]}
+            p = plan_control_moves(s, target)
+            with self.assertRaises(ValueError):
+                plan_control_moves(s, {0: target[0], -1: target[1]})
+            self.assertEqual(p.apply(), (0, 1))
+            self.assertEqual(weights, s.weights)
+            for i, x in s.control_points.items():
+                np.testing.assert_allclose(x, target.get(i, before[i]), atol=1e-13)
+
+    def test_fold_rejected(self):
+        s = square()
+        p = plan_control_moves(s, {3: [-2, 0, 0]}, relative=True)
+        with self.assertRaisesRegex(RefinementError, "motion"):
+            p.apply(guard=p.check_motion())
+        self.assertFalse(p.stale)
+        p.limit_motion(steps=6).apply()
+        self.assertGreater(s.point(1, 1)[0], 0)
