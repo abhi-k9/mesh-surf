@@ -105,3 +105,20 @@ class PoleTests(unittest.TestCase):
         for k, d in enumerate(([1, 0, 0], [0, 1, 0], [-1, 0, 0], [0, -1, 0])):
             rays = _trace(p, k)
             self.assertGreater((rays.lo @ d).min(), 0.99)
+
+    def test_independent_scales(self):
+        from mesh_surf._pole import generators, radial
+
+        h = np.ones((3, 3, 4))
+        h[..., :2] = np.moveaxis(np.mgrid[:3, :3], 0, -1)
+        expected = generators(h, 0)
+        for scale in [1e-280, 1e280]:
+            data = h * [scale, scale, scale, 1 / scale]
+            with np.errstate(over="raise"):
+                np.testing.assert_allclose(generators(data, 0), expected)
+                np.testing.assert_allclose(radial(data, 0, 0).lo, radial(h, 0, 0).lo)
+        data = h.copy()
+        data[1, 0] = data[0, 0]
+        data[1, 0, 0] = -1e-300
+        data[-1, -1, 2] = 1e300
+        self.assertIsNone(generators(data, 0))
