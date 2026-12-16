@@ -10,6 +10,7 @@ from ._curvature import principal_curvatures, shape_operator
 from ._lr import RefinementError
 from ._motion import displacement, fold_sample, panel_motion_bound, preview, windows
 from ._motion_bounds import MotionCheck, check_motion, limit_motion
+from ._spatial import roots
 from .panel import SplinePanel
 from .spline_mesh import SplineMesh
 
@@ -114,7 +115,19 @@ class PointMove:
         if self.stale:
             raise ValueError("stale point move")
         if isinstance(self._owner, SplineMesh):
-            return compact_motion_bound(self._owner, self._updates, self.deviation_bound)
+            bound = compact_motion_bound(self._owner, self._updates, self.deviation_bound)
+            if bound < self.deviation_bound or not self._updates:
+                return bound
+            # Shared controls can move the base and several detail donors.
+            # Enclose their combined displacement on every incident chart.
+            charts = sorted({f for i, _ in self._updates for f in self._owner.control_charts(i)})
+            peak = 0.0
+            for piece in roots(displacement(self), charts):
+                envelope = np.maximum(abs(piece.lo), abs(piece.hi))
+                peak = max(peak, float(np.hypot.reduce(envelope, axis=1).max()))
+                if peak >= bound:
+                    return bound
+            return peak
         return panel_motion_bound(self._owner, self._updates, self.deviation_bound)
 
     def apply(self, *, max_motion=None, max_residual=None, max_deviation=None, guard=None):

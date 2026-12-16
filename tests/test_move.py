@@ -240,4 +240,5 @@ class MoveTests(unittest.TestCase):
             p.position_bound()
         for surface, site in [(s, sites[0]), (panel(), (0.5, 0.6))]:
             p = plan_point_move(surface, site, [0, 0, 0.1], relative=True)
-            self.assertEqual(p.deviation_bound, p.position_bound())
+            self.assertLessEqual(p.position_bound(), p.deviation_bound)
+            self.assertGreaterEqual(p.position_bound() + 1e-14, 0.1)
