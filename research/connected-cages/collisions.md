@@ -117,3 +117,5 @@ The same fixed directions used for collision clipping supply lower bounds on clo
 `move.clearance(index)` also accepts a reusable stationary `CollisionIndex`. The same revision, coordinate frame and selection rules apply. With an index covering a subset of a mesh, the returned gap covers only those charts.
 
 `move.clearance()` covers disjoint native regions of one cage, using the same exclusions as the default self-contact query. Its value depends on the native partition. On a single cell or a chart with only touching sectors there can be no qualifying pair. In that case `empty` is true, both bounds are infinite and there is no witness.
+
+Witness distances are evaluated from local endpoint differences before interpolating in time. At large coordinates the reported world positions can round together despite a positive measured separation. Replay uses the original segment between stored control rows. Creating a new scaled plan introduces another round of floating-point rounding.

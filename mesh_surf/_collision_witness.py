@@ -18,8 +18,8 @@ class CollisionWitness:
 
 def _jet(p, uv, t):
     start = _eval(p.start, uv)
-    end = _eval(p.end, uv)
-    return (*((1 - t) * x + t * y for x, y in zip(start, end)), end[0] - start[0])
+    end = start if p.start is p.end else _eval(p.end, uv)
+    return (*((1 - t) * x + t * y for x, y in zip(start, end)), start[0], end[0])
 
 
 def probe(a, b, interval, tol):
@@ -36,10 +36,14 @@ def closest(a, b, interval=(0.0, 1.0), tol=0.0):
     def evaluate(z):
         values = np.clip(np.where(z == 1, high, low + z * span), low, high)
         u, v, t = values[:2], values[2:4], float(values[-1])
-        x, du, dv, dx = _jet(a, u, t)
-        y, ds, dr, dy = _jet(b, v, t)
-        residual = _delta(second.surface, first.surface, y, x)
-        jac = np.column_stack((du, dv, -ds, -dr, dx - dy)) * span
+        x, du, dv, x0, x1 = _jet(a, u, t)
+        y, ds, dr, y0, y1 = _jet(b, v, t)
+        # Subtract before interpolation to preserve a small relative
+        # displacement during large common travel.
+        r0 = _delta(second.surface, first.surface, y0, x0)
+        r1 = _delta(second.surface, first.surface, y1, x1)
+        residual = (1 - t) * r0 + t * r1
+        jac = np.column_stack((du, dv, -ds, -dr, r0 - r1)) * span
         return np.hypot.reduce(residual), jac, residual, u, v, t, x, y
 
     z = np.full(5, 0.5)
