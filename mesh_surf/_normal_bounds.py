@@ -145,16 +145,41 @@ def pole_angles(surface, chart, cells, boxes, axes, angles, target=0.0, *, paren
     """Check each polynomial piece of a box that touches a known cubic pole."""
     from ._lr import Cell
     from ._mesh_bounds import _subnet, pole_subnet
-    from ._pole import polynomial
+    from ._pole import polynomial, profile_cells
     from ._pole_normals import hull_angle, normal_hull
 
     if chart is None or chart == -1 or not surface._singular:
         return
-    # Share at most one net per root across batches of the same chart.
-    # Restricted children remain local to the current batch.
+    # Cache the active profile breakpoints and one net per polynomial
+    # span across chart batches. Restricted children are batch-local.
     if parents is None:
         parents = {}
     cache = {}
+
+    def hull(k, index, nets, ctx, root, span, region):
+        parent = k, index, span
+        if parent not in parents:
+            h = polynomial(pole_subnet(nets[0, 0][index], root, span), span, ctx.details)
+            i, j = CORNERS[k]
+            singular = (chart, k) in surface._singular and span[i] == i and span[2 + j] == j
+            parents[parent] = None if h is None else normal_hull(h, (i, j) if singular else None)
+        full = parents[parent]
+        if full is None or span == region:
+            return full
+        # Restrict the normal polynomial, avoiding differences of nearby
+        # positions. On an edge the live weight scales as the cube of
+        # the gap. Retain the wider bound before it can underflow.
+        width = min(
+            (region.u1 - region.u0) / (span.u1 - span.u0),
+            (region.v1 - region.v0) / (span.v1 - span.v0),
+        )
+        if width < 1e-90:
+            return full
+        key = parent, region
+        if key not in cache:
+            cache[key] = _subnet(full, span, region)
+        return cache[key]
+
     for row, box in enumerate(boxes):
         (u, v), (x, y) = box.min(axis=0), box.max(axis=0)
         pole = any(
@@ -166,39 +191,17 @@ def pole_angles(surface, chart, cells, boxes, axes, angles, target=0.0, *, paren
         worst = 0.0
         for k, (roots, nets, ctx) in enumerate(cells):
             for index, root in enumerate(roots):
-                a, b, c, d = root
-                region = Cell(max(a, u), min(b, x), max(c, v), min(d, y))
-                if region.u0 >= region.u1 or region.v0 >= region.v1:
+                root = Cell(*root)
+                if root.u1 <= u or root.u0 >= x or root.v1 <= v or root.v0 >= y:
                     continue
-                key = k, index, region
-                if key not in cache and not ctx.details:
-                    # Restrict the normal polynomial itself. Re-differencing
-                    # a tiny position net can erase the leading spoke terms.
-                    parent = k, index, Cell(*root)
-                    if parent not in parents:
-                        i, j = CORNERS[k]
-                        singular = (
-                            (chart, k) in surface._singular and root[i] == i and root[2 + j] == j
-                        )
-                        parents[parent] = normal_hull(
-                            nets[0, 0][index], (i, j) if singular else None
-                        )
-                    full = parents[parent]
-                    # On a pole edge the first live weight scales as the
-                    # cube of the span. Never discard it through underflow.
-                    span = min((region.u1 - region.u0) / (b - a), (region.v1 - region.v0) / (d - c))
-                    if full is None or span < 1e-90:
-                        cache[key] = full
-                    else:
-                        cache[key] = _subnet(full, parent[2], region)
-                if key not in cache:
-                    h = polynomial(
-                        pole_subnet(nets[0, 0][index], Cell(*root), region), region, ctx.details
-                    )
-                    i, j = CORNERS[k]
-                    singular = (
-                        (chart, k) in surface._singular and region[i] == i and region[2 + j] == j
-                    )
-                    cache[key] = None if h is None else normal_hull(h, (i, j) if singular else None)
-                worst = max(worst, hull_angle(cache[key], axes[row]))
+                key = k, index
+                if key not in parents:
+                    parents[key] = profile_cells(root, ctx.details)
+                for span in parents[key]:
+                    a, b, c, d = span
+                    region = Cell(max(a, u), min(b, x), max(c, v), min(d, y))
+                    if region.u0 >= region.u1 or region.v0 >= region.v1:
+                        continue
+                    net = hull(k, index, nets, ctx, root, span, region)
+                    worst = max(worst, hull_angle(net, axes[row]))
         angles[row] = worst if pole else min(worst, angles[row])
