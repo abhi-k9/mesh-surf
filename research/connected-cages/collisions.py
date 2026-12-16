@@ -64,7 +64,7 @@ def audit_rectangles():
                 assert not miss.witnesses
                 clear += int(miss.clear)
             total += 1
-    assert total == 60 and hits and clear
+    assert total == hits == 60 and clear
     print(
         "rectangle pairs",
         total,
