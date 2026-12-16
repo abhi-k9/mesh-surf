@@ -6,7 +6,7 @@ import numpy as np
 
 from ._angles import unit_direction
 from ._bezier import Derivatives
-from ._move import _LinearEditor
+from ._move import _key, _LinearEditor
 from ._patch import unit_normal
 from .panel import SplinePanel
 from .spline_mesh import SplineMesh
@@ -28,6 +28,13 @@ class JetConstraint:
             raise ValueError("invalid derivative side")
 
 
+@dataclass(frozen=True)
+class ControlConstraint:
+    """XYZ target for one active control in a mixed editing system."""
+
+    control: int
+
+
 class JetEditor(_LinearEditor):
     """Prepare mixed point and derivative constraints for repeated previews."""
 
@@ -35,12 +42,16 @@ class JetEditor(_LinearEditor):
         if not isinstance(surface, (SplineMesh, SplinePanel)):
             raise TypeError("expected a SplineMesh or SplinePanel")
         specs = tuple(constraints)
-        if not specs or any(not isinstance(c, JetConstraint) for c in specs):
-            raise ValueError("expected one or more JetConstraint objects")
+        if not specs or any(not isinstance(c, (JetConstraint, ControlConstraint)) for c in specs):
+            raise ValueError("expected position, derivative or control constraints")
         width = 3 if isinstance(surface, SplineMesh) else 2
         cache = {}
         rows = []
         for c in specs:
+            if isinstance(c, ControlConstraint):
+                _key(surface, c.control)
+                rows.append({c.control: 1.0})
+                continue
             if len(c.site) != width or any(np.ndim(x) for x in c.site):
                 raise ValueError("expected a scalar native site")
             key = c.site, c.side
@@ -59,6 +70,10 @@ class JetEditor(_LinearEditor):
         cache = {}
         targets = []
         for c in self._constraints:
+            if isinstance(c, ControlConstraint):
+                h = self._surface._values[_key(self._surface, c.control)]
+                targets.append(self._surface._origin + h[:3] / h[3])
+                continue
             key = c.site, c.side
             if key not in cache:
                 cache[key] = self._surface.derivatives(*c.site, side=c.side)
