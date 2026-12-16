@@ -121,6 +121,8 @@ Pass `guard=check` to `move.apply` to require a clear result for exactly this pr
 
 For a connected cage call `mesh.basis_derivatives(chart, u, v, side="++")`. The rows include shared controls, nested profiles, creases and locally refined chart handles. At an irregular cubic pole the native tangent rows vanish, even when a limiting normal exists.
 
+`TrimmedSurface.basis_derivatives` uses the same source coordinates and rejects samples outside the retained regions. At a trim boundary the chosen derivatives follow the source chart, without differentiating the trim curve itself.
+
 ### Evaluate a point, tangents and normal together
 
 Call `frame(chart, u, v)` on a connected mesh or `frame(u, v)` on a panel. Trimmed views accept the same arguments as their source. The returned `SurfaceFrame` holds four XYZ arrays with the broadcast shape of the parameters.

@@ -70,6 +70,17 @@ class TrimTests(unittest.TestCase):
             assert_array_equal(view.on_boundary(*args, *mid.transpose(2, 0, 1)), boundary)
         return m
 
+    def test_trimmed_basis_derivatives(self):
+        s = plane()
+        r = partition(s, bowl(-0.04))
+        view = TrimmedSurface(s, r, keep=r.locate(0, 0))
+        self.assertEqual(view.basis_derivatives(0, 0.2), s.basis_derivatives(0, 0.2))
+        with self.assertRaisesRegex(ValueError, "outside"):
+            view.basis_derivatives(0.33, 0.67)
+        s.set_weight(0, 1.1)
+        with self.assertRaisesRegex(ValueError, "stale"):
+            view.basis_derivatives(0, 0.2)
+
     def test_closed_membership_vector_queries_and_hole(self):
         s = plane()
         r = partition(s, bowl(-0.04))
