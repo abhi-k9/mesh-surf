@@ -5,7 +5,9 @@ from typing import NamedTuple
 import numpy as np
 
 from ._bezier import bernstein, rational_jet
-from ._detail import _ORDERS
+from ._corner import add_transformed, detail_coordinates
+from ._detail import _ORDERS, _profile
+from ._fan import CORNERS
 from ._lr import extraction
 
 
@@ -49,3 +51,80 @@ def panel_jet(s, u, v, side):
         matrix = extraction(keys, s._layout.factors, cell, i, j)
         rows.append(matrix @ weights)
     return _project((s._ids[k] for k in keys), [s._values[k][3] for k in keys], rows)
+
+
+def _detail_columns(detail, window, u, v, side):
+    """Return active added control IDs and scalar jets in profile coordinates."""
+    lr = detail.lr
+    if lr is not None:
+        for (cell,), _, _, _, s, t in lr._blocks(u, v, side):
+            keys = lr._keys(cell)
+            rows = []
+            for i, j in _ORDERS:
+                b = np.outer(bernstein(s, 3 - i), bernstein(t, 3 - j)).ravel()
+                rows.append(lr._matrix(cell, keys, i, j) @ b)
+            return [lr.ids[k] for k in keys], detail.gain * np.asarray(rows)
+        return (), None
+    rows, levels, s, t = detail.select(window, u, v)
+    if not len(rows):
+        return (), None
+    level = levels[0]
+    k = 4.0**level
+    x = _profile(s * k, window.scales[0] * k, 2, window.sharp_axis == 0)
+    y = _profile(t * k, window.scales[1] * k, 2, window.sharp_axis == 1)
+    jet = detail.gain * np.array([x[i] * y[j] for i, j in _ORDERS])
+    if not level:
+        return detail.handles[:1], jet
+    outer = -jet
+    outer[0] += detail.gain
+    return detail.handles[level - 1 : level + 1], np.hstack((outer, jet))
+
+
+def _base_columns(matrix, u, v):
+    p = len(matrix) - 1
+    rows = []
+    for i, j in _ORDERS:
+        net = matrix
+        for axis, n in enumerate((i, j)):
+            for d in range(n):
+                net = np.diff(net, axis=axis) * (2 * (p - d))
+        rows.append(np.einsum("i,j,ijk->k", bernstein(u, p - i)[0], bernstein(v, p - j)[0], net))
+    return np.array(rows)
+
+
+def mesh_jet(s, chart, u, v, side):
+    f, u, v, _, q = s._locate(chart, float(u), float(v), side)
+    key = f, q[0]
+    a, b = CORNERS[q[0]]
+    ids, matrix = s._cells[key]
+    raw = _base_columns(matrix, 2 * u - a, 2 * v - b)
+    columns = dict(zip(ids, raw.T))
+    for detail in s._in_cell.get(key, ()):
+        window = detail.windows[key]
+        mapped = key in s._regular and window.sharp_axis is None
+        if mapped:
+            x, y, first, second = detail_coordinates(
+                u, v, (a, b), s._regular[key], 2, g2=s.corner_rule == "g2"
+            )
+        else:
+            x, y = u, v
+        handles, extra = _detail_columns(detail, window, x, y, side)
+        if not handles:
+            continue
+        if mapped:
+            target = np.zeros_like(extra)
+            add_transformed(
+                dict(zip(_ORDERS, target[:, None])),
+                dict(zip(_ORDERS, extra[:, None])),
+                first,
+                second,
+            )
+            extra = target
+        columns.update(zip(handles, extra.T))
+        donated = extra.sum(axis=1)
+        for i, w in detail.donors.items():
+            columns[i] -= w * donated
+    data = np.array(list(columns.values())).T
+    if key in s._singular and u[0] == a and v[0] == b:
+        data[[1, 2, 4]] = 0.0
+    return _project(columns, [s._values[i][3] for i in columns], data)

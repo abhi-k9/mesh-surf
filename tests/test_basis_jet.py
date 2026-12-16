@@ -6,6 +6,11 @@ import numpy as np
 
 from mesh_surf import SplinePanel
 
+if __package__:
+    from .test_spline_mesh import cube, mixed
+else:
+    from test_spline_mesh import cube, mixed
+
 
 class BasisTests(unittest.TestCase):
     def check(self, s, site, side="++"):
@@ -28,3 +33,20 @@ class BasisTests(unittest.TestCase):
             for site in ((0, 0), (0.4, 0.71), (1, 1)):
                 self.check(s, site)
             self.assertTrue(any(k.value == 0 and k.du != 0 for k in self.check(s, (0, 0)).values()))
+
+    def test_mesh_derivatives(self):
+        for rule in ("cubic", "regular", "g2"):
+            s = cube(corner_rule=rule)
+            h = s.insert_vertex_point(0)
+            s.set_weight(h, 1.6)
+            s.insert_vertex_point(0)
+            s.set_crease(0, 1)
+            ids = s.insert_segment(0, "u", 0.47, continuity=0).created
+            s.set_weight(ids[14], 1.8)
+            for x, y in [(0, 0), (0.049, 0.02), (0.13, 0.07), (0.47, 0.5), (0.44, 0.32), (0.51, 0)]:
+                for side in ("++", "-+"):
+                    self.check(s, (0, x, y), side)
+        s = mixed()
+        s.insert_edge_point(1, 2)
+        for f in range(7):
+            self.check(s, (f, 0.93, 0.04))
