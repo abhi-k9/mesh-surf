@@ -23,11 +23,6 @@ def _jet(p, uv, t):
     return (*((1 - t) * x + t * y for x, y in zip(start, end)), start[0], end[0])
 
 
-def probe(a, b, interval, tol):
-    sample = closest(a, b, interval, tol)
-    return sample if sample.contact.distance <= tol else None
-
-
 def _bounded_step(jac, residual, z):
     """Box-constrained linearized least squares with active-bound release."""
     scale = max(np.max(abs(jac)), np.max(abs(residual)))

@@ -60,11 +60,11 @@ def audit_rectangles():
             hits += int(bool(reach.witnesses))
             if distance > 0.001:
                 eligible += 1
-                miss = a.check_pair(b, tolerance=(distance - 0.001) * scale)
+                miss = a.check_pair(b, tolerance=(distance - 0.001) * scale, max_probes=1)
                 assert not miss.witnesses
                 clear += int(miss.clear)
             total += 1
-    assert total == hits == converged == 60 and clear
+    assert total == hits == converged == 60 and clear == eligible == 57
     print(
         "rectangle pairs",
         total,
