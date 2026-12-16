@@ -251,7 +251,14 @@ class NestedTests(unittest.TestCase):
         turn = plan_control_moves(s, {i: [-y, x, z] for i, (x, y, z) in s.control_points.items()})
         opts = {"include_neighbors": True, "max_depth": 1, "time_depth": 2}
         self.assertFalse(turn.check_collisions(include_neighbors=True).clear)
-        self.assertTrue(turn.check_collisions(**opts).clear)
+        from unittest.mock import patch
+
+        from mesh_surf._sweep import _Section
+
+        with patch.object(_Section, "_at", autospec=True, side_effect=_Section._at) as calls:
+            report = turn.check_collisions(**opts)
+            self.assertTrue(report.clear)
+            self.assertLess(calls.call_count, 200)
         collapse = plan_control_moves(s, {i: -x for i, x in s.control_points.items()})
         self.assertFalse(collapse.check_collisions(include_neighbors=True, time_depth=1).clear)
 
