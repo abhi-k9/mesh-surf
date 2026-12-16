@@ -19,3 +19,5 @@ A separating functional positive on every live generator at both ends
 has a positive integral on each nontrivial monotone chord throughout the
 drag. This condition tests injectivity independently of differential
 regularity. It does not assign an ordinary Jacobian at a singular pole.
+
+Run `python research/connected-cages/poles.py --audit` with the package installed to exercise valences 3, 5, 6, 7, 8 and 12. Each weighted fan receives a small central drag and a separate move that collapses midway. With only the directional chord test, the small edit remains undecided on fans of valence 6 and above at depth two.
