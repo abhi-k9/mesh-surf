@@ -63,10 +63,12 @@ def _singular(surface, chart, boxes):
 
 
 def _refine_cone(cells, axis, low, high, depth, budget, target, poles=None):
+    parents = {}
+
     def enclose(block, directions):
         result = _enclose(cells, block, directions)
         if poles is not None:
-            pole_angles(*poles, cells, block, directions, result)
+            pole_angles(*poles, cells, block, directions, result, parents=parents)
         return result
 
     boxes = np.array([[low, high]])
@@ -175,6 +177,7 @@ def normal_cones(surface, windows, *, chart=None, direction=None, allow_poles=Fa
     cells = native_cells(surface, selected, surface._origin, second_order=False)[key]
     args = () if chart is None else (chart,)
     result = []
+    parents = {}
     for start in range(0, len(lo), 512):
         rows = slice(start, start + 512)
         boxes = np.stack((lo[rows], hi[rows]), axis=1)
@@ -188,7 +191,7 @@ def normal_cones(surface, windows, *, chart=None, direction=None, allow_poles=Fa
         poles = _singular(surface, chart, boxes)
         if allow_poles:
             with np.errstate(all="ignore"):
-                pole_angles(surface, chart, cells, boxes, axes, angles)
+                pole_angles(surface, chart, cells, boxes, axes, angles, parents=parents)
         else:
             angles[poles] = np.inf
         result.extend(
