@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from ._angles import unit_direction
 from ._bezier import Derivatives
 from ._move import _LinearEditor
 from .panel import SplinePanel
@@ -85,3 +86,23 @@ class SiteEditor(JetEditor):
         target = np.zeros((len(self.constraints), 3))
         target[0] = delta
         return self.plan(target, relative=True)
+
+    def _current(self):
+        if self.stale:
+            raise ValueError("stale site editor")
+        if self._points is None:
+            self._points = self._initial_targets()
+        return self._points
+
+    def plan_rotation(self, axis, angle):
+        """Rotate the selected derivatives about a fixed point. Angle in radians."""
+        if np.ndim(angle) or np.iscomplexobj(angle) or not np.isfinite(float(angle)):
+            raise ValueError("angle must be a finite scalar")
+        angle = float(angle)
+        n = unit_direction(axis)
+        initial = self._current()
+        delta = np.zeros_like(initial)
+        cross = np.cross(n, initial[1:])
+        # Rodrigues in incremental form avoids cancellation for tiny turns.
+        delta[1:] = np.sin(angle) * cross + 2 * np.sin(angle / 2) ** 2 * np.cross(n, cross)
+        return self.plan(delta, relative=True)

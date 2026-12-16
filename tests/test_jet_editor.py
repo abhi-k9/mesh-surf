@@ -83,3 +83,22 @@ class JetEditorTests(unittest.TestCase):
         self.assertTrue(set(p.apply()) <= set(ids))
         with self.assertRaisesRegex(ValueError, "order"):
             SiteEditor(s, site, order=3)
+
+    def test_rotate_complete_local_shape(self):
+        s = mixed(corner_rule="regular")
+        s.insert_segment(4, "u", 0.47)
+        site = (4, 0.47, 0.55)
+        editor = SiteEditor(s, site, order=2)
+        jet = s.derivatives(*site)
+        t = 0.07
+        p = editor.plan_rotation([0, 2, 0], t)
+        c, z = np.cos(t), np.sin(t)
+        rot = np.array([[c, 0, z], [0, 1, 0], [-z, 0, c]])
+        proposed = p.derivatives(*site)
+        np.testing.assert_allclose(proposed.point, jet.point, atol=1e-13)
+        np.testing.assert_allclose(proposed[1:], jet[1:] @ rot.T, atol=2e-11)
+        np.testing.assert_allclose(
+            s.principal_curvatures(*site), p.principal_curvatures(*site), atol=2e-11
+        )
+        with self.assertRaises(ValueError):
+            editor.plan_rotation([0, 0, 0], 1)
