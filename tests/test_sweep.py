@@ -609,3 +609,12 @@ class SweepTests(unittest.TestCase):
         r = p.clearance(q)
         self.assertAlmostEqual(r.upper, 1.5)
         self.assertAlmostEqual(r.witness.fraction, 0.0)
+
+    def test_witness_support(self):
+        a, b = square(), square()
+        plan_control_moves(b, {i: [1.3, 1.4, 0.4] for i in range(4)}, relative=True).apply()
+        p = translate(a, -1.0)
+        r = p.clearance(b)
+        self.assertTrue(r.converged)
+        self.assertAlmostEqual(r.lower, np.sqrt(0.41))
+        np.testing.assert_allclose(r.witness.separation, [0.3, 0.4, 0.4], atol=1e-12)

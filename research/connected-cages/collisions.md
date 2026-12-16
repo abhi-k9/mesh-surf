@@ -127,3 +127,5 @@ repository with the package installed. The rectangle oracle independently
 partitions time at projected edge events and minimizes a quadratic on
 each interval. It tests both sides of the true clearance across three
 model scales, including oblique relative motion and common translation.
+
+The best sample supplies a direction `witness.separation` from the first site to the second, computed before rounding to world coordinates. Project the complete coefficient boxes onto that axis and compare lower supports at both endpoints. This can confirm the measured upper bound without assuming the local solver found a global minimum.
