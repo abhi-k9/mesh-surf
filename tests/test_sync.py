@@ -296,3 +296,27 @@ class SyncTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "stale"):
             synchronize_trims(x, y)
         self.assertTrue(report.seams)
+
+
+class PoleSyncTests(unittest.TestCase):
+    def test_synchronized_limiting_normals(self):
+        s = SplineMesh(
+            [(0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0), (2, 0.5, 0)], [(0, 1, 2, 3), (1, 4, 2)]
+        )
+        p = plane((0.4, 0, -0.5), (0, 1, 0), (0, 0, 1))
+        g = intersection_graph(s, p, chord_tolerance=0.01)
+        pair = views(s, p, g, (4, 0.5, 0.5), (0.3, 0.25))
+        r = synchronize_trims(
+            *pair,
+            normal_tolerance=1.0,
+            bound_normals=True,
+            allow_poles=True,
+            chord_tolerance=0.05,
+            gap_tolerance=0.01,
+            max_depth=4,
+        )
+        self.assertFalse(r.issues)
+        self.assertLess(r.normal_bound, 1.0e-4)
+        self.assertIs(r.first.vertices, r.second.vertices)
+        with self.assertRaises(ValueError):
+            synchronize_trims(*pair, allow_poles=True)
