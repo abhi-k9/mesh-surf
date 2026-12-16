@@ -95,3 +95,5 @@ For repeated edits against the same obstacle, build `index = CollisionIndex(obst
 For a mesh fixture, `CollisionIndex(obstacle, charts=[2, 3])` indexes just those charts. `report.obstacle_charts` records the restricted scope. A clear result permits contact with omitted charts.
 
 Clearance uses Euclidean distance. For example, if the swept boxes are separated by 0.08 along each of two axes, their minimum distance already exceeds 0.1 even though neither single-axis gap does.
+
+During a glancing pass the closest box corners can change with time. A candidate direction between the two boxes at the midpoint of the feasible interval yields another pair of whole-trajectory projection bounds. The midpoint distance alone cannot demonstrate separation.

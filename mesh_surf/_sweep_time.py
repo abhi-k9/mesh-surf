@@ -56,6 +56,15 @@ def times(a, b, tol, interval=(0.0, 1.0)):
     origin = a.start.lower
     radius = max(np.max(abs(v - origin)) for p in (a, b) for v in (p.lower, p.upper))
     directions = [*_axes(a.start, b.start), *_axes(a.end, b.end)]
+    # A diagonal approach may pass every individual slab test at a common
+    # time. Try the direction between closest points of the midpoint boxes.
+    if tol > 0:
+        t = sum(interval) * 0.5
+        left, right = np.asarray(gaps).reshape(2, 3, 2) @ np.array([1 - t, t])
+        delta = np.maximum(left, 0) - np.maximum(right, 0)
+        d = np.hypot.reduce(delta)
+        if d > 0:
+            directions.append(delta / d)
     if not directions:
         return interval
     axes = np.asarray(directions).T
