@@ -135,6 +135,13 @@ class CollisionIndex:
     def charts(self):
         return self._charts
 
+    @staticmethod
+    def _local(root, cache):
+        if root not in cache:
+            piece = copy(root.start)
+            cache[root] = Sweep(piece, piece)
+        return cache[root]
+
     @property
     def stale(self):
         return self._surface._revision is not self._revision
@@ -173,10 +180,7 @@ def _pairs(move, frame, tol, affected_only, against, partner, index):
             # Keep adaptive descendants query-local, even over many drags.
             cache = {}
             for a, b in _candidates(tree, index._tree, tol):
-                if b not in cache:
-                    piece = copy(b.start)
-                    cache[b] = Sweep(piece, piece)
-                yield a, cache[b]
+                yield a, index._local(b, cache)
             return
         if against is not None:
             fixed_tree = _Tree([Sweep(p, p) for p in roots(against, frame=frame)])

@@ -113,3 +113,5 @@ For a tighter bracket, increase `max_depth`. Each child inherits the parent's lo
 For moving cells a convex combination of signed projected gaps is still a lower bound. Mixing an increasing gap and a decreasing gap to cancel their time slopes gives a constant bound over the drag. This preserves the known gap of two parallel planes traveling together even when their swept volumes overlap.
 
 The same fixed directions used for collision clipping supply lower bounds on closest approach. This resolves parallel oblique planes without UV refinement. Curved regions can still benefit from splitting even when a closest sample is already accurate.
+
+`move.clearance(index)` also accepts a reusable stationary `CollisionIndex`. The same revision, coordinate frame and selection rules apply. With an index covering a subset of a mesh, the returned gap covers only those charts.
