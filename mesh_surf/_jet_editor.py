@@ -146,3 +146,26 @@ class SiteEditor(JetEditor):
         offset = native[[0, 0, 1], [0, 1, 1]] - initial[3:6] @ n
         delta[3:6] = offset[:, None] * n
         return self.plan(delta, relative=True)
+
+    def plan_principal(self, first, second, *, direction=None):
+        """Set principal curvatures with first along a projected XYZ direction."""
+        if np.ndim(first) or np.ndim(second) or np.iscomplexobj([first, second]):
+            raise ValueError("principal curvatures must be real scalars")
+        k = np.asarray([first, second], dtype=float)
+        if not np.isfinite(k).all():
+            raise ValueError("principal curvatures must be finite")
+        if direction is None or k[0] == k[1]:
+            return self.plan_curvature(np.diag(k))
+        a, b = self._current()[1:3]
+        x = unit_direction(a)
+        y = np.cross(unit_normal(a, b), x)
+        d = unit_direction(direction)
+        axis = np.array([x @ d, y @ d])
+        length = np.hypot.reduce(axis)
+        if length <= 64 * np.finfo(float).eps:
+            raise ValueError("direction has no usable tangent projection")
+        axis /= length
+        orthogonal = np.array([-axis[1], axis[0]])
+        return self.plan_curvature(
+            k[0] * np.outer(axis, axis) + k[1] * np.outer(orthogonal, orthogonal)
+        )

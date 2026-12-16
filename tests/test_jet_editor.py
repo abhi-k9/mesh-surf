@@ -135,3 +135,16 @@ class JetEditorTests(unittest.TestCase):
                 editor.plan_curvature(bad)
         with self.assertRaisesRegex(ValueError, "order"):
             SiteEditor(s, site).plan_curvature(target)
+
+    def test_aim_principal_axes(self):
+        s = panel()
+        site = (0.48, 0.57)
+        editor = SiteEditor(s, site, order=2)
+        p = editor.plan_principal(0.25, -0.18, direction=[3, 4, 20])
+        k = p.shape_operator(*site)
+        np.testing.assert_allclose(k @ [3, 4, 0], [0.75, 1, 0], atol=1e-12)
+        np.testing.assert_allclose(p.principal_curvatures(*site), [-0.18, 0.25], atol=1e-13)
+        with self.assertRaisesRegex(ValueError, "projection"):
+            editor.plan_principal(1, 0, direction=[0, 0, 1])
+        q = editor.plan_principal(0.2, 0.2, direction=[0, 0, 1])
+        np.testing.assert_allclose(q.principal_curvatures(*site), [0.2, 0.2], atol=1e-12)
