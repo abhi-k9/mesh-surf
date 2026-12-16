@@ -1,7 +1,7 @@
 """A single rational control basis over connected quad charts."""
 
 from collections import defaultdict
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from operator import index
 
 import numpy as np
@@ -40,6 +40,23 @@ def _edge_directions(net, h, corner, x, y, du, dv):
             # along-edge derivative and the first two of its transverse.
             z = (2 if j == axis else 3) * (1 - s) * edge[-2] + s * edge[-1]
             out[mask] = z[:, :3] - point * z[:, 3:]
+
+
+@dataclass(frozen=True)
+class CubicPole:
+    """One built-in chart singularity at an input vertex or triangle center.
+
+    Each site is a (chart, u, v) tuple in ascending chart order. The
+    index refers to an original vertex or face, never a virtual control.
+    """
+
+    kind: str
+    index: int
+    sites: tuple[tuple[int, int, int], ...]
+
+    @property
+    def valence(self):
+        return len(self.sites)
 
 
 class SplineMesh:
@@ -104,6 +121,22 @@ class SplineMesh:
     def corner_rule(self):
         """The construction selected at initialization, 'cubic', 'regular' or 'g2'."""
         return self._corner_rule
+
+    @property
+    def poles(self):
+        """Group singular cubic chart corners by their intrinsic cage site."""
+        sites = defaultdict(list)
+        for f, k in sorted(self._singular):
+            sites[self._topology.faces[f][k]].append((int(f), *CORNERS[k]))
+        # Virtual edge midpoints are regular or on a boundary.
+        return tuple(
+            CubicPole(
+                "vertex" if v < self._base.size else "face",
+                v if v < self._base.size else v - self._base.face_point_id(0),
+                tuple(sites[v]),
+            )
+            for v in sorted(sites)
+        )
 
     @property
     def faces(self):

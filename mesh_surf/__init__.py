@@ -76,7 +76,7 @@ from ._tessellate import TrimMesh
 from ._trace import IntersectionCurve, TraceIssue, TraceReport, trace_intersections
 from ._trim import TrimmedSurface
 from .panel import RefinementError, SplinePanel
-from .spline_mesh import SplineMesh
+from .spline_mesh import CubicPole, SplineMesh
 from .surface import MeshSurface
 
 __all__ = [
@@ -96,6 +96,7 @@ __all__ = [
     "CollisionWitness",
     "Contact",
     "ControlConstraint",
+    "CubicPole",
     "EdgeEnd",
     "FacetCheck",
     "FacetDiscrepancy",
