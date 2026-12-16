@@ -22,14 +22,28 @@ from ._patch import unit_normal
 from ._regions import check_chart
 
 
-def _edge_directions(net, h, corner, x, y, du, dv):
+def _edge_directions(net, h, key, details, x, y, du, dv):
     """Factor out the first and second powers along a tiny cubic spoke."""
+    corner = CORNERS[key[1]]
     for axis, (t, transverse) in enumerate(((x, y), (y, x))):
         if corner[axis]:
             # At 1 the nearest representable nonzero gap already suffices.
             continue
         other = corner[1 - axis]
         mask = (t > 0) & (t < 1e-145) & (transverse == other)
+        if not mask.any():
+            continue
+        # Inside a vertex handle's constant core, the homogeneous
+        # position changes but the derivative nets stay the same.
+        for detail in details:
+            window = detail.windows[key]
+            if detail.lr is not None or max(window.distances(*corner)) > 1:
+                # The central LR support and distant profiles miss this spoke.
+                continue
+            if window.anchor != corner or window.sharp_axis is not None:
+                mask[:] = False
+                break
+            mask &= t * abs(window.scales[axis]) < 4.0 ** (-len(detail.handles))
         if not mask.any():
             continue
         s = 2 * t[mask, None]
@@ -301,8 +315,10 @@ class SplineMesh:
                 if output == "tangent":
                     result[:3, rows] = jet[:3]
                     poles[rows] = center
-                if key in self._singular and not self._in_cell.get(key):
-                    _edge_directions(self._net(key), fields[0, 0], (a, b), x, y, du, dv)
+                if key in self._singular:
+                    _edge_directions(
+                        self._net(key), fields[0, 0], key, self._in_cell.get(key, ()), x, y, du, dv
+                    )
                 result[-1, rows] = unit_normal(du, dv)
             else:
                 result[:, rows] = jet

@@ -115,6 +115,8 @@ Inspect `move.frame(*site, side="++")` to evaluate the proposed position, tangen
 
 Use `check = move.check_motion()` to enclose the full drag over affected cells. `area_lower` bounds the signed projected area ratio from below. A clear check establishes positive projected area and bounds normal rotation by `angle_upper` radians. An inconclusive check can reflect wide numerical intervals or a singular initial parametrization. These local tests cannot exclude distant self-intersections.
 
+For a cubic mesh, `move.check_motion(allow_poles=True)` permits the built-in zero partials at a pole while checking orientation and rotation throughout the incident sectors. The projected area ratio applies away from the pole. `move.fold_sample(*site, allow_poles=True)` at the pole measures the ratio of the leading spoke frames. Different approach paths can have different area ratios. Check the whole drag before committing.
+
 Pass `guard=check` to `move.apply` to require a clear result for exactly this preview. Use `max_depth` and `max_boxes` in the check to refine uncertain regions, and `max_probes` to seek a reproducible `witness`. A failed guard leaves the cage untouched. Guarding is optional.
 
 `limited = move.limit_motion(max_angle=0.15, min_area_ratio=0.75, max_depth=2, steps=8)` first checks the full drag and then bisects if needed. Inspect `limited.fraction` before `limited.apply()`. Zero leaves the original cage in place. The nearest longer rejected fraction can reflect numerical uncertainty. The search finds a confirmed prefix and makes no optimality claim. The box budget applies per trial.
@@ -148,7 +150,7 @@ For a connected cage call `mesh.basis_derivatives(chart, u, v, side="++")`. The 
 
 `TrimmedSurface.basis_derivatives` uses the same source coordinates and rejects samples outside the retained regions. At a trim boundary the chosen derivatives follow the source chart, without differentiating the trim curve itself.
 
-Use `normal_jacobian(surface, *site)` to estimate how moving each control will turn the normal at a regular site. See [local control sensitivities](research/connected-cages/basis.md) for the matrix convention and limits.
+Use `normal_jacobian(surface, *site)` to estimate how moving each control will turn the normal. Each matrix acts on an XYZ displacement column. `normal_weight_derivatives(surface, *site)` gives an XYZ vector per unit change in the logarithm of a weight with control positions fixed. Both accept `allow_poles=True` to differentiate the limiting normal at a cubic pole. See [local control sensitivities](research/connected-cages/basis.md).
 
 Use [JetEditor](research/connected-cages/jet_editor.md) to pin positions, tangents and second partials together, or give them independent targets.
 
@@ -201,6 +203,42 @@ np.testing.assert_allclose(np.linalg.norm(frame.normal, axis=-1), 1.0)
 ```
 
 `du` and `dv` retain their native lengths and angle. They can both vanish at an irregular cubic corner where a limiting normal exists. An undefined normal raises `ValueError` as in `normal()`. Use `derivatives()` for second partials. [Timing and corner checks](research/connected-cages/frames.md)
+
+### Edit the tangent plane at a cubic pole
+
+`mesh.poles` groups the chart addresses of each built-in singularity. The `kind` is `"vertex"` for a cage vertex and `"face"` for a triangle center. The `index` points into the input vertices or faces. `valence` counts the incident sites. Regularized corner rules return an empty tuple.
+
+`tangent_frame` works on meshes, panels, trims and control move previews. Its `tangent_u` and `tangent_v` match the native partials except where `at_pole` is true. There the vectors are `(1−2u) S_uu` and `(1−2v) S_vv`. Their cross product gives the limiting normal direction. Keep using the native partials for area integration. Curvature can diverge at a cubic pole.
+
+```python
+import numpy as np
+from mesh_surf import SiteEditor, SplineMesh, normal_cone
+
+cage = SplineMesh(
+    [(0, 0, 0), (1, 0, 0), (1, 1, 0.1), (0, 1, 0), (2, 0, 0.7)],
+    [(0, 1, 2, 3), (1, 4, 2)],
+    weights=[1, 0.8, 1.3, 0.75, 1],
+)
+pole, = cage.poles
+anchor = pole.sites[0]
+start = cage.tangent_frame(*anchor)
+assert start.at_pole and pole.valence == 3
+aim = start.normal + [0, 0.01, 0]
+aim /= np.linalg.norm(aim)
+move = SiteEditor(cage, anchor, allow_poles=True).plan_normal(aim)
+for address in pole.sites:
+    proposed = move.tangent_frame(*address)
+    np.testing.assert_allclose(proposed.point, start.point, atol=1e-12)
+    np.testing.assert_allclose(proposed.normal, aim, atol=1e-12)
+motion = move.check_motion(allow_poles=True, max_depth=1)
+contacts = move.check_collisions(include_neighbors=True, max_depth=1)
+assert motion.clear and contacts.clear
+move.apply(guard=motion, collision_guard=contacts)
+cone = normal_cone(cage, chart=anchor[0], allow_poles=True)
+assert cone.bounded and cone.contains_pole and not cone.regular
+```
+
+The first-order editor holds the position fixed and rotates both vectors together. With `JetEditor`, use `JetConstraint(anchor, "tangent_u")` or `"tangent_v"` to pin one vector alongside other constraints. Native `"du"` and `"dv"` still select the actual derivatives. See the [derivation and weighted fan tests](research/connected-cages/poles.md).
 
 ### Choose an irregular corner rule and measure curvature
 
@@ -740,6 +778,8 @@ Increase `max_depth` from zero to tighten the cone by subdivision. `target_angle
 
 For many windows on the same chart use `normal_cones(surface, windows, chart=0)`. The `(N, 4)` array is processed in order using one derivative snapshot. Omit `chart` for a panel. Each result uses one pass and either its center normal or a shared `direction`. Follow up on uncertain rows with `normal_cone` and a subdivision budget.
 
+Use `allow_poles=True` with either cone query to include limiting normals at singular cubic corners. Check `bounded` for a finite angle and `regular` when every native tangent frame must have full rank. `contains_pole` identifies a built-in singular corner even if the bound is inconclusive.
+
 ## Evaluate and tessellate a trim
 
 `TrimmedSurface` restricts evaluation to selected regions of the original spline. The control IDs, rational weights, UV coordinates and derivatives stay the same. This example cuts a circular hole in a quadratic bowl and keeps the part containing the lower left corner.
@@ -808,7 +848,7 @@ To refine against an angular target, use `trim.tessellate(chord_tolerance=0.01, 
 
 With `normal_tolerance` set, pass `bound_normals=True` to `trim.tessellate` for a [numerical angular bound](research/connected-cages/normal_bounds.md) over every UV triangle. `normal_bounds` is read-only and `normal_bound` is its maximum in radians. Inconclusive regularity or a collapsed facet gives infinity. Check `truncated` and `reason` before using the result. This option is independent of `bounded`, which controls positional error. The enclosures include a numerical margin and use ordinary floating-point arithmetic.
 
-At a singular cubic chart corner the evaluator may supply a limiting normal even though both first partials vanish. The first-derivative bound cannot establish regularity there. `bound_normals=True` stops with `reason="singular_parameter"` when the retained triangles include such a corner. Increasing the depth cannot remove the zero. A native cone covering the corner returns an infinite angle.
+By default a retained singular cubic corner stops angular bounding with `reason="singular_parameter"`. To include its limiting normal, combine `allow_poles=True` with `bound_normals=True` and a `normal_tolerance` on `tessellate`, `synchronize_trims` or `tessellate_to_properties`. The check uses the weighted Jacobian over each incident polynomial span. A collapsed facet or an unresolved direction can still prevent convergence.
 
 Use `mesh.normal_angle_bounds([0, 0, 1])` to check surface orientation against a fixed direction. The last axis contains the smallest and largest possible angles in radians, including the full facet error. An interval entirely below π/2 means the facet's source normals face that direction. A straddling interval is inconclusive. The method also works on shell, solid and point query results and returns `None` without angular bounds.
 

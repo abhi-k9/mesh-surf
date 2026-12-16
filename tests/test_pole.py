@@ -708,3 +708,21 @@ class PoleTests(unittest.TestCase):
             n = s.normal(4, grid[:, None], grid)
             angles = np.arctan2(np.linalg.norm(np.cross(n, c.axis), axis=-1), n @ c.axis)
             self.assertLessEqual(angles.max(), c.half_angle)
+
+    def test_spoke_normal_survives_vertex_insertion(self):
+        if __package__:
+            from .test_spline_mesh import cube
+        else:
+            from test_spline_mesh import cube
+        s = cube()
+        s.insert_segment(0, "u", 0.47)
+        for i in range(3):
+            handle = s.insert_vertex_point(0)
+            for edit in (False, True):
+                if edit:
+                    s.set_control_point(handle, s.control_points[handle] + [0, 0.001, 0])
+                    s.set_weight(handle, 0.97)
+                for site in s.poles[0].sites:
+                    chart = site[0]
+                    normals = s.normal(chart, [1e-190, 0], [0, 1e-220])
+                    np.testing.assert_allclose(normals, [s.normal(*site)] * 2, atol=1e-14)
