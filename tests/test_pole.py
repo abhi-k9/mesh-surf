@@ -235,3 +235,17 @@ class PoleTests(unittest.TestCase):
             else:
                 self.assertAlmostEqual(lower, min(scale**2, 1.0), places=5)
                 self.assertLess(turn, 1e-5)
+
+    def test_quarter_turn_projected_area(self):
+        from mesh_surf._pole_normals import relative_bound
+
+        h = np.ones((4, 4, 4))
+        h[..., :2] = np.moveaxis(np.mgrid[:4, :4], 0, -1)
+        d = h.copy()
+        d[..., 0] = -h[..., 0] - h[..., 1]
+        d[..., 1] = h[..., 0] - h[..., 1]
+        d[..., 2] = 0
+        area, angle = relative_bound(h, d, None)
+        self.assertLessEqual(area, 0.5)
+        self.assertAlmostEqual(area, 0.5, places=8)
+        self.assertLess(angle, 1e-8)
