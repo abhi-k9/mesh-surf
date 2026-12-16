@@ -8,9 +8,7 @@ from weakref import ref
 
 import numpy as np
 
-from ._fan import CORNERS
-from ._lr import Cell
-from ._support import compact_cells, compact_level, sector, uncovered
+from ._support import mesh_windows, panel_windows
 from .panel import SplinePanel
 
 
@@ -84,59 +82,9 @@ def fold_sample(move, args, side, allow_poles=False):
     return FoldSample(ratio, t)
 
 
-class MoveWindow(NamedTuple):
-    """One closed native rectangle in a conservative cover of a control edit."""
-
-    chart: int | None
-    bounds: Cell
-
-
-def panel_ids(surface, updates):
-    return sorted({i for key, _ in updates for i in surface._layout.incident(key)})
-
-
 def windows(surface, updates):
-    if isinstance(surface, SplinePanel):
-        return tuple(MoveWindow(None, surface.cells[i]) for i in panel_ids(surface, updates))
-    sectors = set()
-    local = {}
-    compact = {}
-    for i, _ in updates:
-        for f, k in surface._incident[i]:
-            lr = surface._chart_basis(f)
-            if lr is None or i not in lr._by_id:
-                entry = compact_level(surface, (f, k), i)
-                if entry is None:
-                    sectors.add((f, k))
-                else:
-                    window, level, count = entry
-                    compact.setdefault((f, k, window.anchor), (window, count, []))[2].append(level)
-            else:
-                local.setdefault(f, set()).add(i)
-    cover = []
-    for f, k in sorted(sectors):
-        box = Cell(*(z for v in CORNERS[k] for z in (0.5 * v, 0.5 * v + 0.5)))
-        cover.append(MoveWindow(f, box))
-    mapped = {}
-    for (f, k, _), (window, count, levels) in sorted(compact.items()):
-        if (f, k) not in sectors:
-            cells = compact_cells(window, count, levels, CORNERS[k], surface._regular.get((f, k)))
-            if (f, k) in surface._regular:
-                previous = mapped.setdefault((f, k), [])
-                cells = [part for box in cells for part in uncovered(box, previous)]
-                previous.extend(cells)
-            cover.extend(MoveWindow(f, box) for box in cells)
-    for f, handles in sorted(local.items()):
-        lr = surface._chart_basis(f)
-        indices = {j for i in handles for j in lr.layout.incident(lr._by_id[i])}
-        for j in sorted(indices):
-            cell = lr.layout.mesh.cells[j]
-            key = sector(f, cell)
-            if key not in sectors:
-                # Native LR cells have disjoint interiors. Clip only
-                # against smooth covers enlarged by the corner shear.
-                cover.extend(MoveWindow(f, b) for b in uncovered(cell, mapped.get(key, ())))
-    return tuple(cover)
+    cover = panel_windows if isinstance(surface, SplinePanel) else mesh_windows
+    return cover(surface, (key for key, _ in updates))
 
 
 class _Displacements(Mapping):

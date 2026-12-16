@@ -176,3 +176,36 @@ class SupportTests(unittest.TestCase):
             [[p + [x, y, 0] for x in (-0.01, 0.01)] for y in (-0.01, 0.01)], degree=(1, 1)
         )
         self.assertFalse(m.check_collisions(against=fixture, affected_only=True).clear)
+
+    def test_control_window_snapshot_and_retirement(self):
+        from mesh_surf import MoveWindow
+
+        s = nested(1)
+        old = s.control_windows(5)
+        self.assertEqual(len(old), 3)
+        s.insert_face_point(1)
+        self.assertEqual(len(s.control_windows(5)), 6)
+        self.assertEqual(len(old), 3)
+        for h in (1, 5, 6):
+            move = plan_control_moves(s, {h: [0, 0, 0.03]}, relative=True)
+            self.assertEqual(s.control_windows(h), move.affected_windows())
+            self.assertTrue(all(isinstance(w, MoveWindow) for w in s.control_windows(h)))
+        s = cube()
+        h = s.insert_face_point(0)
+        new = s.insert_segment(0, "u", 0.4)
+        with self.assertRaisesRegex(ValueError, "retired"):
+            s.control_windows(h)
+        control = new.created[0]
+        move = plan_control_moves(s, {control: [0, 0, 0.03]}, relative=True)
+        self.assertEqual(s.control_windows(control), move.affected_windows())
+
+    def test_panel_control_windows_follow_native_knots(self):
+        from mesh_surf import SplinePanel
+
+        s = SplinePanel([[[x, y, 0] for y in range(4)] for x in range(5)], degree=2)
+        for i in s.control_points:
+            move = plan_control_moves(s, {i: [0, 0, 0.03]}, relative=True)
+            self.assertEqual(s.control_windows(i), move.affected_windows())
+            self.assertTrue(all(w.chart is None for w in s.control_windows(i)))
+        with self.assertRaises(ValueError):
+            s.control_windows(10000)

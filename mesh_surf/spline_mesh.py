@@ -20,6 +20,7 @@ from ._lr import Line, RefinementError, extensions
 from ._mesh import Revision, Topology, edge, valid_id
 from ._patch import unit_normal
 from ._regions import check_chart
+from ._support import mesh_windows
 
 
 def _edge_directions(net, h, key, details, x, y, du, dv):
@@ -178,6 +179,14 @@ class SplineMesh:
         """Conservative support of a control, including shared seams."""
         i = self._control(control)
         return tuple(sorted({f for f, _ in self._incident[i]}))
+
+    def control_windows(self, control):
+        """Snapshot of closed chart rectangles covering one control's influence.
+
+        A point inside a rectangle can still have zero basis value.
+        Query again after changing refinement or creases.
+        """
+        return mesh_windows(self, (self._control(control),))
 
     def chart_hull(self, chart):
         """Control points whose convex hull bounds this entire chart."""

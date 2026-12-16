@@ -30,7 +30,7 @@ from ._mass import (
     facet_mass_properties,
     solid_mass_properties,
 )
-from ._motion import FoldSample, MoveWindow
+from ._motion import FoldSample
 from ._motion_bounds import LimitedMove, MotionCheck, MotionIssue, MotionWitness
 from ._move import (
     PointEditor,
@@ -70,6 +70,7 @@ from ._singular import SingularReport, singular_intersections
 from ._solid import SolidBody, SolidBoundary, SolidReport, classify_solid
 from ._solid_query import SolidQuery, query_solid
 from ._spatial import SurfaceBox, spatial_bounds
+from ._support import MoveWindow
 from ._sync import TrimSeam, TrimSyncReport, synchronize_trims
 from ._tangency import SingularPoint
 from ._tessellate import TrimMesh

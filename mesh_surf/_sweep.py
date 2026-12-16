@@ -6,10 +6,10 @@ from types import SimpleNamespace
 import numpy as np
 
 from ._bounds import Bounds
-from ._motion import panel_ids, preview
+from ._motion import preview
 from ._pole import generators
 from ._spatial import _EPS, SurfaceBox, roots
-from ._support import WindowIndex
+from ._support import WindowIndex, panel_ids
 from .panel import SplinePanel
 
 
@@ -161,7 +161,7 @@ def sweeps(move, frame, *, moving_only=False):
         raise ValueError("stale point move")
     a, b = move._owner, preview(move)
     if isinstance(a, SplinePanel):
-        ids = panel_ids(a, move._updates)
+        ids = panel_ids(a, (key for key, _ in move._updates))
         changed = {a.cells[i] for i in ids}
         it = iter(roots(b, frame=frame, panel_ids=ids))
         for p in roots(a, frame=frame, panel_ids=ids if moving_only else None):
