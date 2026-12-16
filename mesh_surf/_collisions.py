@@ -22,11 +22,12 @@ class CollisionIssue:
     first: SurfaceBox
     second: SurfaceBox
     interval: tuple[float, float]
+    reason: str
 
 
 @dataclass(frozen=True)
 class CollisionCheck:
-    """Self-contact screening across disjoint native regions."""
+    """Numerical separation results for the selected motion and pair scope."""
 
     unresolved: tuple[CollisionIssue, ...]
     pairs_checked: int
@@ -216,5 +217,6 @@ def check_collisions(
             if children:
                 pending.extend((x, y, interval) for x, y in reversed(children))
             else:
-                issues.append(CollisionIssue(a.box(frame), b.box(frame), interval))
+                reason = "interior" if a is b else "join" if shared is False else "separation"
+                issues.append(CollisionIssue(a.box(frame), b.box(frame), interval, reason))
     return result(False)
