@@ -108,9 +108,11 @@ class PointMove:
         frame = self._owner._origin
         return tuple(p.box(frame) for p in sweeps(self, frame))
 
-    def check_collisions(self, *, tolerance=1e-8, max_pairs=20000, max_depth=0, max_probes=0):
+    def check_collisions(
+        self, *, tolerance=1e-8, max_pairs=20000, max_depth=0, max_probes=0, affected_only=False
+    ):
         """Screen disjoint native regions for self-contact over the full drag."""
-        return check_collisions(self, tolerance, max_pairs, max_depth, max_probes)
+        return check_collisions(self, tolerance, max_pairs, max_depth, max_probes, affected_only)
 
     def limit_collisions(self, *, steps=8, **options):
         """Bisect until a checked prefix is found or the step budget runs out."""
