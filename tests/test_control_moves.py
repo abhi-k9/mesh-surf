@@ -74,3 +74,15 @@ class ControlMoveTests(unittest.TestCase):
         self.assertLessEqual(peak, bound + 1e-14)
         self.assertGreater(peak, 0.04)
         p.apply(max_deviation=bound)
+
+    def test_shared_handle_displacement(self):
+        s = mixed(corner_rule="g2")
+        h = s.insert_edge_point(1, 2)
+        s.set_weight(h, 1.2)
+        p = plan_control_moves(s, {h: [0, 0, 0.2]}, relative=True)
+        bound = p.position_bound()
+        self.assertLess(bound, p.deviation_bound)
+        u, v = np.mgrid[0:1:33j, 0:1:33j]
+        for f in s.control_charts(h):
+            d = p.offset_derivatives(f, u, v).point
+            self.assertLessEqual(np.linalg.norm(d, axis=2).max(), bound)
