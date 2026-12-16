@@ -172,6 +172,10 @@ class TrimmedSurface:
     def basis(self, *args, side="++"):
         return self._eval(self.surface.basis, args, side)
 
+    def basis_derivatives(self, *args, side="++"):
+        """One-sided source influences at a site retained by this trim."""
+        return self._eval(self.surface.basis_derivatives, args, side)
+
     def derivatives(self, *args, side="++"):
         return self._eval(self.surface.derivatives, args, side)
 
