@@ -1,12 +1,13 @@
 """Continuous spatial bounds for straight, fixed-weight cage edits."""
 
 from functools import cached_property
+from types import SimpleNamespace
 
 import numpy as np
 
 from ._bounds import Bounds
 from ._motion import preview
-from ._spatial import SurfaceBox, roots
+from ._spatial import _EPS, SurfaceBox, roots
 
 
 class Sweep:
@@ -34,6 +35,26 @@ class Sweep:
     @cached_property
     def dv(self):
         return _generators(self.start.dv, self.end.dv)
+
+    def cone(self, interval):
+        """Tangent generators restricted to a closed fraction interval."""
+        if interval == (0.0, 1.0):
+            return self
+
+        def tangent(g, axis):
+            # The stored tangents enclose W*S_u and W*S_v, normalized
+            # independently. Restore their relative magnitudes before mixing.
+            x, y = self.start.scales[axis], self.end.scales[axis]
+            common = max(x, y)
+            if not common > 0:
+                return g
+            t = np.asarray(interval)
+            matrix = np.column_stack(((1 - t) * (x / common), t * (y / common)))
+            return Bounds(matrix @ g.lo - _EPS, matrix @ g.hi + _EPS)
+
+        return SimpleNamespace(
+            source=self.source, cell=self.cell, du=tangent(self.du, 0), dv=tangent(self.dv, 1)
+        )
 
     @cached_property
     def children(self):

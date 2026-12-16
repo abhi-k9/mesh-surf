@@ -118,6 +118,7 @@ class PointMove:
         affected_only=False,
         against=None,
         include_neighbors=False,
+        time_depth=0,
     ):
         """Screen for nonlocal self-contact or collision with another spline."""
         return check_collisions(
@@ -129,6 +130,7 @@ class PointMove:
             affected_only,
             against,
             include_neighbors=include_neighbors,
+            time_depth=time_depth,
         )
 
     def check_pair(self, other, *, tolerance=1e-8, max_pairs=20000, max_depth=0, max_probes=0):

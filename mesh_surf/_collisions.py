@@ -143,6 +143,7 @@ def check_collisions(
     against,
     partner=None,
     include_neighbors=False,
+    time_depth=0,
 ):
     if (
         np.ndim(tolerance)
@@ -166,6 +167,9 @@ def check_collisions(
         raise TypeError("include_neighbors must be boolean")
     if include_neighbors and against is not None:
         raise ValueError("include_neighbors only applies to self queries")
+    time_depth = count(time_depth, "time_depth")
+    if time_depth and not include_neighbors:
+        raise ValueError("time_depth requires include_neighbors")
     limit = count(max_probes, "max_probes")
     probes = 0
     witnesses = []
@@ -195,15 +199,21 @@ def check_collisions(
             and (a is b or shared_boundary(a.start, b.start) is not None)
         ):
             continue
-        pending = [(a, b, (0.0, 1.0))]
+        pending = [(a, b, (0.0, 1.0), 0)]
         while pending:
-            a, b, parent = pending.pop()
+            a, b, parent, level = pending.pop()
             if checked >= budget:
                 return result(True)
             checked += 1
-            shared = shared_boundary(a, b) if include_neighbors else None
+            shared = shared_boundary(a.cone(parent), b.cone(parent)) if include_neighbors else None
             if shared is True:
                 continue
+            if shared is False and level < time_depth:
+                lo, hi = parent
+                mid = (lo + hi) * 0.5
+                if lo < mid < hi:
+                    pending.extend([(a, b, (mid, hi), level + 1), (a, b, (lo, mid), level + 1)])
+                    continue
             interval = parent if shared is False else times(a, b, tol, parent)
             if interval is None:
                 continue
@@ -215,7 +225,7 @@ def check_collisions(
                     continue
             children = _split(a, b, depth)
             if children:
-                pending.extend((x, y, interval) for x, y in reversed(children))
+                pending.extend((x, y, interval, level) for x, y in reversed(children))
             else:
                 reason = "interior" if a is b else "join" if shared is False else "separation"
                 issues.append(CollisionIssue(a.box(frame), b.box(frame), interval, reason))
