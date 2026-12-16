@@ -424,3 +424,15 @@ class PoleTests(unittest.TestCase):
         # An inversion with a large common translation still collapses.
         m = plan_control_moves(s, {i: [0, 0, 1e4] - p for i, p in s.control_points.items()})
         self.assertFalse(m.check_motion(allow_poles=True).clear)
+
+    def test_regular_cubic_turn(self):
+        s = SplineMesh(
+            [(0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0)],
+            [(0, 1, 2, 3)],
+            weights=[1, 0.8, 1.3, 0.75],
+        )
+        move = plan_control_moves(s, {i: [-y, x, z] for i, (x, y, z) in s.control_points.items()})
+        report = move.check_motion(max_angle=1e-7, min_area_ratio=0.49)
+        self.assertTrue(report.clear)
+        self.assertAlmostEqual(report.area_lower, 0.5)
+        self.assertFalse(move.check_motion(min_area_ratio=0.51).clear)

@@ -161,7 +161,7 @@ def _enclose(fields, chart, boxes, target):
     return np.concatenate(results, axis=1)
 
 
-def _pole_box(group, box):
+def _cubic_box(group, box):
     cells, nets, context = group
     for i, cell in enumerate(cells):
         root = Cell(*cell)
@@ -171,17 +171,21 @@ def _pole_box(group, box):
     return None
 
 
-def _pole_bounds(surface, fields, chart, rect, area, angle, failed):
+def _cubic_bounds(surface, fields, chart, rect, area, angle, failed, allow_poles):
     for k, (u, v) in enumerate(CORNERS):
-        if (chart, k) not in surface._singular:
+        if (chart, k) in surface._singular and not allow_poles:
             continue
         hits = failed & ((rect[:, 0] >= 0.5) == bool(u)) & ((rect[:, 2] >= 0.5) == bool(v))
         for i in np.flatnonzero(hits):
             box = Cell(*rect[i])
-            parts = [_pole_box(f[chart][k], box) for f in fields]
+            parts = [_cubic_box(f[chart][k], box) for f in fields]
             if any(p is None for p in parts):
                 continue
-            pole = (u, v) if box[u] == u and box[2 + v] == v else None
+            pole = (
+                (u, v)
+                if (chart, k) in surface._singular and box[u] == u and box[2 + v] == v
+                else None
+            )
             result = relative_bound(*parts, pole)
             if result is not None:
                 area[i] = max(area[i], result[0])
@@ -288,9 +292,10 @@ def check_motion(
             rect = np.asarray(boxes)
             a, b = _enclose(fields, chart, rect, angle)
             for level in range(depth + 1):
-                if allow_poles and chart >= 0:
-                    _pole_bounds(move._owner, fields, chart, rect, a, b, (a <= area) | (b > angle))
                 failed = (a <= area) | (b > angle)
+                if chart >= 0 and failed.any():
+                    _cubic_bounds(move._owner, fields, chart, rect, a, b, failed, allow_poles)
+                    failed = (a <= area) | (b > angle)
                 lo, hi = rect[:, ::2], rect[:, 1::2]
                 mid = lo * 0.5 + hi * 0.5
                 split = failed & (level < depth) & ((lo < mid) & (mid < hi)).all(axis=1)
