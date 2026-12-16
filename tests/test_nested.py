@@ -197,3 +197,13 @@ class NestedTests(unittest.TestCase):
             n = s.normal(f, 1 - profile[:, None], 1 - profile)
             turn = np.arctan2(np.linalg.norm(np.cross(n, cone.axis), axis=-1), n @ cone.axis)
             self.assertLessEqual(turn.max(), cone.half_angle)
+
+    def test_deep_motion_and_collapse(self):
+        s = nested(8)
+        limits = {"allow_poles": True, "split_profiles": True, "max_boxes": 500}
+        r = translation(s).check_motion(**limits)
+        self.assertTrue(r.clear)
+        self.assertGreater(r.area_lower, 0.999)
+        self.assertLess(r.angle_upper, 0.001)
+        p = plan_control_moves(s, {k: -x for k, x in s.control_points.items()})
+        self.assertFalse(p.check_motion(**limits).clear)
