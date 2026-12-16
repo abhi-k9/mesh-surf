@@ -1,8 +1,10 @@
 """Native chart covers for fixed-weight control moves."""
 
+from bisect import bisect_left
 from collections import defaultdict
 
 from ._fan import CORNERS
+from ._lr import Cell
 
 
 def sector(chart, cell):
@@ -46,21 +48,48 @@ class WindowIndex:
         )
 
 
-def compact_box(surface, key, control):
-    """Outer support of a smooth control in unwarped chart coordinates."""
-    from ._lr import Cell
-
+def compact_level(surface, key, control):
+    """Find the level of an added, non-LR control in an incident sector."""
     if control < surface._base.size or key in surface._regular:
         return None
     for detail in surface._in_cell.get(key, ()):
-        if detail.lr is not None or control not in detail.handles:
+        if detail.lr is not None:
+            continue
+        # Nested handles are appended in increasing ID order.
+        level = bisect_left(detail.handles, control)
+        if level == len(detail.handles) or detail.handles[level] != control:
             continue
         window = detail.windows[key]
-        if window.sharp_axis is not None:
-            return None
-        level = detail.handles.index(control)
-        bounds = []
-        for anchor, scale in zip(window.anchor, window.scales, strict=True):
-            bounds.extend(sorted((anchor, anchor + 4.0 ** (-level) / scale)))
-        return window.anchor, level, Cell(*bounds)
+        if window.sharp_axis is None:
+            return window, level, len(detail.handles)
     return None
+
+
+def _band(window, start, stop):
+    outer = 4.0 ** (-start)
+    inner = 0.0 if stop is None else 4.0 ** (-stop)
+
+    def span(axis, lo, hi):
+        a, b = window.anchor[axis], window.scales[axis]
+        return sorted((a + lo / b, a + hi / b))
+
+    yield Cell(*span(0, inner, outer), *span(1, 0, outer))
+    if inner:
+        yield Cell(*span(0, 0, inner), *span(1, inner, outer))
+
+
+def compact_cells(window, count, levels):
+    """Union of closed supports, excluding cores replaced by deeper controls.
+
+    A nonterminal basis is its profile minus the next one. Both are
+    one on the inner sixteenth of its radius. Thus handles two levels
+    apart have touching supports, and larger gaps leave a fixed band.
+    """
+    levels = sorted(levels)
+    start = last = levels[0]
+    for level in levels[1:]:
+        if level > last + 2:
+            yield from _band(window, start, last + 2)
+            start = level
+        last = level
+    yield from _band(window, start, None if last + 1 == count else last + 2)

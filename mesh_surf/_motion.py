@@ -10,7 +10,7 @@ import numpy as np
 
 from ._fan import CORNERS
 from ._lr import Cell
-from ._support import compact_box
+from ._support import compact_cells, compact_level
 from .panel import SplinePanel
 
 
@@ -105,23 +105,21 @@ def windows(surface, updates):
         for f, k in surface._incident[i]:
             lr = surface._chart_basis(f)
             if lr is None or i not in lr._by_id:
-                cover = compact_box(surface, (f, k), i)
-                if cover is None:
+                entry = compact_level(surface, (f, k), i)
+                if entry is None:
                     sectors.add((f, k))
                 else:
-                    anchor, level, cell = cover
-                    address = (f, k, anchor)
-                    if address not in compact or level < compact[address][0]:
-                        compact[address] = (level, cell)
+                    window, level, count = entry
+                    compact.setdefault((f, k, window.anchor), (window, count, []))[2].append(level)
             else:
                 local.setdefault(f, set()).add(i)
     cover = []
     for f, k in sorted(sectors):
         box = Cell(*(z for v in CORNERS[k] for z in (0.5 * v, 0.5 * v + 0.5)))
         cover.append(MoveWindow(f, box))
-    for (f, k, _), (_, box) in sorted(compact.items()):
+    for (f, k, _), (window, count, levels) in sorted(compact.items()):
         if (f, k) not in sectors:
-            cover.append(MoveWindow(f, box))
+            cover.extend(MoveWindow(f, box) for box in compact_cells(window, count, levels))
     for f, handles in sorted(local.items()):
         lr = surface._chart_basis(f)
         indices = {j for i in handles for j in lr.layout.incident(lr._by_id[i])}
