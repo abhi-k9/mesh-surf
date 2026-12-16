@@ -93,3 +93,5 @@ For strongly skewed moving tangent fans, a bounded minimum-norm iteration propos
 For repeated edits against the same obstacle, build `index = CollisionIndex(obstacle)` and pass `against=index`. The index uses the obstacle's local frame and stores only its root pieces and spatial tree. Adaptive subdivision remains query-local. Rebuild after any obstacle revision.
 
 For a mesh fixture, `CollisionIndex(obstacle, charts=[2, 3])` indexes just those charts. `report.obstacle_charts` records the restricted scope. A clear result permits contact with omitted charts.
+
+Clearance uses Euclidean distance. For example, if the swept boxes are separated by 0.08 along each of two axes, their minimum distance already exceeds 0.1 even though neither single-axis gap does.

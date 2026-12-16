@@ -447,3 +447,10 @@ class SweepTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             folded.apply(guard=guard)
         self.assertFalse(p.stale or folded.stale)
+
+    def test_diagonal_box_clearance(self):
+        a, b = square(), square()
+        plan_control_moves(b, {i: [1.08, 1.08, 0] for i in range(4)}, relative=True).apply()
+        p = translate(a, 0.03)
+        self.assertTrue(p.check_collisions(against=b, tolerance=0.10).clear)
+        self.assertFalse(p.check_collisions(against=b, tolerance=0.12).clear)

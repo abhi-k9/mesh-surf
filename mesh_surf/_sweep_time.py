@@ -37,7 +37,15 @@ def _project(piece, origin, positive, negative):
     return (lo @ positive + hi @ negative).min(axis=0), (hi @ positive + lo @ negative).max(axis=0)
 
 
+def box_distance(a, b):
+    """Euclidean distance between axis-aligned boxes, with outward slack."""
+    gap = np.maximum(0, np.maximum(a.lower - b.upper, b.lower - a.upper))
+    return float(np.hypot.reduce(gap) * (1 - _EPS))
+
+
 def times(a, b, tol, interval=(0.0, 1.0)):
+    if tol > 0 and box_distance(a, b) > tol:
+        return None
     gaps = []
     for x, y in ((a, b), (b, a)):
         gaps.extend(zip(x.start.lower - y.start.upper, x.end.lower - y.end.upper))
