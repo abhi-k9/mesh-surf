@@ -230,3 +230,18 @@ class NestedTests(unittest.TestCase):
         s = nested(1)
         inverse = plan_control_moves(s, {i: -p for i, p in s.control_points.items()})
         self.assertFalse(inverse.check_collisions(include_neighbors=True).clear)
+
+    def test_aligned_contact_parts_for_activation(self):
+        from mesh_surf._sweep import sweeps
+
+        s = nested(0)
+        h = s.insert_face_point(1)
+        m = plan_control_moves(s, {h: [0, 0, 0.001]}, relative=True)
+        piece = next(
+            p for p in sweeps(m, s._origin) if p.source.chart == 4 and p.cell.u1 == p.cell.v1 == 1
+        )
+        self.assertEqual(len(piece.start.direction_parts), 1)
+        common = piece.start.paired_parts(piece.end)
+        self.assertEqual(len(common), 25)
+        for _, a, b in common:
+            np.testing.assert_allclose(a[..., 3], b[..., 3], atol=1e-15, rtol=0)
