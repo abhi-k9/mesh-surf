@@ -10,7 +10,7 @@ from ._fan import CORNERS
 from ._lr import Cell
 from ._mesh_bounds import _contains, pole_subnet
 from ._motion import bind_check, displacement, peak_turn
-from ._pole import polynomial
+from ._pole import polynomial, profile_cells
 from ._pole_normals import relative_bound
 from ._spatial import count
 
@@ -159,6 +159,20 @@ def _enclose(fields, chart, boxes, target):
             )
         )
     return np.concatenate(results, axis=1)
+
+
+def _motion_spans(fields, chart, box):
+    """Cover one affected quadrant with common single-profile spans."""
+    k = CORNERS.index((int(box.u0 >= 0.5), int(box.v0 >= 0.5)))
+    base, change = (data[chart][k] for data in fields)
+    contexts = base[2].details, change[2].details
+    if not any(contexts):
+        yield box
+        return
+    for a, b, c, d in base[0]:
+        inner = Cell(max(a, box.u0), min(b, box.u1), max(c, box.v0), min(d, box.v1))
+        if inner.u0 < inner.u1 and inner.v0 < inner.v1:
+            yield from profile_cells(inner, *contexts)
 
 
 def _cubic_box(group, box):
