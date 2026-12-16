@@ -40,3 +40,19 @@ class PoleTests(unittest.TestCase):
                 b = evaluate(d * np.diff(h, axis=axis))
                 expected = b[:, :3] * a[:, 3:] - a[:, :3] * b[:, 3:]
                 np.testing.assert_allclose(evaluate(tangent_net(h, axis)), expected, atol=1e-13)
+
+    def test_structural_zeros(self):
+        from mesh_surf._pole import generators
+        from mesh_surf._spatial import roots
+
+        h = list(roots(cage()))[18].nets[0, 0]
+        for axis in range(2):
+            lo, hi = generators(h, axis)
+            self.assertEqual(len(lo), 33)
+            self.assertTrue((hi >= lo).all())
+        damaged = h.copy()
+        damaged[:, 0] = damaged[0, 0]
+        self.assertIsNone(generators(damaged, 0))
+        tiny = h.copy()
+        tiny[-2, -1, 1] += 1.0e-15
+        self.assertIsNone(generators(tiny, 0))
