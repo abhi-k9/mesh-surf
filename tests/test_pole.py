@@ -82,3 +82,15 @@ class PoleTests(unittest.TestCase):
         s = cage()
         p = plan_control_moves(s, {i: -x for i, x in s.control_points.items()})
         self.assertFalse(p.check_collisions(include_neighbors=True).clear)
+
+    def test_radial_cone(self):
+        from mesh_surf._pole import radial
+
+        h = np.ones((4, 4, 4))
+        h[..., :2] = np.moveaxis(np.mgrid[:4, :4], 0, -1)
+        for u, v in ((0, 0), (1, 1), (1, 0), (0, 1)):
+            c = radial(h, u, v)
+            self.assertEqual(c.lo.shape, (15, 3))
+            self.assertTrue(np.all((c.lo @ [1 - 2 * u, 1 - 2 * v, 0]) > 0))
+        h[-1, -1] = h[0, 0]
+        self.assertIsNone(radial(h, 0, 0))
