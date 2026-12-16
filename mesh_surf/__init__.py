@@ -9,7 +9,7 @@ from ._chart_edit import ChartEditPlan
 from ._coincidence import CoincidentRegion
 from ._collision_limit import CollisionLimit
 from ._collision_witness import CollisionWitness
-from ._collisions import CollisionCheck, CollisionIssue
+from ._collisions import CollisionCheck, CollisionIndex, CollisionIssue
 from ._diagnostics import SurfaceDiagnostics
 from ._fit_properties import PropertyMesh, PropertyPass, tessellate_to_properties
 from ._graph import (
@@ -88,6 +88,7 @@ __all__ = [
     "ChartEditPlan",
     "CoincidentRegion",
     "CollisionCheck",
+    "CollisionIndex",
     "CollisionIssue",
     "CollisionLimit",
     "CollisionWitness",

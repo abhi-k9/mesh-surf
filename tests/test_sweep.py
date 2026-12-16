@@ -374,3 +374,21 @@ class SweepTests(unittest.TestCase):
         p.apply()
         with self.assertRaisesRegex(ValueError, "stale"):
             p.check_pair(q)
+
+    def test_reuse_obstacle_tree(self):
+        from unittest.mock import patch
+
+        from mesh_surf import CollisionIndex
+
+        s = square()
+        translate(s, 1).apply()
+        index = CollisionIndex(s)
+        p = translate(square(), 2)
+        direct = p.check_collisions(against=s, max_depth=1)
+        with patch("mesh_surf._collisions.roots", side_effect=AssertionError):
+            for _ in range(2):
+                self.assertEqual(direct, p.check_collisions(against=index, max_depth=1))
+        translate(s, 1).apply()
+        self.assertTrue(index.stale)
+        with self.assertRaisesRegex(ValueError, "stale"):
+            p.check_collisions(against=index)
