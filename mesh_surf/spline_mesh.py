@@ -6,6 +6,7 @@ from operator import index
 
 import numpy as np
 
+from ._basis_jet import mesh_jet
 from ._bezier import Derivatives, SurfaceFrame, bernstein, rational_jet
 from ._chart import ChartBasis
 from ._chart_coarsen import chart_error, fit_center, fit_chart
@@ -319,6 +320,10 @@ class SplineMesh:
         weighted = {i: x * self._values[i][3] for i, x in weights.items() if x}
         total = sum(weighted.values())
         return {i: float(x / total) for i, x in weighted.items()}
+
+    def basis_derivatives(self, chart, u, v, *, side="++"):
+        """Rational influence derivatives, including active compact and shared IDs."""
+        return mesh_jet(self, chart, u, v, side)
 
     def _vertex_windows(self, vertex):
         return {

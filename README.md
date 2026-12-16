@@ -119,6 +119,8 @@ Pass `guard=check` to `move.apply` to require a clear result for exactly this pr
 
 `panel.basis_derivatives(u, v, side="++")` returns a `BasisDerivatives` tuple per active control ID with `value`, `du`, `dv`, `duu`, `duv` and `dvv`. A control with zero influence on position can still contribute to a tangent or curvature.
 
+For a connected cage call `mesh.basis_derivatives(chart, u, v, side="++")`. The rows include shared controls, nested profiles, creases and locally refined chart handles. At an irregular cubic pole the native tangent rows vanish, even when a limiting normal exists.
+
 ### Evaluate a point, tangents and normal together
 
 Call `frame(chart, u, v)` on a connected mesh or `frame(u, v)` on a panel. Trimmed views accept the same arguments as their source. The returned `SurfaceFrame` holds four XYZ arrays with the broadcast shape of the parameters.
