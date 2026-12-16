@@ -51,3 +51,9 @@ move.apply(guard=move.check_motion(), collision_guard=checks)
 ```
 
 `first.check_pair(second)` compares two moves on distinct surfaces at equal drag fractions. A clear result for synchronized travel cannot authorize a single edit. Use `report.covers(first, second)` in the original order to check validity. This query covers cross-surface contact only.
+
+`first.apply_pair(second, check=report)` checks both plans before writing
+either cage. `first_limits` and `second_limits` are optional dictionaries
+with the same limits and guards as `apply`. Use them for each part's local
+orientation, self-contact or static obstacle requirements. Apply the two
+motions together in the editor. The library assumes exclusive edit access.

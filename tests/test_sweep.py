@@ -211,3 +211,20 @@ class SweepTests(unittest.TestCase):
             p.check_pair(p)
         q.apply()
         self.assertFalse(clear.covers(p, same))
+
+    def test_paired_commit(self):
+        a, b = square(), square()
+        translate(b, 1).apply()
+        p, q = translate(a, 2), translate(b, 2)
+        bad = translate(b, -1)
+        with self.assertRaises(RefinementError):
+            p.apply_pair(bad, check=p.check_pair(bad))
+        r = p.check_pair(q)
+        with self.assertRaises(RefinementError):
+            p.apply_pair(q, check=r, second_limits={"max_motion": 0.1})
+        self.assertFalse(p.stale or q.stale)
+        with self.assertRaises(ValueError):
+            q.apply_pair(p, check=r)
+        p.apply_pair(q, check=r, first_limits={"guard": p.check_motion()})
+        self.assertTrue(p.stale and q.stale)
+        self.assertEqual((a.point(0.5, 0.5)[2], b.point(0.5, 0.5)[2]), (2, 3))
