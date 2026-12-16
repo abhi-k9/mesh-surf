@@ -53,10 +53,25 @@ class FoldSample(NamedTuple):
     fraction: np.ndarray
 
 
-def fold_sample(move, args, side):
+def orientation_vectors(surface, args, side, allow_poles):
+    if not isinstance(allow_poles, (bool, np.bool_)):
+        raise TypeError("allow_poles must be boolean")
+    if not allow_poles or isinstance(surface, SplinePanel) or not surface._singular:
+        return surface._evaluate(*args, side, 1, local=True)[1:3]
+    chart, u, v = args
+    _, a, b, aa, _, bb = surface._evaluate(*args, side, 2, local=True)
+    for k, (x, y) in enumerate(CORNERS):
+        if (chart, k) in surface._singular:
+            mask = np.asarray((np.asarray(u) == x) & (np.asarray(v) == y))[..., None]
+            a = np.where(mask, (1 - 2 * x) * aa, a)
+            b = np.where(mask, (1 - 2 * y) * bb, b)
+    return a, b
+
+
+def fold_sample(move, args, side, allow_poles=False):
     """Minimize the quadratic projected Jacobian along each control segment."""
-    _, a, b = move._owner._evaluate(*args, side, 1, local=True)
-    _, c, d = displacement(move)._evaluate(*args, side, 1, local=True)
+    a, b = orientation_vectors(move._owner, args, side, allow_poles)
+    c, d = orientation_vectors(displacement(move), args, side, allow_poles)
     with np.errstate(all="ignore"):
         sx, sy = (np.max(abs(x), axis=-1, keepdims=True) for x in (a, b))
         a, b = a / sx, b / sy

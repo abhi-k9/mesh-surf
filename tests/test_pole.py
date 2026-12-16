@@ -249,3 +249,13 @@ class PoleTests(unittest.TestCase):
         self.assertLessEqual(area, 0.5)
         self.assertAlmostEqual(area, 0.5, places=8)
         self.assertLess(angle, 1e-8)
+
+    def test_limit_fold_sample(self):
+        s = cage()
+        p = plan_control_moves(s, {i: -x for i, x in s.control_points.items()})
+        with self.assertRaises(ValueError):
+            p.fold_sample(4, 1, 1)
+        r = p.fold_sample(4, [0.8, 1], 1, allow_poles=True)
+        np.testing.assert_allclose(r.ratio, 0, atol=1e-14)
+        np.testing.assert_allclose(r.fraction, 0.5)
+        self.assertAlmostEqual(shift(s).fold_sample(4, 1, 1, allow_poles=True).ratio, 1.0)
