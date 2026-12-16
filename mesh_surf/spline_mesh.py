@@ -22,6 +22,26 @@ from ._patch import unit_normal
 from ._regions import check_chart
 
 
+def _edge_directions(net, h, corner, x, y, du, dv):
+    """Factor out the first and second powers along a tiny cubic spoke."""
+    for axis, (t, transverse) in enumerate(((x, y), (y, x))):
+        if corner[axis]:
+            # At 1 the nearest representable nonzero gap already suffices.
+            continue
+        other = corner[1 - axis]
+        mask = (t > 0) & (t < 1e-145) & (transverse == other)
+        if not mask.any():
+            continue
+        s = 2 * t[mask, None]
+        point = h[mask, :3] / h[mask, 3:]
+        for j, out in enumerate((du, dv)):
+            edge = net[1 - j, j].swapaxes(0, axis)[:, -other]
+            # The repeated 2x2 block zeros the first control of the
+            # along-edge derivative and the first two of its transverse.
+            z = (2 if j == axis else 3) * (1 - s) * edge[-2] + s * edge[-1]
+            out[mask] = z[:, :3] - point * z[:, 3:]
+
+
 class SplineMesh:
     """An approximating, rational control cage with local chart coordinates.
 
@@ -237,6 +257,8 @@ class SplineMesh:
                     # come from the second derivatives, oriented into the chart.
                     du[center] = (1 - 2 * a) * jet[3][center]
                     dv[center] = (1 - 2 * b) * jet[5][center]
+                if key in self._singular and not self._in_cell.get(key):
+                    _edge_directions(self._net(key), fields[0, 0], (a, b), x, y, du, dv)
                 result[-1, rows] = unit_normal(du, dv)
             else:
                 result[:, rows] = jet
