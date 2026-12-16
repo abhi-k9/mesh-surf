@@ -46,6 +46,14 @@ def normal_path(h, d):
     return cross_net(u, v), 0.5 * linear, linear + cross_net(a, b)
 
 
+def _center(h):
+    """Remove a constant homogeneous translation with bounded multipliers."""
+    anchor = h.reshape(-1, 4)[h[..., 3].argmax()]
+    local = h.copy()
+    local[..., :3] -= (h[..., 3:] / anchor[3]) * anchor[:3]
+    return local
+
+
 def relative_bound(h, d, corner):
     """Bound orientation on the punctured cell, including all approach paths."""
     if h.shape != (4, 4, 4) or not np.array_equal(h[..., 3], d[..., 3]) or np.min(h[..., 3]) <= 0:
@@ -56,17 +64,12 @@ def relative_bound(h, d, corner):
             local = z[:: (-1 if i else 1), :: (-1 if j else 1)]
             if not np.all(local[:2, :2] == local[0, 0]):
                 return None
-    # Subtract a common translation from the displacement field only.
-    # With fixed weights this has no effect on either tangent. Anchor
-    # at the largest weight to keep every multiplier bounded by one.
-    anchor = d.reshape(-1, 4)[d[..., 3].argmax()]
-    local = d.copy()
-    local[..., :3] -= (d[..., 3:] / anchor[3]) * anchor[:3]
-    size = max(abs(h[..., :3]).max(), abs(local[..., :3]).max())
+    base, local = _center(h), _center(d)
+    size = max(abs(base[..., :3]).max(), abs(local[..., :3]).max())
     if not size > 0:
         return None
     scale = np.array([size, size, size, h[..., 3].max()])
-    n, a, b = normal_path(h / scale, local / scale)
+    n, a, b = normal_path(base / scale, local / scale)
     live = np.ones(n.shape[:2], bool)
     if corner is not None:
         oriented = live[:: (-1 if i else 1), :: (-1 if j else 1)]
@@ -77,7 +80,12 @@ def relative_bound(h, d, corner):
     # The displacement error includes subtraction at the original
     # scale. Propagate it through both orders of the cross product.
     err = pad * (abs(d[..., :3]).max() / size)
-    change_pad = err * (1 + abs(local[..., :3]).max() / size + err)
+    amplification = 1 + abs(h[..., :3]).max() / size
+    if not amplification < 1e9:
+        return None
+    pad *= amplification
+    travel = abs(local[..., :3]).max() / size
+    change_pad = err * (1 + travel + err + pad) + pad * travel
     lengths = np.hypot.reduce(n, axis=1)
     if not np.all(lengths > pad):
         return None
@@ -123,16 +131,14 @@ def normal_hull(h, corner=None):
         return None
     # Normal direction is invariant under translation. A narrow span
     # may be far from the origin compared with its own diameter.
-    anchor = h.reshape(-1, 4)[h[..., 3].argmax()]
-    local = h.copy()
-    local[..., :3] -= (h[..., 3:] / anchor[3]) * anchor[:3]
+    local = _center(h)
     radius = abs(local[..., :3]).max()
     if not radius > 0:
         return None
     amplification = 1 + abs(h[..., :3]).max() / radius
     if not amplification < 1e9:
         return None
-    net = normal_net(local / np.array([radius, radius, radius, anchor[3]]))
+    net = normal_net(local / np.array([radius, radius, radius, h[..., 3].max()]))
     live = np.ones(net.shape[:2], bool)
     if corner is not None:
         u, v = corner

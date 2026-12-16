@@ -1,0 +1,19 @@
+# Motion after nested local edits
+
+Two compact edits at a weighted triangle center leave the three
+incident charts with small polynomial spans around their common pole.
+The displacement of a rigid drag can have a simpler active support.
+Build both fields on the union of their breakpoints before comparing
+weights. The weights must still agree exactly.
+
+Subtract independent constant translations in homogeneous coordinates
+from the original and displacement nets. Neither affects the partials.
+Use a common spatial scale for both fields. The roundoff allowance
+retains the original coordinate scale and the mixed product of the base
+error with the local change. Reject an ill-conditioned span rather than
+assuming a missing direction is a pole.
+
+The reproduction in PR #301 had 40 inconclusive boxes at depth nine.
+With matching roots and local scaling, the same shift clears in 108
+boxes. Moving all controls to their negatives plus a common translation
+still fails because the path collapses midway.
