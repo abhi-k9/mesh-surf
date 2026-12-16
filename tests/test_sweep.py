@@ -145,3 +145,14 @@ class SweepTests(unittest.TestCase):
         self.assertEqual(blocked.rejected_fraction, 0)
         with self.assertRaises(RefinementError):
             blocked.apply()
+
+    def test_affected_only(self):
+        p = plates()
+        self.assertFalse(p.check_collisions(affected_only=True).clear)
+        s = plates(gap=0)._owner
+        no_change = plan_control_moves(s, {0: [0, 0, 0]}, relative=True)
+        self.assertFalse(no_change.check_collisions().clear)
+        r = no_change.check_collisions(affected_only=True)
+        self.assertTrue(r.affected_only and r.clear)
+        with self.assertRaises(TypeError):
+            p.check_collisions(affected_only=1)

@@ -35,3 +35,5 @@ motion, then the initial configuration and shorter drags if needed.
 contact may prevent any clearance claim. A rejected fraction may reflect
 loose bounds. Bisection selects a confirmed prefix without guaranteeing
 that it is the longest one.
+
+With `affected_only=True`, a pair must contain at least one cell covered by the edit. A separate tree represents the untouched cells so stationary pairs are never compared. Use this option only if existing stationary contacts are acceptable or already excluded.
