@@ -66,3 +66,22 @@ class NestedTests(unittest.TestCase):
         self.assertEqual(result.trials, 5)
         self.assertEqual(sum(c.args[0] is s for c in calls.call_args_list), 1)
         self.assertEqual(result.check, result.move.check_motion(allow_poles=True, max_depth=1))
+
+    def test_union_of_active_spans(self):
+        from mesh_surf._detail import Window
+        from mesh_surf._mesh_bounds import Cell
+        from mesh_surf._pole import polynomial, profile_cells
+
+        root = Cell(0, 0.5, 0, 0.5)
+        a, b = [
+            ([(Window((x, x), (v, v)), 0, np.ones(4))], (0, 0), None, False)
+            for x, v in [(0, 4), (0.5, -4)]
+        ]
+        net = np.ones((4, 4, 4))
+        pieces = profile_cells(root, a, b)
+        self.assertEqual(len(pieces), 64)
+        self.assertEqual(pieces, profile_cells(root, b, None, a, b))
+        for cell in pieces:
+            for ctx in a, b:
+                self.assertIsNotNone(polynomial(net, cell, ctx))
+        self.assertEqual(sum((x - u) * (y - v) for u, x, v, y in pieces), 0.25)
