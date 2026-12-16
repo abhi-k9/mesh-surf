@@ -119,7 +119,8 @@ def windows(surface, updates):
         cover.append(MoveWindow(f, box))
     for (f, k, _), (window, count, levels) in sorted(compact.items()):
         if (f, k) not in sectors:
-            cover.extend(MoveWindow(f, box) for box in compact_cells(window, count, levels))
+            cells = compact_cells(window, count, levels, CORNERS[k], surface._regular.get((f, k)))
+            cover.extend(MoveWindow(f, box) for box in cells)
     for f, handles in sorted(local.items()):
         lr = surface._chart_basis(f)
         indices = {j for i in handles for j in lr.layout.incident(lr._by_id[i])}
