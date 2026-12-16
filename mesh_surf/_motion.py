@@ -142,3 +142,24 @@ def peak_turn(move, args, side):
         return float(np.arctan2(t * np.hypot.reduce(r + t * s), 1 + t * (p + t * q)))
 
     return max((angle(t), t) for t in times)
+
+
+def panel_motion_bound(surface, updates, fallback):
+    """Convex hull of the extracted fixed-weight displacement field."""
+    changes = dict(updates)
+    layout = surface._layout
+    affected = {i for key in changes for i in layout.incident(key)}
+    result = 0.0
+    for i in affected:
+        keys = layout.support[i]
+        data = np.zeros((len(keys), 4))
+        for j, k in enumerate(keys):
+            old = surface._values[k]
+            data[j, 3] = old[3]
+            if k in changes:
+                data[j, :3] = changes[k][:3] - old[:3]
+        h = layout.matrix(i).T @ data
+        if not np.isfinite(h).all() or np.any(h[:, 3] <= 0):
+            return fallback
+        result = max(result, float(np.hypot.reduce(h[:, :3] / h[:, 3:], axis=1).max()))
+    return min(result, fallback)
