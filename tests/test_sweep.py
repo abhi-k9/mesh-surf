@@ -620,3 +620,17 @@ class SweepTests(unittest.TestCase):
         self.assertTrue(r.converged)
         self.assertAlmostEqual(r.lower, np.sqrt(0.41))
         np.testing.assert_allclose(r.witness.separation, [0.3, 0.4, 0.4], atol=1e-12)
+
+    def test_combined_limit(self):
+        a, b = square(), square()
+        translate(b, 1).apply()
+        p = plan_control_moves(
+            a, {i: [-2 * x, 0, 2] for i, (x, y, z) in a.control_points.items()}, relative=True
+        )
+        limited = p.limit_collisions(against=b, motion_limits={"min_area_ratio": 0.5}, steps=8)
+        self.assertTrue(limited.clear)
+        self.assertLess(limited.fraction, 0.25)
+        self.assertGreater(limited.fraction, 0.24)
+        self.assertTrue(limited.motion.covers(limited.move))
+        limited.apply()
+        self.assertTrue(p.stale)

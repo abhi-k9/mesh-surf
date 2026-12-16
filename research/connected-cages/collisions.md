@@ -145,3 +145,10 @@ The best sample supplies a direction `witness.separation` from the first site to
 A failed probe can also supply this candidate direction to a collision check. Only the subsequent projection bound can exclude a pair. With one probe per pair, all 60 analytical trials attained the target clearance bracket and measured the in-band approach. All 57 cases with a positive out-of-band test distance excluded that near miss. These results cover translating rectangles and do not establish convergence on general curved surfaces.
 
 A second audit samples a weighted mixed triangle–quad cage under the cubic, regular and G2 corner rules. Each case combines an edge crease, a third nested handle and a short C0 chart knot. It checks box containment against separately scaled edits and places a small plane through a known interior-time position. These sampled checks are regression tests.
+
+## Combining orientation and collision limits
+
+`move.limit_collisions(against=fixture, motion_limits={"min_area_ratio": 0.5})`
+checks both conditions on each candidate. The returned `motion` report
+belongs to the selected prefix. `limited.apply()` revalidates both guards
+before writing. Motion box budgets apply separately on each trial.

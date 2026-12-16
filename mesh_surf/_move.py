@@ -149,9 +149,9 @@ class PointMove:
             self, tolerance, max_pairs, max_depth, max_probes, False, other._owner, other
         )
 
-    def limit_collisions(self, *, steps=8, **options):
+    def limit_collisions(self, *, steps=8, motion_limits=None, **options):
         """Bisect until a checked prefix is found or the step budget runs out."""
-        return limit_collisions(self, steps, None, **options)
+        return limit_collisions(self, steps, None, motion_limits=motion_limits, **options)
 
     def limit_pair(self, other, *, steps=8, **options):
         """Limit two synchronized moves to the same checked drag fraction."""
