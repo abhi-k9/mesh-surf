@@ -1,6 +1,7 @@
 """Continuous broad and narrow phase for nonlocal spline contacts."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from weakref import ref
 
 import numpy as np
 
@@ -31,6 +32,11 @@ class CollisionCheck:
     tolerance: float
     witnesses: tuple[CollisionWitness, ...]
     probes: int
+    _plan: object = field(repr=False, compare=False)
+
+    def covers(self, move):
+        """Whether this result still applies to exactly this move."""
+        return self._plan() is move and not move.stale
 
     @property
     def clear(self):
@@ -74,7 +80,9 @@ def check_collisions(move, tolerance, max_pairs, max_depth, max_probes):
         while pending:
             a, b, parent = pending.pop()
             if checked >= budget:
-                return CollisionCheck(tuple(issues), checked, True, tol, tuple(witnesses), probes)
+                return CollisionCheck(
+                    tuple(issues), checked, True, tol, tuple(witnesses), probes, ref(move)
+                )
             checked += 1
             interval = times(a, b, tol, parent)
             if interval is None:
@@ -90,4 +98,4 @@ def check_collisions(move, tolerance, max_pairs, max_depth, max_probes):
                 pending.extend((x, y, interval) for x, y in reversed(children))
             else:
                 issues.append(CollisionIssue(a.box(frame), b.box(frame), interval))
-    return CollisionCheck(tuple(issues), checked, False, tol, tuple(witnesses), probes)
+    return CollisionCheck(tuple(issues), checked, False, tol, tuple(witnesses), probes, ref(move))
