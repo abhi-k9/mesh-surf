@@ -150,15 +150,16 @@ def polynomial(net, cell, details):
     return net
 
 
-def profile_cells(root, details):
+def profile_cells(root, *contexts):
     """Partition a native root only where active compact profiles change span."""
     from ._lr import Cell
 
-    if not details:
+    # During a drag either field can contribute a unique transition.
+    profiles = {(w, level) for ctx in contexts if ctx for w, level, _ in ctx[0]}
+    if not profiles:
         return (root,)
-    changes, _, _, _ = details
     cuts = [set(root.span(axis)) for axis in (0, 1)]
-    for window, level, _ in changes:
+    for window, level in profiles:
         intervals = []
         for axis in (0, 1):
             anchor = window.anchor[axis]
