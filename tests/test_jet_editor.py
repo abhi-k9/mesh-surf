@@ -102,3 +102,18 @@ class JetEditorTests(unittest.TestCase):
         )
         with self.assertRaises(ValueError):
             editor.plan_rotation([0, 0, 0], 1)
+
+    def test_target_normal_and_opposite(self):
+        s = panel()
+        site = (0.4, 0.5)
+        editor = SiteEditor(s, site)
+        old = s.frame(*site)
+        for n in ([0.01, 0, 1], -old.normal, old.normal):
+            p = editor.plan_normal(n)
+            f = p.frame(*site)
+            np.testing.assert_allclose(f.normal, n / np.linalg.norm(n), atol=1e-13)
+            np.testing.assert_allclose(f.point, old.point, atol=1e-14)
+            before = np.array([old.du, old.dv])
+            after = np.array([f.du, f.dv])
+            np.testing.assert_allclose(before @ before.T, after @ after.T, atol=1e-12)
+        self.assertFalse(editor.plan_normal(-old.normal).check_motion().clear)
