@@ -13,7 +13,6 @@ from ._collision_witness import CollisionWitness, closest
 from ._intersect import _candidates, _Tree
 from ._motion import bind_check, preview
 from ._spatial import SurfaceBox, cage_bounds, common_frame, count, roots, selection
-from ._support import WindowIndex
 from ._sweep import Sweep, checked_range, sweeps
 from ._sweep_time import clip, times, witness_support
 
@@ -106,12 +105,11 @@ def _split(a, b, depth):
     return ()
 
 
-def _partition(move, parts):
-    windows = WindowIndex(move._owner, move.affected_windows())
+def _partition(parts):
+    # sweeps reuses the original endpoint only outside the edit support.
     changed, fixed = [], []
     for p in parts:
-        f, c = p.start.source.chart, p.start.cell
-        (changed if windows.touches(f, c) else fixed).append(p)
+        (fixed if p.start is p.end else changed).append(p)
     return changed, fixed
 
 
@@ -166,7 +164,7 @@ def _pairs(move, frame, tol, affected_only, against, partner, index):
         if np.any(low - top > tol) or np.any(bottom - high > tol):
             return
     parts = list(sweeps(move, frame, moving_only=affected_only and against is not None))
-    changed, fixed = _partition(move, parts) if affected_only else (parts, [])
+    changed, fixed = _partition(parts) if affected_only else (parts, [])
     if changed:
         tree = _Tree(changed)
         if partner is not None:

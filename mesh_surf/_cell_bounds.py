@@ -46,7 +46,6 @@ def native_cells(
         frame,
         panel_ids=panel_ids,
         overlay=overlay,
-        sectors=sectors,
         support=support,
     ):
         chart = -1 if source.chart is None else source.chart
