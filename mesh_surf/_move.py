@@ -86,11 +86,11 @@ class PointMove:
         b = preview(self).normal(*args, side=side)
         return np.arctan2(np.hypot.reduce(np.cross(a, b), axis=-1), np.sum(a * b, axis=-1))
 
-    def fold_sample(self, *args, side="++"):
+    def fold_sample(self, *args, side="++", allow_poles=False):
         """Minimum projected area ratio during linear control motion at given sites."""
         if self.stale:
             raise ValueError("stale point move")
-        return fold_sample(self, args, side)
+        return fold_sample(self, args, side, allow_poles)
 
     def affected_windows(self):
         """Cover all possible changes using closed rectangles in native coordinates."""
