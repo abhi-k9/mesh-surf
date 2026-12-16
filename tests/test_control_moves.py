@@ -4,7 +4,13 @@ import unittest
 
 import numpy as np
 
-from mesh_surf import RefinementError, plan_control_moves
+from mesh_surf import (
+    ControlConstraint,
+    JetConstraint,
+    JetEditor,
+    RefinementError,
+    plan_control_moves,
+)
 
 if __package__:
     from .test_motion import square
@@ -38,3 +44,20 @@ class ControlMoveTests(unittest.TestCase):
         self.assertFalse(p.stale)
         p.limit_motion(steps=6).apply()
         self.assertGreater(s.point(1, 1)[0], 0)
+
+    def test_compensate_manual_move_to_hold_a_surface_frame(self):
+        s = panel()
+        site = (0.5, 0.5)
+        old = s.frame(*site)
+        constraints = [
+            ControlConstraint(5),
+            *(JetConstraint(site, k) for k in ("point", "du", "dv")),
+        ]
+        target = s.control_points[5] + [0, 0, 0.04]
+        p = JetEditor(s, constraints).plan([target, *old[:3]])
+        self.assertGreater(len(p.motions), 1)
+        p.apply()
+        np.testing.assert_allclose(s.control_points[5], target, atol=1e-13)
+        np.testing.assert_allclose(s.frame(*site), old, atol=1e-13)
+        with self.assertRaises(ValueError):
+            JetEditor(s, [ControlConstraint(-1)])

@@ -18,7 +18,7 @@ from ._graph import (
 )
 from ._inertia_bounds import InertiaBounds, PrincipalBounds
 from ._intersect import Contact, IntersectionReport, SurfaceSite, intersections
-from ._jet_editor import JetConstraint, JetEditor, SiteEditor
+from ._jet_editor import ControlConstraint, JetConstraint, JetEditor, SiteEditor
 from ._mass import (
     MassProperties,
     PrincipalInertia,
@@ -85,6 +85,7 @@ __all__ = [
     "ChartEditPlan",
     "CoincidentRegion",
     "Contact",
+    "ControlConstraint",
     "EdgeEnd",
     "FacetCheck",
     "FacetDiscrepancy",
