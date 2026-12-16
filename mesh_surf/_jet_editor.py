@@ -120,3 +120,29 @@ class SiteEditor(JetEditor):
             # Pick the native u tangent as the axis of a half turn.
             axis = initial[1]
         return self.plan_rotation(axis, np.arctan2(sine, cosine))
+
+    def plan_curvature(self, form):
+        """Set a symmetric 2 by 2 curvature matrix in the native orthonormal frame."""
+        if self._order != 2:
+            raise ValueError("curvature editing requires order=2")
+        if np.iscomplexobj(form):
+            raise ValueError("curvature matrix must be real")
+        form = np.asarray(form, dtype=float)
+        if (
+            form.shape != (2, 2)
+            or not np.isfinite(form).all()
+            or not np.allclose(form, form.T, rtol=1e-13, atol=0)
+        ):
+            raise ValueError("expected a finite symmetric 2 by 2 curvature matrix")
+        initial = self._current()
+        a, b = initial[1:3]
+        n = unit_normal(a, b)
+        x = unit_direction(a)
+        basis = np.stack([x, np.cross(n, x)])
+        tangents = basis @ initial[1:3].T
+        # Pull the orthonormal curvature form back to the native chart.
+        native = tangents.T @ form @ tangents
+        delta = np.zeros_like(initial)
+        offset = native[[0, 0, 1], [0, 1, 1]] - initial[3:6] @ n
+        delta[3:6] = offset[:, None] * n
+        return self.plan(delta, relative=True)

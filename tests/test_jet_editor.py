@@ -117,3 +117,21 @@ class JetEditorTests(unittest.TestCase):
             after = np.array([f.du, f.dv])
             np.testing.assert_allclose(before @ before.T, after @ after.T, atol=1e-12)
         self.assertFalse(editor.plan_normal(-old.normal).check_motion().clear)
+
+    def test_curvature_form_on_nonorthogonal_chart(self):
+        s = mixed(corner_rule="g2")
+        ids = s.insert_segment(4, "u", 0.49).created
+        site = (4, 0.49, 0.53)
+        editor = SiteEditor(s, site, order=2, controls=ids)
+        old = s.frame(*site)
+        x = old.du / np.linalg.norm(old.du)
+        basis = np.stack([x, np.cross(old.normal, x)])
+        target = np.array([[0.07, -0.015], [-0.015, -0.02]])
+        p = editor.plan_curvature(target)
+        np.testing.assert_allclose(p.frame(*site), old, atol=2e-12)
+        np.testing.assert_allclose(p.shape_operator(*site), basis.T @ target @ basis, atol=2e-11)
+        for bad in ([1, 2], [[0, 1], [0, 0]], [[1, 0], [0, np.inf]]):
+            with self.assertRaisesRegex(ValueError, "symmetric"):
+                editor.plan_curvature(bad)
+        with self.assertRaisesRegex(ValueError, "order"):
+            SiteEditor(s, site).plan_curvature(target)
