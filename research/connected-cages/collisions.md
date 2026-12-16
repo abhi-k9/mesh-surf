@@ -91,3 +91,5 @@ Use `time_depth` with `include_neighbors=True` to bisect time before subdividing
 For strongly skewed moving tangent fans, a bounded minimum-norm iteration proposes additional separating directions. Each proposal must have strictly positive lower support on every complete generator box. Failure to find a direction leaves the join undecided.
 
 For repeated edits against the same obstacle, build `index = CollisionIndex(obstacle)` and pass `against=index`. The index uses the obstacle's local frame and stores only its root pieces and spatial tree. Adaptive subdivision remains query-local. Rebuild after any obstacle revision.
+
+For a mesh fixture, `CollisionIndex(obstacle, charts=[2, 3])` indexes just those charts. `report.obstacle_charts` records the restricted scope. A clear result permits contact with omitted charts.
