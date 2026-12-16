@@ -46,13 +46,11 @@ def generators(h, axis):
         return None
     # Common positive scalings do not affect the directions. Work near
     # the local origin even when the controls carry a large translation.
-    h = h / np.max(h[..., 3])
-    xyz = h[..., :3]
-    radius = abs(xyz).max()
-    if not radius or not np.isfinite(radius):
+    scale = np.max(abs(h[..., :3]))
+    if not scale or not np.isfinite(scale):
         return None
-    h[..., :3] /= radius
-    net = tangent_net(h, 0)
+    scaled = h / np.array([scale, scale, scale, np.max(h[..., 3])])
+    net = tangent_net(scaled, 0)
     lengths = np.hypot.reduce(net, axis=2)
     live = lengths > 0
     if not live[:, 0].any() or not live[:, -1].any():
@@ -89,11 +87,14 @@ def radial(h, u, v):
         return None
     x = data[np.logical_not(same)]
     scale = np.max(data[..., 3])
-    a = x[:, :3] * (origin[3] / scale)
-    b = origin[:3] * (x[:, 3:] / scale)
+    size = np.max(abs(data[..., :3]))
+    if not size or not np.isfinite(size):
+        return None
+    a = (x[:, :3] / size) * (origin[3] / scale)
+    b = (origin[:3] / size) * (x[:, 3:] / scale)
     rays = a - b
     d = np.hypot.reduce(rays, axis=1)[:, None]
-    pad = 2048 * np.finfo(float).eps * np.max(abs(data[..., :3]))
+    pad = 2048 * np.finfo(float).eps
     if np.any(d <= pad):
         return None
     return Bounds((rays - pad) / d, (rays + pad) / d)
