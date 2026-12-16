@@ -37,3 +37,18 @@ class JetEditorTests(unittest.TestCase):
             JetEditor(panel(), [c, c]).plan([[1, 0, 0], [0, 1, 0]], relative=True)
         with self.assertRaisesRegex(ValueError, "component"):
             JetConstraint((0, 0), "dx")
+
+    def test_component_budgets(self):
+        s = panel()
+        site = (0.47, 0.32)
+        editor = JetEditor(s, [JetConstraint(site, k) for k in ("point", "du", "duv")])
+        p = editor.plan([[0.01, 0, 0], [0, 0, 0], [0, 0, 0]], relative=True)
+        self.assertEqual(max(p.residuals), p.residual)
+        self.assertEqual(len(p.residuals), 3)
+        self.assertGreater(p.residual, 0)
+        with self.assertRaisesRegex(ValueError, "constraint"):
+            p.apply(max_residual=[1, 2])
+        with self.assertRaisesRegex(RefinementError, "constraint"):
+            p.apply(max_residual=[0, 0, 0])
+        self.assertFalse(p.stale)
+        p.apply(max_residual=[1e-12, 1e-10, 1e-8])

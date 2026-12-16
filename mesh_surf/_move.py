@@ -20,6 +20,7 @@ class PointMove:
     motions: tuple
     deviation_bound: float
     residual: float
+    residuals: tuple[float, ...]
     rank: int
     _owner: object = field(repr=False)
     _revision: object = field(repr=False)
@@ -111,6 +112,18 @@ class PointMove:
             if not guard.clear:
                 reason = guard.witness.reason if guard.witness else "unconfirmed"
                 raise RefinementError(f"motion check failed ({reason})")
+        if max_residual is not None and np.ndim(max_residual):
+            limits = np.asarray(max_residual, dtype=float)
+            if (
+                limits.shape != (len(self.residuals),)
+                or not np.isfinite(limits).all()
+                or (limits < 0).any()
+            ):
+                raise ValueError("expected a finite nonnegative max_residual per constraint")
+            failed = np.flatnonzero(self.residuals > limits)
+            if len(failed):
+                raise RefinementError(f"max_residual exceeded at constraint {failed[0]}")
+            max_residual = None
         for name, limit, value in (
             ("max_motion", max_motion, self.deviation_bound),
             ("max_residual", max_residual, self.residual),
@@ -162,13 +175,15 @@ def _preview(surface, ids, displacements, rows, requested, rank):
         updates.append((key, after))
     actual = dict(motions)
     achieved = np.array([_offset(row, actual) for row in rows])
-    residual = float(np.hypot.reduce(achieved - requested, axis=1).max())
+    errors = np.hypot.reduce(achieved - requested, axis=1)
+    residual = float(errors.max())
     if not np.isfinite(residual) or not np.isfinite(bound):
         raise RefinementError("point move exceeds floating-point range")
     return PointMove(
         tuple(motions),
         bound,
         residual,
+        tuple(map(float, errors)),
         rank,
         surface,
         surface._revision,
