@@ -4,7 +4,7 @@ from dataclasses import dataclass, replace
 from math import floor
 
 from ._collisions import CollisionCheck
-from ._motion_bounds import MotionCheck
+from ._motion_bounds import MotionCheck, check_motion
 from ._spatial import count
 
 
@@ -67,6 +67,8 @@ def limit_collisions(
         total_pairs = count(total_pairs, "total_pairs")
 
     trials = 0
+    # Each owner has its own geometry even when the layouts match.
+    first_source, second_source = {}, {}
 
     def test(scale):
         nonlocal trials, total
@@ -78,9 +80,13 @@ def limit_collisions(
             check = first.check_pair(second, **options)
         else:
             check = first.check_collisions(**options)
-        local = first.check_motion(**motion_limits) if motion_limits is not None else None
+        local = (
+            check_motion(first, first_source, **motion_limits)
+            if motion_limits is not None
+            else None
+        )
         remote = (
-            second.check_motion(**partner_motion_limits)
+            check_motion(second, second_source, **partner_motion_limits)
             if partner_motion_limits is not None
             else None
         )
