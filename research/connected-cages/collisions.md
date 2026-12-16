@@ -109,3 +109,5 @@ search, queued lower bounds still count. With no measurement the upper
 bound is infinite. Use a collision guard separately to enforce a clearance.
 
 For a tighter bracket, increase `max_depth`. Each child inherits the parent's lower bound. The query can stop when the possible improvement fits `max_gap` in model units. Check `converged` independently of `truncated` since the depth limit alone can leave a wide gap.
+
+For moving cells a convex combination of signed projected gaps is still a lower bound. Mixing an increasing gap and a decreasing gap to cancel their time slopes gives a constant bound over the drag. This preserves the known gap of two parallel planes traveling together even when their swept volumes overlap.

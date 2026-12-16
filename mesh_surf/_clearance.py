@@ -10,7 +10,7 @@ from ._collisions import _split
 from ._intersect import _Tree
 from ._spatial import common_frame, count, roots, selection
 from ._sweep import Sweep, sweeps
-from ._sweep_time import box_distance
+from ._sweep_time import box_distance, path_distance
 
 
 @dataclass(frozen=True)
@@ -83,6 +83,10 @@ def clearance(move, other, partner, max_pairs, max_depth, max_gap):
         checked += 1
         if isinstance(a, _Tree):
             a, b = a.piece, b.piece
+        lb = max(lb, path_distance(a, b))
+        if upper - lb <= target:
+            lower = min(lower, lb)
+            continue
         sample = closest(a, b)
         if sample.contact.distance < upper:
             upper = sample.contact.distance

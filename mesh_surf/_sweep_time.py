@@ -43,12 +43,45 @@ def box_distance(a, b):
     return float(np.hypot.reduce(gap) * (1 - _EPS))
 
 
-def times(a, b, tol, interval=(0.0, 1.0)):
-    if tol > 0 and box_distance(a, b) > tol:
-        return None
+def _slabs(a, b):
     gaps = []
     for x, y in ((a, b), (b, a)):
         gaps.extend(zip(x.start.lower - y.start.upper, x.end.lower - y.end.upper))
+    return gaps
+
+
+def _minimum_gap(gaps):
+    """Bound the minimum of the maximum of signed linear gaps.
+
+    Every convex combination of signed gaps is a distance lower bound.
+    Blend increasing and decreasing lines to make a constant lower bound.
+    """
+    rows = np.asarray(gaps)
+    scale = np.abs(rows).max()
+    if scale == 0 or not np.isfinite(scale):
+        return 0.0
+    lines = rows / scale
+    best = lines.min(axis=1).max()
+    slopes = lines[:, 1] - lines[:, 0]
+    up = slopes > 0
+    down = slopes < 0
+    if up.any() and down.any():
+        positive = slopes[up, None]
+        negative = -slopes[down]
+        mix = negative / (positive + negative)
+        value = mix * lines[up, 0, None] + (1 - mix) * lines[down, 0]
+        best = max(best, value.max())
+    return max(0.0, float((best - _EPS) * scale))
+
+
+def path_distance(a, b):
+    return _minimum_gap(_slabs(a, b))
+
+
+def times(a, b, tol, interval=(0.0, 1.0)):
+    if tol > 0 and box_distance(a, b) > tol:
+        return None
+    gaps = _slabs(a, b)
     interval = clip(interval, gaps, tol)
     if interval is None:
         return None

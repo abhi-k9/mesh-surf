@@ -509,3 +509,14 @@ class SweepTests(unittest.TestCase):
         self.assertTrue(p.clearance(b, max_gap=1).converged)
         with self.assertRaises(ValueError):
             p.clearance(b, max_gap=-1)
+
+    def test_synchronized_clearance(self):
+        from mesh_surf._sweep_time import _minimum_gap
+
+        a, b = square(), square()
+        translate(b, 1).apply()
+        r = translate(a, 10).clearance(translate(b, 10))
+        self.assertTrue(r.converged)
+        self.assertAlmostEqual(r.lower, 1)
+        self.assertAlmostEqual(_minimum_gap([(1.0, 0.0), (0.0, 1.0)]), 0.5)
+        self.assertEqual(_minimum_gap([(-1.0, 0.0), (0.0, -1.0)]), 0)
