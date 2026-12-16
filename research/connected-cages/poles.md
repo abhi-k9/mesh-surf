@@ -64,3 +64,5 @@ a nonsingular native parametrization is required. `contains_pole` marks
 a known cubic singularity independently of the requested policy.
 
 `view.tessellate(normal_tolerance=1.0, bound_normals=True, allow_poles=True)` enables limiting-angle enclosures for trimmed cubic meshes. With the strict default, a known zero-rank corner still reports `singular_parameter`. Inspect `reason` and `normal_bound` on every mesh.
+
+`synchronize_trims` and `tessellate_to_properties` accept the same `allow_poles` option together with `bound_normals=True`. The option applies to both synchronized sides or all passes in a physical tolerance search. It leaves chord, gap and physical error thresholds unchanged.

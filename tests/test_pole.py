@@ -352,3 +352,22 @@ class PoleTests(unittest.TestCase):
         self.assertFalse(m.truncated)
         self.assertLessEqual(m.normal_bound, 0.5)
         self.assertTrue(np.all(m.normal_bounds >= m.normal_errors))
+
+    def test_property_tessellation(self):
+        from mesh_surf import tessellate_to_properties
+
+        if __package__:
+            from .test_trim import whole
+        else:
+            from test_trim import whole
+        r = tessellate_to_properties(
+            whole(cage()),
+            mass_tolerance=0.1,
+            chord_tolerance=0.2,
+            normal_tolerance=1.0,
+            bound_normals=True,
+            allow_poles=True,
+            max_elements=3000,
+        )
+        self.assertTrue(r.converged and r.check.passed)
+        self.assertLessEqual(r.mesh.normal_bound, 1.0)
