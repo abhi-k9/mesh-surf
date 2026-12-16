@@ -28,7 +28,13 @@ from ._mass import (
 )
 from ._motion import FoldSample, MoveWindow
 from ._motion_bounds import LimitedMove, MotionCheck, MotionIssue, MotionWitness
-from ._move import PointEditor, PointMove, plan_point_move, plan_point_moves
+from ._move import (
+    PointEditor,
+    PointMove,
+    plan_control_moves,
+    plan_point_move,
+    plan_point_moves,
+)
 from ._normal_cone import NormalCone, normal_cone, normal_cones
 from ._paired import TrimSyncIssue
 from ._partition import (
@@ -153,6 +159,7 @@ __all__ = [
     "normal_cone",
     "normal_cones",
     "normal_jacobian",
+    "plan_control_moves",
     "plan_point_move",
     "plan_point_moves",
     "project_trimmed",
