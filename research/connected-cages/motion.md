@@ -45,3 +45,9 @@ All three checks clear after adaptive subdivision. The script also tests a colla
 Use `total_boxes` with `limit_motion` for a combined search budget. The per-trial `max_boxes` still applies. A global budget stop returns the best confirmed prefix found so far and sets `budget_exhausted`.
 
 For unresolved angle bounds with positive area, restrict the two time polynomials together to sixteen equal spans. Each quadratic ordinate with positive projected coefficient supplies an angle bound via the matching transverse coefficient. Convexity bounds the whole span. A failed temporal test falls back to the original independent extrema.
+
+## Accuracy of a shortened drag
+
+The same audit maps the unit square basis vectors to (−1,1,1) and (−1,−1,0). The turn peaks at π/4 halfway through the drag. The bound was 0.81173 radians with eight time spans. Sixteen gave 0.79045 radians. For a 0.7 radian limit the exact first crossing is 0.37879425 of the drag. Twelve bisections return a confirmed fraction of 0.37866211 with 13 box checks.
+
+In a separate move the projected area ratio at the critical corner is 1 − 2t. Requiring strictly more than one quarter means the fraction must stay below 0.375. Shared budgets of 1, 4, 9 and 13 checks give fractions of 0, 0.25, 0.37109375 and 0.37475586 respectively. A zero result can be a consequence of the work budget.
