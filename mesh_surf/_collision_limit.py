@@ -1,6 +1,7 @@
 """Select a checked prefix of a fixed-weight edit."""
 
 from dataclasses import dataclass
+from math import floor
 
 from ._collisions import CollisionCheck
 from ._spatial import count
@@ -55,11 +56,22 @@ def limit_collisions(move, steps, partner=None, total_pairs=None, **options):
     lo, hi = 0.0, 1.0
     trials = 2
     stopped = False
+    # Probe the dyadic bracket suggested by the full traversal. It is only
+    # a hint because a scaled plan rounds the control coordinates anew.
+    hints = []
+    if steps >= 4 and full.first_possible > 0:
+        scale = 1 << min(steps, 52)
+        k = floor(full.first_possible * scale)
+        if 0 < k < scale:
+            hints = [k / scale, (k + 1) / scale]
     for _ in range(steps):
         if total_pairs is not None and total == total_pairs:
             stopped = True
             break
-        mid = (lo + hi) * 0.5
+        if hints and lo < hints[0] < hi:
+            mid = hints.pop(0)
+        else:
+            mid = (lo + hi) * 0.5
         if not lo < mid < hi:
             break
         trial, second, r = test(mid)
@@ -69,4 +81,6 @@ def limit_collisions(move, steps, partner=None, total_pairs=None, **options):
             lo, best, other, check = mid, trial, second, r
         else:
             hi = mid
+        if hi - lo <= 2.0 ** -min(steps, 1075):
+            break
     return CollisionLimit(best, check, lo, hi, trials, total, other, stopped)

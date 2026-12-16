@@ -63,3 +63,5 @@ Use `limited = first.limit_pair(second, steps=8)` to shorten both edits together
 For both searches, `total_pairs` caps narrow-phase pair visits across all trials. `max_pairs` still applies to each trial. A global budget stop returns the best checked plan so far. Even a zero-budget trial can establish separation if the spatial trees have no candidates. Tree construction and broad-phase traversal are outside this count.
 
 `report.first_possible` is a lower bound on the first possible contact fraction over included pairs. It is zero for a truncated search and `None` after full exclusion. When present, `report.earliest_witness.fraction` gives a measured upper endpoint. The interval may include ordinary clearance before entry into the tolerance band.
+
+For four or more steps, the search first tries the two grid fractions bracketing `first_possible` where available. Both proposals are checked with rounded controls. When they bracket a transition at the requested resolution, the search ends early. Otherwise it continues by bisection within the trial budget.
