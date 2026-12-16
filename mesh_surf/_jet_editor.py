@@ -1,0 +1,64 @@
+"""Constrain positions and their native partials using fixed rational weights."""
+
+from dataclasses import dataclass
+
+import numpy as np
+
+from ._bezier import Derivatives
+from ._move import _LinearEditor
+from .panel import SplinePanel
+from .spline_mesh import SplineMesh
+
+
+@dataclass(frozen=True)
+class JetConstraint:
+    """One XYZ quantity to prescribe at a scalar surface parameter."""
+
+    site: tuple
+    component: str = "point"
+    side: str = "++"
+
+    def __post_init__(self):
+        object.__setattr__(self, "site", tuple(self.site))
+        if self.component not in Derivatives._fields:
+            raise ValueError("component must be point, du, dv, duu, duv or dvv")
+        if self.side not in ("++", "+-", "-+", "--"):
+            raise ValueError("invalid derivative side")
+
+
+class JetEditor(_LinearEditor):
+    """Prepare mixed point and derivative constraints for repeated previews."""
+
+    def __init__(self, surface, constraints, *, controls=None, stiffness=None):
+        if not isinstance(surface, (SplineMesh, SplinePanel)):
+            raise TypeError("expected a SplineMesh or SplinePanel")
+        specs = tuple(constraints)
+        if not specs or any(not isinstance(c, JetConstraint) for c in specs):
+            raise ValueError("expected one or more JetConstraint objects")
+        width = 3 if isinstance(surface, SplineMesh) else 2
+        cache = {}
+        rows = []
+        for c in specs:
+            if len(c.site) != width or any(np.ndim(x) for x in c.site):
+                raise ValueError("expected a scalar native site")
+            key = c.site, c.side
+            if key not in cache:
+                cache[key] = surface.basis_derivatives(*c.site, side=c.side)
+            field = "value" if c.component == "point" else c.component
+            rows.append({i: v for i, r in cache[key].items() if (v := getattr(r, field)) != 0.0})
+        self._constraints = specs
+        super().__init__(surface, rows, controls, stiffness)
+
+    @property
+    def constraints(self):
+        return self._constraints
+
+    def _initial_targets(self):
+        cache = {}
+        targets = []
+        for c in self._constraints:
+            key = c.site, c.side
+            if key not in cache:
+                cache[key] = self._surface.derivatives(*c.site, side=c.side)
+            targets.append(getattr(cache[key], c.component))
+        return np.asarray(targets)
