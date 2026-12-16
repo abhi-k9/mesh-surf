@@ -1,10 +1,12 @@
 """Rational basis reconstruction through the second native derivatives."""
 
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 
 from mesh_surf import SplinePanel, normal_jacobian, weight_derivatives
+from mesh_surf._corner import detail_coordinates
 
 if __package__:
     from .test_spline_mesh import cube, mixed
@@ -102,3 +104,13 @@ class BasisTests(unittest.TestCase):
         s.edit_segment("u", a.value, a.start, a.end, continuity=0)
         for side in ("++", "-+"):
             self.check(s, (a.value, 0.58), side)
+
+    def test_shared_mapping(self):
+        s = cube(corner_rule="g2")
+        s.insert_edge_point(0, 1)
+        s.insert_vertex_point(0)
+        s.insert_segment(0, "v", 0.52)
+        with patch("mesh_surf._basis_jet.detail_coordinates", wraps=detail_coordinates) as calls:
+            jet = s.basis_derivatives(0, 0.08, 0.14)
+        self.assertTrue(jet)
+        self.assertEqual(calls.call_count, 1)

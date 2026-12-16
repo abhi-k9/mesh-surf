@@ -6,7 +6,7 @@ import numpy as np
 
 from ._bezier import bernstein, rational_jet
 from ._corner import add_transformed, detail_coordinates
-from ._detail import _ORDERS, _profile
+from ._detail import _ORDERS, _basis_orders, _profile
 from ._fan import CORNERS
 from ._lr import extract_1d
 
@@ -94,13 +94,14 @@ def _detail_columns(detail, window, u, v, side):
 
 def _base_columns(matrix, u, v):
     p = len(matrix) - 1
+    bu, bv = _basis_orders(u, p, 2), _basis_orders(v, p, 2)
     rows = []
     for i, j in _ORDERS:
         net = matrix
         for axis, n in enumerate((i, j)):
             for d in range(n):
                 net = np.diff(net, axis=axis) * (2 * (p - d))
-        rows.append(np.einsum("i,j,ijk->k", bernstein(u, p - i)[0], bernstein(v, p - j)[0], net))
+        rows.append(np.einsum("i,j,ijk->k", bu[i][0], bv[j][0], net))
     return np.array(rows)
 
 
@@ -111,13 +112,16 @@ def mesh_jet(s, chart, u, v, side):
     ids, matrix = s._cells[key]
     raw = _base_columns(matrix, 2 * u - a, 2 * v - b)
     columns = dict(zip(ids, raw.T))
+    transformed = None
     for detail in s._in_cell.get(key, ()):
         window = detail.windows[key]
         mapped = key in s._regular and window.sharp_axis is None
         if mapped:
-            x, y, first, second = detail_coordinates(
-                u, v, (a, b), s._regular[key], 2, g2=s.corner_rule == "g2"
-            )
+            if transformed is None:
+                transformed = detail_coordinates(
+                    u, v, (a, b), s._regular[key], 2, g2=s.corner_rule == "g2"
+                )
+            x, y, first, second = transformed
         else:
             x, y = u, v
         handles, extra = _detail_columns(detail, window, x, y, side)
