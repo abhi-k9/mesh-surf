@@ -35,7 +35,7 @@ def case(rng, kind):
 def audit():
     rng = np.random.default_rng(191)
     for kind in ("panel", "shared", "cubic", "regular", "g2"):
-        clear = finite = shallow = 0
+        clear = finite = shallow = refined = violations = 0
         for j in range(8):
             s, charts, ids = case(rng, kind)
             chosen = rng.choice(ids, size=min(len(ids), 6), replace=False)
@@ -47,6 +47,16 @@ def audit():
             assert not first.clear or report.clear
             clear += int(report.clear)
             finite += int(np.isfinite(report.angle_upper))
+            if not report.clear:
+                retry = p.check_motion(max_depth=6, max_angle=0.4, max_probes=80)
+                if retry.clear:
+                    refined += 1
+                else:
+                    w = retry.witness
+                    assert w is not None and w.reason == "angle" and w.value > 0.4
+                    args = () if w.chart is None else (w.chart,)
+                    assert w.fraction == 1 and p.normal_rotation(*args, *w.uv, side=w.side) > 0.4
+                    violations += 1
             bound = p.position_bound()
             for chart in charts:
                 u, v = rng.uniform(size=(2, 96))
@@ -68,7 +78,18 @@ def audit():
                     angle = np.arctan2(np.linalg.norm(np.cross(ref, cross), axis=2), dot)
                     assert angle.max() <= report.angle_upper + 1e-11
                     assert (dot / norm2).min() >= report.area_lower - 1e-11
-        print(kind, shallow, clear, finite, "of 8")
+        assert clear + refined + violations == 8
+        print(
+            kind,
+            shallow,
+            clear,
+            finite,
+            "of 8",
+            "resolved at depth 6",
+            refined,
+            "witnesses",
+            violations,
+        )
         if kind == "panel":
             assert clear == 8
 

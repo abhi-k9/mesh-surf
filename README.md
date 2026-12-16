@@ -107,6 +107,8 @@ Use `editor.plan_normal(distances, side="++")` for a signed distance along each 
 
 The [direct editing study](research/connected-cages/drag.md) compares the prepared solver with a separate least-squares solve and measures the response between pins.
 
+### Check a proposed drag
+
 Inspect `move.frame(*site, side="++")` to evaluate the proposed position, tangents and oriented normal, including at arrays of parameters. The preview keeps the original cage and its cached geometry intact.
 
 `move.normal_rotation(*site)` compares endpoint normals in radians at the supplied sites. See [checking a control drag](research/connected-cages/motion.md) for interpretation at creases and singularities.
@@ -116,6 +118,29 @@ Use `check = move.check_motion()` to enclose the full drag over affected cells. 
 Pass `guard=check` to `move.apply` to require a clear result for exactly this preview. Use `max_depth` and `max_boxes` in the check to refine uncertain regions, and `max_probes` to seek a reproducible `witness`. A failed guard leaves the cage untouched. Guarding is optional.
 
 `limited = move.limit_motion(max_angle=0.15, min_area_ratio=0.75, max_depth=2, steps=8)` first checks the full drag and then bisects if needed. Inspect `limited.fraction` before `limited.apply()`. Zero leaves the original cage in place. The nearest longer rejected fraction can reflect numerical uncertainty. The search finds a confirmed prefix and makes no optimality claim. The box budget applies per trial.
+
+### Preserve local shape while editing
+
+This preview moves the point along its normal, locks both tangents and all three second partials, and checks the full motion. The chosen handles belong to the compact chart grid.
+
+```python
+from mesh_surf import SiteEditor
+
+local = SiteEditor(mesh, site, order=2, controls=mesh.chart_knots(tri))
+proposed = local.plan_offset(0.0001 * mesh.normal(*site))
+check = proposed.check_motion(max_angle=0.15, min_area_ratio=0.75, max_depth=3)
+np.testing.assert_allclose(
+    proposed.shape_operator(*site), mesh.shape_operator(*site), atol=1e-10
+)
+if check.clear:
+    proposed.apply(guard=check, max_residual=1e-10)
+else:
+    print(check.issues[:1])
+```
+
+Use `local.plan_normal(direction)` to aim the frame or `local.plan_principal(k1, k2, direction=axis)` to set the principal curvatures. Rebuild the editor after committing an edit. The [mixed-cage study](research/connected-cages/jet_editor.md) compares the effects of tangent locks, curvature locks and a neighboring pin.
+
+### Inspect control influences
 
 `panel.basis_derivatives(u, v, side="++")` returns a `BasisDerivatives` tuple per active control ID with `value`, `du`, `dv`, `duu`, `duv` and `dvv`. A control with zero influence on position can still contribute to a tangent or curvature.
 

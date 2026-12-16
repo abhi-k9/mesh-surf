@@ -32,9 +32,9 @@ Run `PYTHONPATH=. python research/connected-cages/motion.py --audit`. A compact 
 
 | Corner rule | Sampled peak | Initial upper angle | Depth 3 upper angle | Boxes checked |
 | --- | ---: | ---: | ---: | ---: |
-| Cubic | 0.12736 | 0.27348 | 0.14783 | 128 |
-| Regular | 0.12736 | 0.23320 | 0.14927 | 112 |
-| G² | 0.13498 | 0.18931 | 0.14918 | 88 |
+| Cubic | 0.12736 | 0.26515 | 0.14955 | 116 |
+| Regular | 0.12736 | 0.22608 | 0.14927 | 108 |
+| G² | 0.13498 | 0.18514 | 0.14982 | 72 |
 
 All three checks clear after adaptive subdivision. The script also tests a collapsing flat square with identical endpoint normals. Sampling supplies a lower estimate of the maximum angle. The upper estimates use floating-point interval arithmetic with numerical margins and no directed rounding. A clear result concerns the affected regions along a straight drag. It gives no global injectivity guarantee.
 
@@ -69,3 +69,11 @@ The initial implementation with a 0.4 radian limit gave the following numbers of
 | G² | 6 | 6 |
 
 The panel result shows how interval width can dominate even for small movements. An unresolved result at shallow depth is a reason to refine or inspect a witness.
+
+## Retain the common weight
+
+For a fixed-weight move the old surface and the displacement have the same positive denominator W at each parameter. Multiplying both pairs of tangents by W scales both cross products by W². The projected area ratio and normal angle stay unchanged. This removes the last independent interval division by W from each tangent. On cells without auxiliary profiles, use the convex hull of projected coefficients for the position term.
+
+The three cube cases together used 296 rectangle checks instead of 328 at depth 3. The maximum reported angle can increase within the requested tolerance because an earlier successful cell no longer needs subdivision. On the forty randomized edits one more panel resolved at depth 1. The same 32 of 40 checks cleared at depth 3. The remaining eight need closer inspection. A failure to establish the requested bounds alone cannot distinguish a violation from an inconclusive enclosure.
+
+The follow-up at depth 6 resolves all eight remaining cases. Three shared edits and one cubic edit clear with finer subdivision. Two cubic and two G² cases each have an endpoint witness above the requested 0.4 radians on a triple knot. The audit re-evaluates the normal separation at each reported site and side. This is evidence for the seeded cases only. Other edits may stay unresolved at any finite depth.

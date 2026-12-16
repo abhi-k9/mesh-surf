@@ -84,7 +84,7 @@ def _matrix(size, a, b):
     return _restriction(size - 1, a, b)
 
 
-def _fields(roots, nets, source, boxes, ids, frame=None):
+def _fields(roots, nets, source, boxes, ids, frame=None, *, weighted=False):
     """Enclose the requested fields in a fixed frame per clipped UV box."""
     n = len(boxes)
     root = roots.reshape(n, 2, 2)
@@ -121,6 +121,19 @@ def _fields(roots, nets, source, boxes, ids, frame=None):
         # independent detail intervals lose the correlation between terms.
         weights = fields[0, 0].lo[:, 3]
         weights[weights <= 0] = source.weight_floor
+    if weighted:
+        # The geometry and its displacement share W throughout a drag.
+        # W times each tangent retains the common factor in both fields.
+        h = fields[0, 0]
+        point = h[:, :3] / h[:, 3:]
+        if not source.details and np.all(position[..., 3] > 0):
+            ratios = position[..., :3] / position[..., 3:]
+            point = Bounds(ratios.min(axis=(1, 2)), ratios.max(axis=(1, 2)))
+
+        def tangent(f):
+            return f[:, :3] - point * f[:, 3:]
+
+        return point, tangent(fields[1, 0]), tangent(fields[0, 1])
     return rational_jet(lambda i, j: fields[i, j], 2 if (2, 0) in nets else 1)
 
 
@@ -138,14 +151,15 @@ def _hits(cells, low, high):
             yield ids[part] + start, rows[part]
 
 
-def overlaps(cells, low, high, *, first_only=False, frames=None):
+def overlaps(cells, low, high, *, first_only=False, frames=None, weighted=False):
     """Enclose all cell intersections of a batch of query rectangles.
 
     Rows can repeat within a batch. Accumulate every incident cell's
     first derivatives. A Hessian needs a cell containing the whole query.
+    With weighted=True, return position and W times the two first partials.
     """
     for roots, nets, source in cells:
-        if first_only and (2, 0) in nets:
+        if (first_only or weighted) and (2, 0) in nets:
             # Reuse a positional snapshot without restricting its Hessian.
             nets = {key: net for key, net in nets.items() if sum(key) <= 1}
         for ids, rows in _hits(roots, low, high):
@@ -165,6 +179,12 @@ def overlaps(cells, low, high, *, first_only=False, frames=None):
                 source.scales[ids],
                 inside,
                 _fields(
-                    boxes, nets, source, clipped, ids, None if frames is None else frames[rows]
+                    boxes,
+                    nets,
+                    source,
+                    clipped,
+                    ids,
+                    None if frames is None else frames[rows],
+                    weighted=weighted,
                 ),
             )
