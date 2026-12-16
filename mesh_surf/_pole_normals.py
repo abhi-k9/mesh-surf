@@ -87,14 +87,19 @@ def relative_bound(h, d, corner):
 
     # Factor a uniform component out of each time ordinate. Only the
     # residual can turn the normal, even for a large area change.
-    aligned = 1.0
+    ordinates = []
     transverse = 0.0
     for delta in (a[live], b[live]):
         scalar = float(np.median(np.sum(n * delta, axis=1) / lengths**2))
         residual = np.hypot.reduce(delta - scalar * n, axis=1)
         r = float(np.max((residual + pad * (1 + abs(scalar))) / projection))
-        aligned = min(aligned, 1 + scalar - r)
+        ordinates.append(scalar - r)
         transverse = max(transverse, r)
+    # Minimize the quadratic minorant including its interior extremum.
+    mid, end = ordinates
+    bend = end - 2 * mid
+    t = np.clip(-mid / bend, 0, 1) if bend > 0 else float(end < 0)
+    aligned = 1 + t * (2 * mid + t * bend) - pad * (1 + abs(mid) + abs(end))
     if np.isfinite(aligned) and np.isfinite(transverse):
         lower = max(lower, aligned)
         if lower > 0:
