@@ -90,3 +90,15 @@ class BasisTests(unittest.TestCase):
             np.testing.assert_allclose(
                 jac[k], (jet(dt) - jet(-dt)) / (2 * dt), rtol=1e-7, atol=1e-7
             )
+
+    def test_refined_panel_knot_sides(self):
+        rng = np.random.default_rng(171)
+        s = SplinePanel(
+            rng.normal(size=(7, 6, 3)), degree=(3, 2), weights=rng.uniform(0.7, 1.4, (7, 6))
+        )
+        plan = s.plan_insertion(0.42, 0.58)
+        plan.apply()
+        a = plan.actual
+        s.edit_segment("u", a.value, a.start, a.end, continuity=0)
+        for side in ("++", "-+"):
+            self.check(s, (a.value, 0.58), side)
