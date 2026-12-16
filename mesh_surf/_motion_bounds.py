@@ -192,6 +192,21 @@ def _cubic_bounds(surface, fields, chart, rect, area, angle, failed, allow_poles
                 angle[i] = min(angle[i], result[1])
 
 
+def _panel_bounds(fields, area, angle, failed):
+    """The initial panel cover has one box per affected cell in storage order."""
+    start = 0
+    for original, delta in zip(*(data[-1] for data in fields), strict=True):
+        base = original[1][0, 0]
+        changes = delta[1][0, 0]
+        for j in np.flatnonzero(failed[start : start + len(base)]):
+            bound = relative_bound(base[j], changes[j], None)
+            if bound is not None:
+                i = start + j
+                area[i] = max(area[i], bound[0])
+                angle[i] = min(angle[i], bound[1])
+        start += len(base)
+
+
 def _probe(move, issues, area, angle, limit, allow_poles):
     for issue in issues:
         prefix = () if issue.chart is None else (issue.chart,)
@@ -293,8 +308,11 @@ def check_motion(
             a, b = _enclose(fields, chart, rect, angle)
             for level in range(depth + 1):
                 failed = (a <= area) | (b > angle)
-                if chart >= 0 and failed.any():
-                    _cubic_bounds(move._owner, fields, chart, rect, a, b, failed, allow_poles)
+                if failed.any():
+                    if chart >= 0:
+                        _cubic_bounds(move._owner, fields, chart, rect, a, b, failed, allow_poles)
+                    elif level == 0 and move._owner.degree == (3, 3):
+                        _panel_bounds(fields, a, b, failed)
                     failed = (a <= area) | (b > angle)
                 lo, hi = rect[:, ::2], rect[:, 1::2]
                 mid = lo * 0.5 + hi * 0.5

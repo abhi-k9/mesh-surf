@@ -436,3 +436,15 @@ class PoleTests(unittest.TestCase):
         self.assertTrue(report.clear)
         self.assertAlmostEqual(report.area_lower, 0.5)
         self.assertFalse(move.check_motion(min_area_ratio=0.51).clear)
+
+    def test_multispan_panel_rotation(self):
+        from mesh_surf import SplinePanel
+
+        i, j = np.mgrid[:6, :5]
+        s = SplinePanel(np.stack((i, j, 0 * i), axis=-1), weights=1 + 0.04 * i - 0.02 * j)
+        move = plan_control_moves(s, {k: [-y, x, z] for k, (x, y, z) in s.control_points.items()})
+        report = move.check_motion(max_angle=1e-7, min_area_ratio=0.49)
+        self.assertTrue(report.clear)
+        self.assertEqual(report.boxes_checked, 6)
+        self.assertAlmostEqual(report.area_lower, 0.5)
+        self.assertFalse(move.check_motion(min_area_ratio=0.51).clear)
