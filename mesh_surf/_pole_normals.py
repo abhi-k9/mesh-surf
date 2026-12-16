@@ -105,3 +105,30 @@ def relative_bound(h, d, corner):
         if lower > 0:
             angle = min(angle, float(np.arctan2(transverse, lower)))
     return lower, angle
+
+
+def normal_angle(h, axis, corner=None):
+    """Angle bound for a rational polynomial cell, optionally with a known pole."""
+    if h.shape != (4, 4, 4) or np.min(h[..., 3]) <= 0:
+        return np.inf
+    radius = abs(h[..., :3]).max()
+    if not radius > 0:
+        return np.inf
+    net = normal_net(h / np.array([radius, radius, radius, h[..., 3].max()]))
+    live = np.ones(net.shape[:2], bool)
+    if corner is not None:
+        u, v = corner
+        ix = slice(None, None, -1 if u else 1), slice(None, None, -1 if v else 1)
+        block = h[ix][:2, :2]
+        if not np.all(block == block[0, 0]):
+            return np.inf
+        live[ix][:3, 0] = False
+        live[ix][0, :3] = False
+    vectors = net[live]
+    pad = 32768 * np.finfo(float).eps
+    axial = vectors @ axis
+    if not np.all(axial > pad):
+        return np.inf
+    lateral = np.hypot.reduce(np.cross(vectors, axis), axis=1)
+    angle = np.arctan2(lateral + pad, axial - pad).max() + pad
+    return float(angle) if angle < np.pi / 2 else np.inf
