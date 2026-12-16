@@ -328,7 +328,17 @@ def cage_bounds(surface, frame=0.0):
     )
 
 
-def _groups(surface, charts, second_order, frame, *, panel_ids=None, overlay=None, sectors=None):
+def _groups(
+    surface,
+    charts,
+    second_order,
+    frame,
+    *,
+    panel_ids=None,
+    overlay=None,
+    sectors=None,
+    support=None,
+):
     """Snapshot the current cell nets, local knots and active handle changes."""
     origin = surface._origin - frame
     orders = _ORDERS if second_order else _ORDERS[:3]
@@ -359,7 +369,7 @@ def _groups(surface, charts, second_order, frame, *, panel_ids=None, overlay=Non
                 key = chart, k
                 if sectors is not None and key not in sectors:
                     continue
-                cells, nets, changes = mesh_pieces(surface, key, orders, overlay)
+                cells, nets, changes = mesh_pieces(surface, key, orders, overlay, support=support)
                 ids = set(surface._cells[key][0])
                 for detail in surface._in_cell.get(key, ()):
                     ids.update(detail.handles)

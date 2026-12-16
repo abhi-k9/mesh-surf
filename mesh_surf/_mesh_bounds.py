@@ -110,9 +110,13 @@ def mesh_layout(mesh, key, overlay=None):
     return root, _pieces(root, lr, splits), lr_detail, changes
 
 
-def mesh_pieces(mesh, key, orders, overlay=None):
+def mesh_pieces(mesh, key, orders, overlay=None, *, support=None):
     """Start with the actual half-cell and knot spans. Keep chart derivatives."""
     root, boxes, lr_detail, changes = mesh_layout(mesh, key, overlay)
+    if support is not None:
+        boxes = [(c, i) for c, i in boxes if support.touches(key[0], c)]
+        if not boxes:
+            raise ValueError("edit support misses every root in a selected sector")
     base = mesh._net(key)
     cells = []
     nets = {ij: [] for ij in orders}
