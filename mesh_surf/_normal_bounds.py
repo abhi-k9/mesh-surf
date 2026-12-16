@@ -145,7 +145,7 @@ def pole_angles(surface, chart, cells, boxes, axes, angles, target=0.0, *, paren
     """Check each polynomial piece of a box that touches a known cubic pole."""
     from ._lr import Cell
     from ._mesh_bounds import _subnet, pole_subnet
-    from ._pole import polynomial, profile_cells
+    from ._pole import corner_polynomial, polynomial, profile_cells
     from ._pole_normals import hull_angle, normal_hull
 
     if chart is None or chart == -1 or not surface._singular:
@@ -159,8 +159,12 @@ def pole_angles(surface, chart, cells, boxes, axes, angles, target=0.0, *, paren
     def hull(k, index, nets, ctx, root, span, region):
         parent = k, index, span
         if parent not in parents:
-            h = polynomial(pole_subnet(nets[0, 0][index], root, span), span, ctx.details)
             i, j = CORNERS[k]
+            h = None
+            if (chart, k) in surface._singular:
+                h = corner_polynomial(surface._net((chart, k))[0, 0], span, (i, j), ctx.details)
+            if h is None:
+                h = polynomial(pole_subnet(nets[0, 0][index], root, span), span, ctx.details)
             singular = (chart, k) in surface._singular and span[i] == i and span[2 + j] == j
             parents[parent] = None if h is None else normal_hull(h, (i, j) if singular else None)
         full = parents[parent]
