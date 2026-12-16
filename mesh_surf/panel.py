@@ -5,6 +5,7 @@ from operator import index
 
 import numpy as np
 
+from ._basis_jet import panel_jet
 from ._bezier import BezierCell, Derivatives, SurfaceFrame, bernstein, evaluate
 from ._coarsen import coarsen
 from ._curvature import principal_curvatures, shape_operator
@@ -334,6 +335,10 @@ class SplinePanel:
         values = self._layout.matrix(i) @ np.outer(bu, bv).ravel()
         values *= [self._values[k][3] for k in keys]
         return {self._ids[k]: float(x) for k, x in zip(keys, values / values.sum()) if x != 0}
+
+    def basis_derivatives(self, u, v, *, side="++"):
+        """Influences and first and second native partials by control ID."""
+        return panel_jet(self, u, v, side)
 
     def cell_hull(self, cell):
         """Euclidean Bézier control net whose convex hull contains the whole cell."""
