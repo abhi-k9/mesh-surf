@@ -185,3 +185,15 @@ class NestedTests(unittest.TestCase):
                 ref = mid(tangent_net(net, axis)) / mid(net)[3] ** 2 / width
                 np.testing.assert_allclose(ref, d, atol=1e-11)
         self.assertIsNone(corner_polynomial(base, Cell(0.5, 0.625, 0.5, 0.625), (1, 1), None))
+
+    def test_deeply_edited_cone(self):
+        from mesh_surf import normal_cone
+
+        s = nested(8)
+        profile = np.r_[0.0, np.geomspace(1e-11, 0.5, 80)]
+        for f, _, _ in s.poles[0].sites:
+            cone = normal_cone(s, (0.5, 1, 0.5, 1), chart=f, allow_poles=True)
+            self.assertLess(cone.half_angle, 0.25)
+            n = s.normal(f, 1 - profile[:, None], 1 - profile)
+            turn = np.arctan2(np.linalg.norm(np.cross(n, cone.axis), axis=-1), n @ cone.axis)
+            self.assertLessEqual(turn.max(), cone.half_angle)
