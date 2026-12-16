@@ -8,7 +8,9 @@ from ._bounds import Bounds
 from ._cell_bounds import _PAD, native_cells, overlaps
 from ._fan import CORNERS
 from ._lr import Cell
+from ._mesh_bounds import _contains, _subnet
 from ._motion import bind_check, displacement, peak_turn
+from ._pole import polynomial
 from ._pole_normals import relative_bound
 from ._spatial import count
 
@@ -158,6 +160,32 @@ def _enclose(fields, chart, boxes, target):
     return np.concatenate(results, axis=1)
 
 
+def _pole_box(group, box):
+    cells, nets, context = group
+    for i, cell in enumerate(cells):
+        root = Cell(*cell)
+        if _contains(root, box):
+            local = _subnet(nets[0, 0][i], root, box)
+            return polynomial(local, box, context.details)
+    return None
+
+
+def _pole_bounds(surface, fields, chart, rect, area, angle):
+    for k, (u, v) in enumerate(CORNERS):
+        if (chart, k) not in surface._singular:
+            continue
+        hits = (rect[:, u] == u) & (rect[:, 2 + v] == v)
+        for i in np.flatnonzero(hits):
+            box = Cell(*rect[i])
+            parts = [_pole_box(f[chart][k], box) for f in fields]
+            if any(p is None for p in parts):
+                continue
+            result = relative_bound(*parts, (u, v))
+            if result is not None:
+                area[i] = max(area[i], result[0])
+                angle[i] = min(angle[i], result[1])
+
+
 def _probe(move, issues, area, angle, limit):
     for issue in issues:
         prefix = () if issue.chart is None else (issue.chart,)
@@ -246,22 +274,9 @@ def check_motion(
         for chart, boxes in groups.items():
             rect = np.asarray(boxes)
             a, b = _enclose(fields, chart, rect, angle)
-            if allow_poles and chart >= 0:
-                for row, box in enumerate(boxes):
-                    k = CORNERS.index((int(box.u0 >= 0.5), int(box.v0 >= 0.5)))
-                    if (chart, k) not in move._owner._singular:
-                        continue
-                    parts = [f[chart][k] for f in fields]
-                    if any(
-                        len(c) != 1 or ctx.details or not np.array_equal(c[0], box)
-                        for c, n, ctx in parts
-                    ):
-                        continue
-                    result = relative_bound(*(n[0, 0][0] for c, n, ctx in parts), CORNERS[k])
-                    if result is not None:
-                        a[row] = max(a[row], result[0])
-                        b[row] = min(b[row], result[1])
             for level in range(depth + 1):
+                if allow_poles and chart >= 0:
+                    _pole_bounds(move._owner, fields, chart, rect, a, b)
                 failed = (a <= area) | (b > angle)
                 lo, hi = rect[:, ::2], rect[:, 1::2]
                 mid = lo * 0.5 + hi * 0.5
