@@ -641,3 +641,26 @@ class PoleTests(unittest.TestCase):
             for allow in (False, True):
                 batch = normal_cones(cage(), windows, chart=4, allow_poles=allow)
                 self.assertTrue(all(c.contains_pole and c.bounded == allow for c in batch))
+
+    def test_nested_profile_cells(self):
+        from mesh_surf._cell_bounds import native_cells
+        from mesh_surf._mesh_bounds import Cell, _subnet
+        from mesh_surf._pole import polynomial, profile_cells
+
+        s = cage()
+        for k in range(3):
+            h = s.insert_face_point(1)
+            s.set_control_point(h, s.control_points[h] + [0, 0, 0.0001 * 16**-k])
+        roots, nets, ctx = native_cells(s, [4], s._origin, second_order=False)[4][2]
+        area = 0.0
+        b = np.array([1, 3, 3, 1]) / 8
+        for r, net in zip(roots, nets[0, 0], strict=True):
+            root = Cell(*r)
+            for cell in profile_cells(root, ctx.details):
+                a, x, c, y = cell
+                area += (x - a) * (y - c)
+                h = polynomial(_subnet(net, root, cell), cell, ctx.details)
+                q = np.einsum("i,j,ijk->k", b, b, h)
+                p = s.point(4, (a + x) / 2, (c + y) / 2)
+                np.testing.assert_allclose(q[:3] / q[3] + s._origin, p, rtol=0, atol=1e-14)
+        self.assertEqual(area, 0.25)

@@ -1,6 +1,7 @@
 """Bernstein tangent generators for injectivity near collapsed corner frames."""
 
 from functools import lru_cache
+from itertools import pairwise
 from math import comb
 
 import numpy as np
@@ -147,3 +148,30 @@ def polynomial(net, cell, details):
             return None
         net = net + np.outer(*rows)[..., None] * delta
     return net
+
+
+def profile_cells(root, details):
+    """Partition a native root only where active compact profiles change span."""
+    from ._lr import Cell
+
+    if not details:
+        return (root,)
+    changes, _, _, _ = details
+    cuts = [set(root.span(axis)) for axis in (0, 1)]
+    for window, level, _ in changes:
+        intervals = []
+        for axis in (0, 1):
+            anchor = window.anchor[axis]
+            radius = 4.0 ** (-level) / window.scales[axis]
+            lo, hi = root.span(axis)
+            start, end = sorted((anchor, anchor + radius))
+            if start >= hi or end <= lo:
+                break
+            n = 1 if axis == window.sharp_axis else 4
+            intervals.append([anchor + radius * (i / n) for i in range(n + 1)])
+        else:
+            for axis, points in enumerate(intervals):
+                lo, hi = root.span(axis)
+                cuts[axis].update(t for t in points if lo < t < hi)
+    x, y = map(sorted, cuts)
+    return tuple(Cell(a, b, c, d) for a, b in pairwise(x) for c, d in pairwise(y))
