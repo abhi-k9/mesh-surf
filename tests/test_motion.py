@@ -270,3 +270,12 @@ class MotionTests(unittest.TestCase):
         self.assertEqual(w.reason, "angle")
         self.assertAlmostEqual(w.fraction, 0.5)
         self.assertAlmostEqual(w.value, np.pi / 4)
+
+    def test_time_cone_follows_changing_projection(self):
+        s = square()
+        sites = [(i, j) for i in range(2) for j in range(2)]
+        p = plan_point_moves(s, sites, [[-i - j, i - j, i] for i, j in sites])
+        r = p.check_motion(max_angle=0.81)
+        self.assertTrue(r.clear)
+        self.assertGreaterEqual(r.angle_upper, np.pi / 4)
+        self.assertEqual(r.boxes_checked, 1)

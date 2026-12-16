@@ -22,7 +22,22 @@ def _scale(a, b):
     return tuple(Bounds(x.lo / scale, x.hi / scale) for x in (a, b))
 
 
-def swept(u, v, du, dv):
+def _time_angle(n, linear, quad, squared, a, b):
+    # Sixteen dyadic spans. Restrict the transverse vector and its positive
+    # projected denominator together. The omitted first ordinate has zero turn.
+    ends = np.arange(1, 17) / 16
+    starts = ends - 1 / 16
+    x = np.r_[ends, (starts + ends) * 0.5][:, None]
+    y = np.r_[ends**2, starts * ends][:, None]
+    denominator = 1 + x * a + y * b - _PAD * (1 + abs(a) + abs(b))
+    r, s = _cross(n, linear), _cross(n, quad)
+    transverse = r[None] * x[:, :, None] + s[None] * y[:, :, None]
+    upper = np.hypot.reduce(transverse.max_abs(), axis=2) / squared.lo
+    ratios = np.where(denominator > 0, np.arctan2(upper + _PAD, denominator) + _PAD, np.inf)
+    return ratios.max(axis=0)
+
+
+def swept(u, v, du, dv, *, target=0.0):
     """Lower projected area ratio and upper normal angle over t in [0,1]."""
     u, du = _scale(u, du)
     v, dv = _scale(v, dv)
@@ -50,6 +65,10 @@ def swept(u, v, du, dv):
     lower -= _PAD * (1 + abs(lower))
     valid = (squared.lo > _PAD**2) & np.isfinite(lower) & np.isfinite(transverse)
     angle = np.arctan2(transverse + _PAD, lower) + _PAD
+    redo = np.flatnonzero(valid & (lower > 0) & (angle > target))
+    if len(redo):
+        tighter = _time_angle(n[redo], linear[redo], quad[redo], squared[redo], a[redo], b[redo])
+        angle[redo] = np.fmin(angle[redo], tighter)
     return np.where(valid, lower, -np.inf), np.where(valid & (lower > 0), angle, np.inf)
 
 
@@ -120,7 +139,7 @@ def _limit(value, name, upper, inclusive=True):
     return x
 
 
-def _enclose(fields, chart, boxes):
+def _enclose(fields, chart, boxes, target):
     results = []
     for start in range(0, len(boxes), 256):
         rect = boxes[start : start + 256]
@@ -130,7 +149,8 @@ def _enclose(fields, chart, boxes):
                     t
                     for cells in fields
                     for t in _tangents(cells[chart], rect[:, ::2], rect[:, 1::2])
-                ]
+                ],
+                target=target,
             )
         )
     return np.concatenate(results, axis=1)
@@ -207,7 +227,7 @@ def check_motion(
     with np.errstate(all="ignore"):
         for chart, boxes in groups.items():
             rect = np.asarray(boxes)
-            a, b = _enclose(fields, chart, rect)
+            a, b = _enclose(fields, chart, rect, angle)
             for level in range(depth + 1):
                 failed = (a <= area) | (b > angle)
                 lo, hi = rect[:, ::2], rect[:, 1::2]
@@ -238,7 +258,7 @@ def check_motion(
                 ends = np.where(pattern, hi[take, None], mid[take, None])
                 rect = np.stack([starts, ends], axis=3).reshape(-1, 4)
                 checked += len(rect)
-                x, y = _enclose(fields, chart, rect)
+                x, y = _enclose(fields, chart, rect, angle)
                 a = np.maximum(x, a[take].repeat(4))
                 b = np.minimum(y, b[take].repeat(4))
     witness = _probe(move, issues, area, angle, probes)
