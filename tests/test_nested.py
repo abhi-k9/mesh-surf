@@ -273,3 +273,14 @@ class NestedTests(unittest.TestCase):
             self.assertIsNotNone(trace)
             self.assertLessEqual(len(trace.lo), 25)
             self.assertTrue((trace.lo <= trace.hi).all())
+
+    def test_combined_and_local_budget_agree(self):
+        s = nested()
+        p = translation(s)
+        limits = {"allow_poles": True, "split_profiles": True}
+        for budget in (20, 150):
+            a = p.limit_motion(total_boxes=budget, **limits)
+            b = p.limit_collisions(motion_limits=limits, total_boxes=budget)
+            self.assertEqual(a.fraction, b.fraction)
+            self.assertEqual(a.boxes_checked, b.boxes_checked)
+            self.assertEqual(a.budget_exhausted, b.budget_exhausted)

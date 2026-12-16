@@ -4,7 +4,7 @@ from dataclasses import dataclass, replace
 from math import floor
 
 from ._collisions import CollisionCheck
-from ._motion_bounds import MotionCheck, check_motion
+from ._motion_bounds import MotionBudget, MotionCheck
 from ._spatial import count
 
 
@@ -68,33 +68,10 @@ def limit_collisions(
     if total_pairs is not None:
         total_pairs = count(total_pairs, "total_pairs")
 
-    if total_boxes is not None:
-        total_boxes = count(total_boxes, "total_boxes")
-        if total_boxes < 1 or (motion_limits is None and partner_motion_limits is None):
-            raise ValueError("total_boxes requires a positive count and motion limits")
-
+    if total_boxes is not None and motion_limits is None and partner_motion_limits is None:
+        raise ValueError("total_boxes requires motion limits")
+    budget = MotionBudget(total_boxes)
     trials = 0
-    boxes = 0
-    # Each owner has its own geometry even when the layouts match.
-    first_source, second_source = {}, {}
-
-    out_of_boxes = False
-
-    def orientation(plan, source, limits):
-        nonlocal boxes, out_of_boxes
-        if limits is None:
-            return None
-        remaining = None if total_boxes is None else total_boxes - boxes
-        r = check_motion(plan, source, _remaining=remaining, **limits)
-        boxes += r.boxes_checked
-        if (
-            remaining is not None
-            and remaining < limits.get("max_boxes", 4096)
-            and r.budget_exhausted
-            and not r.clear
-        ):
-            out_of_boxes = True
-        return r
 
     def test(scale):
         nonlocal trials, total
@@ -106,8 +83,8 @@ def limit_collisions(
             check = first.check_pair(second, **options)
         else:
             check = first.check_collisions(**options)
-        local = orientation(first, first_source, motion_limits)
-        remote = orientation(second, second_source, partner_motion_limits)
+        local = budget.check(first, motion_limits)
+        remote = budget.check(second, partner_motion_limits)
         trials += 1
         total += check.pairs_checked
         return CollisionLimit(
@@ -120,7 +97,7 @@ def limit_collisions(
             second,
             motion=local,
             partner_motion=remote,
-            boxes_checked=boxes,
+            boxes_checked=budget.checked,
         )
 
     full = test(1.0)
@@ -128,7 +105,7 @@ def limit_collisions(
         return full
     best = test(0.0)
     if not best.clear:
-        stopped = out_of_boxes or (total == total_pairs and best.check.truncated)
+        stopped = budget.blocked or (total == total_pairs and best.check.truncated)
         return replace(best, rejected_fraction=0.0, budget_exhausted=stopped)
     lo, hi = 0.0, 1.0
     stopped = False
@@ -141,7 +118,7 @@ def limit_collisions(
         if 0 < k < scale:
             hints = [k / scale, (k + 1) / scale]
     for _ in range(steps):
-        if out_of_boxes or boxes == total_boxes or total == total_pairs:
+        if budget.exhausted or total == total_pairs:
             stopped = True
             break
         if hints and lo < hints[0] < hi:
@@ -162,6 +139,6 @@ def limit_collisions(
         rejected_fraction=hi,
         trials=trials,
         pairs_checked=total,
-        boxes_checked=boxes,
-        budget_exhausted=stopped or out_of_boxes,
+        boxes_checked=budget.checked,
+        budget_exhausted=stopped or budget.blocked,
     )
