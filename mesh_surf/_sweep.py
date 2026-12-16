@@ -37,11 +37,10 @@ class _Section:
         self._interval = interval
 
     def _at(self, t):
-        a, b = self._sweep.start, self._sweep.end
-        h = None
-        if a.polynomial is not None and b.polynomial is not None:
-            h = (1 - t) * a.polynomial + t * b.polynomial
-        return SimpleNamespace(polynomial=h)
+        parts = tuple((cell, (1 - t) * a + t * b) for cell, a, b in self._sweep.direction_pairs)
+        return SimpleNamespace(
+            polynomial=parts[0][1] if len(parts) == 1 else None, direction_parts=parts
+        )
 
     @cached_property
     def start(self):
@@ -53,11 +52,15 @@ class _Section:
 
     @cached_property
     def chord_cone(self):
-        if self.start.polynomial is None or self.end.polynomial is None:
+        if not self.start.direction_parts or not self.end.direction_parts:
             return self
 
         def field(axis, original):
-            rays = [generators(p.polynomial, axis) for p in (self.start, self.end)]
+            rays = [
+                generators(net, axis)
+                for p in (self.start, self.end)
+                for _, net in p.direction_parts
+            ]
             if any(r is None for r in rays):
                 return original
             return Bounds(*(np.vstack(z) for z in zip(*rays)))
@@ -109,6 +112,10 @@ class Sweep:
             du=combine(first.du, last.du),
             dv=combine(first.dv, last.dv),
         )
+
+    @cached_property
+    def direction_pairs(self):
+        return self.start.paired_parts(self.end)
 
     def cone(self, interval):
         """Tangent generators restricted to a closed fraction interval."""
