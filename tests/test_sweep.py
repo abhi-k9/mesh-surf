@@ -102,3 +102,14 @@ class SweepTests(unittest.TestCase):
             np.testing.assert_allclose(
                 site.point, p.scaled(w.fraction).frame(site.chart, *site.uv).point, atol=1e-13
             )
+
+    def test_off_center_contact(self):
+        p = plates()
+        s = p._owner
+        p = plan_control_moves(s, {i: [0.67, 0, 2] for i in range(4)}, relative=True)
+        result = p.check_collisions(max_probes=16)
+        self.assertTrue(result.witnesses)
+        for hit in result.witnesses:
+            self.assertAlmostEqual(hit.fraction, 0.5)
+            self.assertAlmostEqual(hit.contact.distance, 0, places=7)
+            self.assertNotEqual(hit.contact.first.uv, hit.contact.second.uv)
