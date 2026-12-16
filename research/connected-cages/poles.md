@@ -79,3 +79,16 @@ All six cases require a projected area ratio above 0.95 and a turn
 below 0.1 radians with at most one level of spatial subdivision.
 A separate drag that collapses midway must fail both motion and
 self-contact checks.
+
+### Windows spanning compact detail knots
+
+A native root can include several cubic spans after a handle moves.
+The pole-aware normal bound clips each active support to the native
+root and partitions it at the profile breakpoints. It reuses each
+weighted Jacobian net across the windows in a query. It restricts the
+normal polynomial and its numerical error weights together. If these
+weights risk underflow on a spoke, the wider parent bound remains valid.
+A full chart query can therefore visit several polynomial pieces even
+when `boxes_checked` is one. That count measures requested and adaptive
+rectangles. The method can still be inconclusive for very narrow,
+highly distorted or nearly degenerate geometry.

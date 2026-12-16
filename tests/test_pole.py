@@ -692,3 +692,19 @@ class PoleTests(unittest.TestCase):
         grid = np.linspace(0.99, 1, 13)
         actual = s.normal(4, grid[:, None], grid)
         self.assertLessEqual(np.arccos(np.clip(actual @ c.axis, -1, 1)).max(), c.half_angle)
+
+    def test_normal_cones_across_profile_knots(self):
+        from mesh_surf import normal_cones
+
+        s = cage()
+        for level in range(3):
+            h = s.insert_face_point(1)
+            s.set_control_point(h, s.control_points[h] + [0, 0, 0.0001 * 16**-level])
+        windows = [(a, 1, a, 1) for a in (0, 0.5, 0.75, 0.875, 0.9375, 0.99)]
+        for c in normal_cones(s, windows, chart=4, allow_poles=True):
+            self.assertTrue(c.contains_pole and c.bounded)
+            self.assertLess(c.half_angle, 0.25)
+            grid = 1 - np.geomspace(1e-12, 1 - c.bounds[0], 43)
+            n = s.normal(4, grid[:, None], grid)
+            angles = np.arctan2(np.linalg.norm(np.cross(n, c.axis), axis=-1), n @ c.axis)
+            self.assertLessEqual(angles.max(), c.half_angle)
