@@ -148,3 +148,20 @@ class JetEditorTests(unittest.TestCase):
             editor.plan_principal(1, 0, direction=[0, 0, 1])
         q = editor.plan_principal(0.2, 0.2, direction=[0, 0, 1])
         np.testing.assert_allclose(q.principal_curvatures(*site), [0.2, 0.2], atol=1e-12)
+
+    def test_extra_pins_preserve_neighbor_frame(self):
+        s = panel()
+        site = (0.42, 0.56)
+        neighbor = (0.91, 0.09)
+        pins = [JetConstraint(neighbor, key) for key in ("point", "du", "dv")]
+        editor = SiteEditor(s, site, pins=pins)
+        old = s.frame(*neighbor)
+        for p in (
+            editor.plan_normal([0.1, 0, 1]),
+            editor.plan_offset([0, 0, 0.01]),
+            editor.plan(s.derivatives(*site)[:3]),
+        ):
+            self.assertEqual(len(p.residuals), 6)
+            np.testing.assert_allclose(p.frame(*neighbor), old, atol=2e-13)
+        with self.assertRaisesRegex(RefinementError, "incompatible"):
+            SiteEditor(s, site, pins=[JetConstraint(site)]).plan_offset([1, 0, 0])
