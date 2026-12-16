@@ -107,3 +107,5 @@ measured distance. `witness` gives its sites and time, which need not be
 unique. `gap` measures remaining uncertainty. If `max_pairs` stops the
 search, queued lower bounds still count. With no measurement the upper
 bound is infinite. Use a collision guard separately to enforce a clearance.
+
+For a tighter bracket, increase `max_depth`. Each child inherits the parent's lower bound. The query can stop when the possible improvement fits `max_gap` in model units. Check `converged` independently of `truncated` since the depth limit alone can leave a wide gap.
