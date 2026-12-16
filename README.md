@@ -117,6 +117,8 @@ Use `check = move.check_motion()` to enclose the full drag over affected cells. 
 
 For a cubic mesh, `move.check_motion(allow_poles=True)` permits the built-in zero partials at a pole while checking orientation and rotation throughout the incident sectors. The projected area ratio applies away from the pole. `move.fold_sample(*site, allow_poles=True)` at the pole measures the ratio of the leading spoke frames. Different approach paths can have different area ratios. Check the whole drag before committing.
 
+On a cage with local handles, `split_profiles=True` starts motion checks at active profile knots. The initial spans count toward `max_boxes`. Further subdivision uses `max_depth`. Inspect `profile_boxes_added` for the extra initial work and `profile_windows_skipped` for windows whose replacement covers exceeded the budget. A skipped window still gets checked as a whole. See the [nested edit audit](research/connected-cages/nested.md).
+
 Pass `guard=check` to `move.apply` to require a clear result for exactly this preview. Use `max_depth` and `max_boxes` in the check to refine uncertain regions, and `max_probes` to seek a reproducible `witness`. A failed guard leaves the cage untouched. Guarding is optional.
 
 `limited = move.limit_motion(max_angle=0.15, min_area_ratio=0.75, max_depth=2, steps=8)` first checks the full drag and then bisects if needed. Inspect `limited.fraction` before `limited.apply()`. Zero leaves the original cage in place. The nearest longer rejected fraction can reflect numerical uncertainty. The search finds a confirmed prefix and makes no optimality claim. The box budget applies per trial.
@@ -183,6 +185,8 @@ limited_drag.apply(guard=limited_drag.move.check_motion())
 
 A collision check is clear only when it has no measured contacts, unresolved pairs or budget stop. Pass `collision_guard=check` to `move.apply()` to require a current, clear result. Pass a list of checks to combine self-contact and fixture requirements. The independent `guard` argument checks local orientation and normal turn.
 
+To search for a shorter drag that passes both checks, pass `motion_limits` to `move.limit_collisions`. For a pair, `first.limit_pair(second, first_motion_limits=..., second_motion_limits=...)` checks each selected surface independently. `total_boxes` limits motion work across all trials and both surfaces. `total_pairs` limits collision work separately. Inspect `boxes_checked`, `pairs_checked`, `budget_exhausted` and `fraction`. A clear result can have fraction zero. `result.apply()` uses the guards for the returned plans.
+
 | Editing question | Query |
 | --- | --- |
 | Where can the surface travel? | `move.swept_bounds()` returns world boxes over the entire drag. |
@@ -239,6 +243,36 @@ assert cone.bounded and cone.contains_pole and not cone.regular
 ```
 
 The first-order editor holds the position fixed and rotates both vectors together. With `JetEditor`, use `JetConstraint(anchor, "tangent_u")` or `"tangent_v"` to pin one vector alongside other constraints. Native `"du"` and `"dv"` still select the actual derivatives. See the [derivation and weighted fan tests](research/connected-cages/poles.md).
+
+### Move a nested handle with both guards
+
+This example continues with `cage` above. Insert two handles at the same triangle center. Only the innermost handle moves. The contact tolerance is in model units and the turn limit is in radians.
+
+```python
+from mesh_surf import plan_control_moves
+
+outer = cage.insert_face_point(pole.index)
+inner = cage.insert_face_point(pole.index)
+drag = plan_control_moves(cage, {inner: [0, 0, 1e-6]}, relative=True)
+checked = drag.limit_collisions(
+    include_neighbors=True,
+    affected_only=True,
+    tolerance=1e-8,
+    total_pairs=5000,
+    total_boxes=1500,
+    motion_limits={
+        "allow_poles": True,
+        "split_profiles": True,
+        "min_area_ratio": 0.95,
+        "max_angle": 0.05,
+    },
+)
+assert checked.clear and checked.fraction > 0
+assert checked.motion.covers(checked.move)
+checked.apply()
+```
+
+`affected_only=True` assumes the rest of the surface was already checked. Choose the contact tolerance for the model. Near a cubic pole the physical spacing between disjoint parameter cells can be much smaller than their UV spacing.
 
 ### Choose an irregular corner rule and measure curvature
 
