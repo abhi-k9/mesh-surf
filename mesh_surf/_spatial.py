@@ -12,8 +12,8 @@ from ._detail import _ORDERS
 from ._fan import CORNERS
 from ._lr import Cell
 from ._mesh import valid_id
-from ._mesh_bounds import _subnet, add_details, mesh_pieces
-from ._pole import corner_polynomial, generators, polynomial
+from ._mesh_bounds import _subnet, add_details, mesh_pieces, pole_subnet
+from ._pole import corner_polynomial, generators, iter_profile_cells, polynomial
 from ._regions import _children
 from .panel import SplinePanel
 from .spline_mesh import SplineMesh
@@ -111,14 +111,46 @@ class Piece:
         return self.polynomial
 
     @cached_property
+    def direction_parts(self):
+        """A full polynomial cover for monotone paths through compact spans."""
+        if self.direction_net is not None:
+            return ((self.cell, self.direction_net),)
+        details = self.source.details
+        if not details or self.nets[0, 0].shape != (4, 4, 4):
+            return ()
+        parts = []
+        for cell in iter_profile_cells(self.cell, details):
+            if len(parts) >= 64:
+                # Allow normal spatial subdivision to take over.
+                return ()
+            net = None
+            if self.source.pole is not None:
+                base, corner = self.source.pole
+                net = corner_polynomial(base, cell, corner, details)
+            if net is None:
+                local = pole_subnet(self.nets[0, 0], self.cell, cell)
+                net = polynomial(local, cell, details)
+            if net is None:
+                return ()
+            parts.append((cell, net))
+        return tuple(parts)
+
+    @cached_property
     def chord_cone(self):
         """Sharper directional enclosures for polynomial homogeneous cells."""
-        if self.direction_net is None:
+        if not self.direction_parts:
             return self
 
         def cone(axis, fallback):
-            rays = generators(self.direction_net, axis)
-            return fallback if rays is None else Bounds(*rays)
+            sets = []
+            for _, net in self.direction_parts:
+                rays = generators(net, axis)
+                if rays is None:
+                    return fallback
+                sets.append(rays)
+            if len(sets) == 1:
+                return Bounds(*sets[0])
+            return Bounds(*(np.vstack(cols) for cols in zip(*sets, strict=True)))
 
         return SimpleNamespace(
             source=self.source, cell=self.cell, du=cone(0, self.du), dv=cone(1, self.dv)
