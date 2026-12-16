@@ -4,7 +4,7 @@ import unittest
 
 import numpy as np
 
-from mesh_surf import SplinePanel, normal_jacobian
+from mesh_surf import SplinePanel, normal_jacobian, weight_derivatives
 
 if __package__:
     from .test_spline_mesh import cube, mixed
@@ -69,3 +69,24 @@ class BasisTests(unittest.TestCase):
         np.testing.assert_allclose(jac[h] @ d, (normal(eps) - normal(-eps)) / (2 * eps), atol=1e-8)
         with self.assertRaisesRegex(ValueError, "singular"):
             normal_jacobian(cube(), 0, 0, 0)
+
+    def test_log_weight_response(self):
+        for s, site in [
+            (mixed(), (4, 0.47, 0.5)),
+            (SplinePanel(np.eye(4)[:, :, None] * np.ones(3)), (0.5, 0.5)),
+        ]:
+            if len(site) == 3:
+                s.insert_segment(4, "u", 0.47, continuity=1)
+            jac = weight_derivatives(s, *site)
+            np.testing.assert_allclose(np.sum(list(jac.values()), axis=0), 0, atol=1e-11)
+            k = max(jac, key=lambda i: np.linalg.norm(jac[i].point))
+            w = s.weights[k]
+
+            def jet(t, s=s, k=k, w=w, site=site):
+                s.set_weight(k, w * np.exp(t))
+                return np.array(s.derivatives(*site))
+
+            dt = 1e-5
+            np.testing.assert_allclose(
+                jac[k], (jet(dt) - jet(-dt)) / (2 * dt), rtol=1e-7, atol=1e-7
+            )
