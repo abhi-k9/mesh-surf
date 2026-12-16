@@ -100,15 +100,21 @@ class Piece:
     def polynomial(self):
         return polynomial(self.nets[0, 0], self.cell, self.source.details)
 
-    @cached_property
-    def direction_net(self):
+    def direction_on(self, cell):
         """A translation of the polynomial for direction-only tests."""
         if self.source.pole is not None:
             base, corner = self.source.pole
-            net = corner_polynomial(base, self.cell, corner, self.source.details)
+            net = corner_polynomial(base, cell, corner, self.source.details)
             if net is not None:
                 return net
-        return self.polynomial
+        if cell == self.cell:
+            return self.polynomial
+        local = pole_subnet(self.nets[0, 0], self.cell, cell)
+        return polynomial(local, cell, self.source.details)
+
+    @cached_property
+    def direction_net(self):
+        return self.direction_on(self.cell)
 
     @cached_property
     def direction_parts(self):
@@ -123,17 +129,28 @@ class Piece:
             if len(parts) >= 64:
                 # Allow normal spatial subdivision to take over.
                 return ()
-            net = None
-            if self.source.pole is not None:
-                base, corner = self.source.pole
-                net = corner_polynomial(base, cell, corner, details)
-            if net is None:
-                local = pole_subnet(self.nets[0, 0], self.cell, cell)
-                net = polynomial(local, cell, details)
+            net = self.direction_on(cell)
             if net is None:
                 return ()
             parts.append((cell, net))
         return tuple(parts)
+
+    def paired_parts(self, other):
+        """Match two complete directional covers using common profile cuts."""
+        a, b = self.direction_parts, other.direction_parts
+        if not a or not b:
+            return ()
+        if len(a) == len(b) and all(x[0] == y[0] for x, y in zip(a, b, strict=True)):
+            return tuple((cell, p, q) for (cell, p), (_, q) in zip(a, b, strict=True))
+        pieces = []
+        for cell in iter_profile_cells(self.cell, self.source.details, other.source.details):
+            if len(pieces) >= 64:
+                return ()
+            p, q = self.direction_on(cell), other.direction_on(cell)
+            if p is None or q is None:
+                return ()
+            pieces.append((cell, p, q))
+        return tuple(pieces)
 
     @cached_property
     def chord_cone(self):
