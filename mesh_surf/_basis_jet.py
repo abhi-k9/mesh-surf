@@ -8,7 +8,7 @@ from ._bezier import bernstein, rational_jet
 from ._corner import add_transformed, detail_coordinates
 from ._detail import _ORDERS, _profile
 from ._fan import CORNERS
-from ._lr import extraction
+from ._lr import extract_1d
 
 
 class BasisDerivatives(NamedTuple):
@@ -42,14 +42,26 @@ def panel_jet(s, u, v, side):
     p, q = s.degree
     x = (x - cell.u0) / (cell.u1 - cell.u0)
     y = (y - cell.v0) / (cell.v1 - cell.v0)
-    rows = []
-    for i, j in _ORDERS:
-        if i > p or j > q:
-            rows.append(np.zeros(len(keys)))
-            continue
-        weights = np.outer(bernstein(x, p - i), bernstein(y, q - j)).ravel()
-        matrix = extraction(keys, s._layout.factors, cell, i, j)
-        rows.append(matrix @ weights)
+
+    # The same one-dimensional factors recur across tensor rows. Evaluate
+    # each distinct knot vector once per axis and derivative order.
+    def axis(d, t, degree):
+        a, b = cell.span(d)
+        knots = [k[d] for k in keys]
+        unique = dict.fromkeys(knots)
+        rows = []
+        for order in range(3):
+            if degree < order:
+                rows.append(np.zeros(len(keys)))
+                continue
+            basis = bernstein(t, degree - order)[0]
+            data = {k: extract_1d(k, a, b, order) @ basis for k in unique}
+            rows.append(np.array([data[k] for k in knots]))
+        return rows
+
+    bu, bv = axis(0, x, p), axis(1, y, q)
+    factors = np.array([s._layout.factors[k] for k in keys])
+    rows = [factors * bu[i] * bv[j] for i, j in _ORDERS]
     return _project((s._ids[k] for k in keys), [s._values[k][3] for k in keys], rows)
 
 
