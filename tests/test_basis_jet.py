@@ -4,7 +4,7 @@ import unittest
 
 import numpy as np
 
-from mesh_surf import SplinePanel
+from mesh_surf import SplinePanel, normal_jacobian
 
 if __package__:
     from .test_spline_mesh import cube, mixed
@@ -50,3 +50,22 @@ class BasisTests(unittest.TestCase):
         s.insert_edge_point(1, 2)
         for f in range(7):
             self.check(s, (f, 0.93, 0.04))
+
+    def test_normal_response(self):
+        s = mixed(corner_rule="g2")
+        ids = s.insert_segment(4, "u", 0.47, continuity=0).created
+        site = 4, 0.47, 0.51
+        jac = normal_jacobian(s, *site, side="-+")
+        np.testing.assert_allclose(sum(jac.values()), 0, atol=1e-12)
+        h = max(ids, key=lambda k: np.linalg.norm(jac.get(k, 0)))
+        p = s.control_points[h]
+        d = np.array([0.1, -0.3, 0.7])
+        eps = 1e-6
+
+        def normal(t):
+            s.set_control_point(h, p + t * d)
+            return s.normal(*site, side="-+")
+
+        np.testing.assert_allclose(jac[h] @ d, (normal(eps) - normal(-eps)) / (2 * eps), atol=1e-8)
+        with self.assertRaisesRegex(ValueError, "singular"):
+            normal_jacobian(cube(), 0, 0, 0)

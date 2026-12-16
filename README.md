@@ -123,6 +123,8 @@ For a connected cage call `mesh.basis_derivatives(chart, u, v, side="++")`. The 
 
 `TrimmedSurface.basis_derivatives` uses the same source coordinates and rejects samples outside the retained regions. At a trim boundary the chosen derivatives follow the source chart, without differentiating the trim curve itself.
 
+Use `normal_jacobian(surface, *site)` to estimate how moving each control will turn the normal at a regular site. See [local control sensitivities](research/connected-cages/basis.md) for the matrix convention and limits.
+
 ### Evaluate a point, tangents and normal together
 
 Call `frame(chart, u, v)` on a connected mesh or `frame(u, v)` on a panel. Trimmed views accept the same arguments as their source. The returned `SurfaceFrame` holds four XYZ arrays with the broadcast shape of the parameters.
