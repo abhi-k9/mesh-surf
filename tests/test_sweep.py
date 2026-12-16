@@ -339,3 +339,11 @@ class SweepTests(unittest.TestCase):
         rays = np.column_stack([np.cos(a), np.sin(a), np.full(3, 0.2)])
         self.assertTrue(_separated([Bounds(rays - 0.01, rays + 0.01)]))
         self.assertFalse(_separated([Bounds(rays - 0.21, rays + 0.21)]))
+
+    def test_skip_unused_injectivity_work(self):
+        from unittest.mock import patch
+
+        s = mixed()
+        p = plan_control_moves(s, {0: [0, 0, 0.01]}, relative=True)
+        with patch("mesh_surf._adjacency._separated", side_effect=AssertionError):
+            p.check_collisions()
