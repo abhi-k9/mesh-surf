@@ -310,3 +310,13 @@ class PoleTests(unittest.TestCase):
                 ref = normal_cone(s, c.bounds, chart=4, allow_poles=opt)
                 self.assertEqual(c.bounded, ref.bounded)
                 self.assertAlmostEqual(c.half_angle, ref.half_angle)
+
+    def test_obtuse_pole_reference(self):
+        from mesh_surf import normal_cone
+
+        s = cage()
+        direction = -s.normal(4, 1, 1)
+        c = normal_cone(s, (0.5, 1, 0.5, 1), chart=4, allow_poles=True, direction=direction)
+        self.assertTrue(c.bounded)
+        self.assertAlmostEqual(c.half_angle, np.pi)
+        self.assertFalse(c.regular)

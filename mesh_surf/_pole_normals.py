@@ -126,9 +126,27 @@ def normal_angle(h, axis, corner=None):
         live[ix][0, :3] = False
     vectors = net[live]
     pad = 32768 * np.finfo(float).eps
-    axial = vectors @ axis
-    if not np.all(axial > pad):
+
+    def forward(n):
+        axial = vectors @ n
+        if not np.all(axial > pad):
+            return np.inf
+        lateral = np.hypot.reduce(np.cross(vectors, n), axis=1)
+        angle = np.arctan2(lateral + pad, axial - pad).max() + pad
+        return float(angle) if angle < np.pi / 2 else np.inf
+
+    direct = forward(axis)
+    if np.isfinite(direct):
+        return direct
+    # An obtuse cap is not convex. First certify a forward cap and
+    # then use the spherical triangle inequality to change reference.
+    center = np.mean(vectors, axis=0)
+    length = np.hypot.reduce(center)
+    if not length > 0:
         return np.inf
-    lateral = np.hypot.reduce(np.cross(vectors, axis), axis=1)
-    angle = np.arctan2(lateral + pad, axial - pad).max() + pad
-    return float(angle) if angle < np.pi / 2 else np.inf
+    center /= length
+    aperture = forward(center)
+    if not np.isfinite(aperture):
+        return np.inf
+    offset = np.arctan2(np.hypot.reduce(np.cross(center, axis)), center @ axis)
+    return min(float(offset + aperture + pad), np.pi)
