@@ -14,6 +14,7 @@ class CollisionWitness:
     fraction: float
     contact: Contact
     interval: tuple[float, float]
+    separation: tuple[float, float, float]
 
 
 def _jet(p, uv, t):
@@ -107,7 +108,7 @@ def closest(a, b, interval=(0.0, 1.0), tol=0.0):
             step *= 0.5
         if state is before:
             break
-    distance, _, _, u, v, t, x, y = state
+    distance, _, residual, u, v, t, x, y = state
     if not np.isfinite(distance):
         raise ValueError("distance exceeds floating-point range")
     return CollisionWitness(
@@ -118,4 +119,5 @@ def closest(a, b, interval=(0.0, 1.0), tol=0.0):
             float(distance),
         ),
         interval,
+        tuple(map(float, residual)),
     )

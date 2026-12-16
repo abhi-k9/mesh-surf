@@ -11,7 +11,7 @@ from ._collisions import _split, distance_option, resolve_target
 from ._intersect import _Tree
 from ._spatial import count, roots
 from ._sweep import Sweep, checked_range, sweeps
-from ._sweep_time import box_distance, path_distance
+from ._sweep_time import box_distance, path_distance, witness_support
 
 
 @dataclass(frozen=True)
@@ -110,6 +110,8 @@ def clearance(move, other, partner, max_pairs, max_depth, max_gap):
         if sample.contact.distance < upper:
             upper = sample.contact.distance
             witness = sample
+        if upper - lb > target:
+            lb = max(lb, min(witness_support(a, b, sample)))
         children = _split(a, b, depth) if upper - lb > target else ()
         if children:
             for x, y in children:

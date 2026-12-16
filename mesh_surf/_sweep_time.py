@@ -114,3 +114,19 @@ def _supports(a, b, gaps, t):
         bottom, top = _project(y, origin, positive, negative)
         gaps.append(np.concatenate((low - top, bottom - high)))
     return np.asarray(gaps).T, _EPS * radius
+
+
+def witness_support(a, b, sample):
+    """Signed lower bounds along the measured direction from first to second."""
+    delta = np.asarray(sample.separation)
+    length = np.hypot.reduce(delta)
+    if length == 0:
+        return 0.0, 0.0
+    n = delta / length
+
+    def gap(x, y):
+        origin = x.lower
+        radius = max(np.max(abs(v - origin)) for v in (x.upper, y.lower, y.upper))
+        return y.projection(n, origin)[0] - x.projection(n, origin)[1] - _EPS * radius
+
+    return gap(a.start, b.start), gap(a.end, b.end)
