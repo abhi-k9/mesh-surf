@@ -51,3 +51,5 @@ For unresolved angle bounds with positive area, restrict the two time polynomial
 The same audit maps the unit square basis vectors to (−1,1,1) and (−1,−1,0). The turn peaks at π/4 halfway through the drag. The bound was 0.81173 radians with eight time spans. Sixteen gave 0.79045 radians. For a 0.7 radian limit the exact first crossing is 0.37879425 of the drag. Twelve bisections return a confirmed fraction of 0.37866211 with 13 box checks.
 
 In a separate move the projected area ratio at the critical corner is 1 − 2t. Requiring strictly more than one quarter means the fraction must stay below 0.375. Shared budgets of 1, 4, 9 and 13 checks give fractions of 0, 0.25, 0.37109375 and 0.37475586 respectively. A zero result can be a consequence of the work budget.
+
+The path probes form tangent changes directly from the weighted displacement field. This can resolve an increment even if subtracting the rounded endpoint derivatives would give zero. For very small angle limits the interval roundoff margin can still prevent a clear result.

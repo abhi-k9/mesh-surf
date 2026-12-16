@@ -106,3 +106,13 @@ class ControlMoveTests(unittest.TestCase):
         np.testing.assert_allclose(field.point(0, 0), [0, 0, 0.1])
         self.assertEqual(len(field._values.cache), 9)
         np.testing.assert_array_equal(p.frame(1, 1), s.frame(1, 1))
+
+    def test_tiny_turn_uses_incremental_partials(self):
+        s = SplinePanel([[[i, j, i + j] for j in range(2)] for i in range(2)], degree=1)
+        dz = 1e-17
+        p = plan_control_moves(s, {0: [0, 0, dz]}, relative=True)
+        # Both endpoint partials round to their starting values.
+        np.testing.assert_array_equal(s.frame(0.5, 0.5).du, p.frame(0.5, 0.5).du)
+        w = p.check_motion(max_angle=0, max_probes=1).witness
+        self.assertEqual(w.reason, "angle")
+        self.assertAlmostEqual(w.value / dz, np.sqrt(2) / 6, places=12)
