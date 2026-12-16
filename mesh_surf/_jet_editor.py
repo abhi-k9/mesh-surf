@@ -96,17 +96,36 @@ class JetEditor(_LinearEditor):
 
 
 class SiteEditor(JetEditor):
-    """Prepare the point and the complete first or second jet at one site."""
+    """Prepare one jet for repeated edits.
+
+    With order=1, allow_poles uses the two tangent_frame vectors, including
+    the oriented second partials at built-in cubic singularities.
+    """
 
     def __init__(
-        self, surface, site, *, order=1, side="++", controls=None, stiffness=None, pins=()
+        self,
+        surface,
+        site,
+        *,
+        order=1,
+        side="++",
+        controls=None,
+        stiffness=None,
+        pins=(),
+        allow_poles=False,
     ):
         if order not in (1, 2):
             raise ValueError("order must be 1 or 2")
+        if not isinstance(allow_poles, (bool, np.bool_)):
+            raise TypeError("allow_poles must be boolean")
+        if allow_poles and order != 1:
+            raise ValueError("allow_poles requires order=1")
         self._order = order
         self._site = tuple(site)
         self._side = side
         fields = Derivatives._fields[: 3 if order == 1 else 6]
+        if allow_poles:
+            fields = ("point", "tangent_u", "tangent_v")
         specs = [JetConstraint(self._site, k, side) for k in fields]
         self._count = len(specs)
         specs.extend(pins)
