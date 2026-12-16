@@ -43,8 +43,19 @@ class CollisionCheck:
     def self_query(self):
         return self._obstacle is None
 
-    def covers(self, move):
-        """Whether this result still applies to exactly this move."""
+    _partner: object = field(repr=False, compare=False)
+
+    @property
+    def paired(self):
+        return self._partner is not None
+
+    def covers(self, move, other=None):
+        """Whether this result applies to the supplied current move or pair."""
+        if self.paired:
+            if other is None or self._partner() is not other or other.stale:
+                return False
+        elif other is not None:
+            return False
         return (
             self._plan() is move
             and not move.stale
@@ -85,11 +96,14 @@ def _partition(move, parts):
     return changed, fixed
 
 
-def _pairs(move, frame, tol, affected_only, against):
+def _pairs(move, frame, tol, affected_only, against, partner):
     parts = list(sweeps(move, frame))
     changed, fixed = _partition(move, parts) if affected_only else (parts, [])
     if changed:
         tree = _Tree(changed)
+        if partner is not None:
+            yield from _candidates(tree, _Tree(list(sweeps(partner, frame))), tol)
+            return
         if against is not None:
             fixed_tree = _Tree([Sweep(p, p) for p in roots(against, frame=frame)])
             yield from _candidates(tree, fixed_tree, tol)
@@ -99,7 +113,9 @@ def _pairs(move, frame, tol, affected_only, against):
             yield from _candidates(tree, _Tree(fixed), tol)
 
 
-def check_collisions(move, tolerance, max_pairs, max_depth, max_probes, affected_only, against):
+def check_collisions(
+    move, tolerance, max_pairs, max_depth, max_probes, affected_only, against, partner=None
+):
     if (
         np.ndim(tolerance)
         or np.iscomplexobj(tolerance)
@@ -136,9 +152,10 @@ def check_collisions(move, tolerance, max_pairs, max_depth, max_probes, affected
             ref(move),
             ref(against) if against is not None else None,
             getattr(against, "_revision", None),
+            ref(partner) if partner is not None else None,
         )
 
-    for a, b in _pairs(move, frame, tol, affected_only, against):
+    for a, b in _pairs(move, frame, tol, affected_only, against, partner):
         if against is None and (a is b or shared_boundary(a.start, b.start) is not None):
             continue
         pending = [(a, b, (0.0, 1.0))]

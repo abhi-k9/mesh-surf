@@ -123,6 +123,14 @@ class PointMove:
             self, tolerance, max_pairs, max_depth, max_probes, affected_only, against
         )
 
+    def check_pair(self, other, *, tolerance=1e-8, max_pairs=20000, max_depth=0, max_probes=0):
+        """Screen two distinct moving surfaces at synchronized drag fractions."""
+        if not isinstance(other, PointMove):
+            raise TypeError("expected a second point move")
+        return check_collisions(
+            self, tolerance, max_pairs, max_depth, max_probes, False, other._owner, other
+        )
+
     def limit_collisions(self, *, steps=8, **options):
         """Bisect until a checked prefix is found or the step budget runs out."""
         return limit_collisions(self, steps, **options)

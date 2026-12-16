@@ -193,3 +193,21 @@ class SweepTests(unittest.TestCase):
             guard=p.check_motion(), collision_guard=(good, p.check_collisions(against=obstacle))
         )
         self.assertTrue(p.stale)
+
+    def test_two_moving_surfaces(self):
+        a, b = square(), square()
+        translate(b, 1).apply()
+        p, q = translate(a, 2), translate(b, -1)
+        r = p.check_pair(q, max_probes=1)
+        self.assertTrue(r.paired and r.covers(p, q))
+        self.assertFalse(r.covers(p))
+        self.assertAlmostEqual(r.witnesses[0].fraction, 1 / 3)
+        same = translate(b, 2)
+        clear = p.check_pair(same)
+        self.assertTrue(clear.clear)
+        with self.assertRaises(ValueError):
+            p.apply(collision_guard=clear)
+        with self.assertRaises(ValueError):
+            p.check_pair(p)
+        q.apply()
+        self.assertFalse(clear.covers(p, same))
