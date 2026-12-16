@@ -117,6 +117,7 @@ def normal_bounds(cells, groups, uv, xyz, sampled, target, *, pole_surface=None)
     result = sampled.copy()
     with np.errstate(all="ignore"):
         for chart, rows in groups:
+            parents = {}
             for start in range(0, len(rows), 512):
                 ids = rows[start : start + 512]
                 a, b, c = xyz[ids].transpose(1, 0, 2)
@@ -124,14 +125,23 @@ def normal_bounds(cells, groups, uv, xyz, sampled, target, *, pole_surface=None)
                 angles = _enclose(cells[chart], uv[ids], face, target)
                 _tighten(cells[chart], uv[ids], face, angles, sampled[ids], target)
                 if pole_surface is not None:
-                    pole_angles(pole_surface, chart, cells[chart], uv[ids], face, angles, target)
+                    pole_angles(
+                        pole_surface,
+                        chart,
+                        cells[chart],
+                        uv[ids],
+                        face,
+                        angles,
+                        target,
+                        parents=parents,
+                    )
                 angles[~valid] = np.inf
                 result[ids] = np.maximum(angles, result[ids])
     result.setflags(write=False)
     return result
 
 
-def pole_angles(surface, chart, cells, boxes, axes, angles, target=0.0):
+def pole_angles(surface, chart, cells, boxes, axes, angles, target=0.0, *, parents=None):
     """Check each polynomial piece of a box that touches a known cubic pole."""
     from ._lr import Cell
     from ._mesh_bounds import _subnet
@@ -140,6 +150,10 @@ def pole_angles(surface, chart, cells, boxes, axes, angles, target=0.0):
 
     if chart is None or chart == -1 or not surface._singular:
         return
+    # Share at most one net per root across batches of the same chart.
+    # Restricted children remain local to the current batch.
+    if parents is None:
+        parents = {}
     cache = {}
     for row, box in enumerate(boxes):
         (u, v), (x, y) = box.min(axis=0), box.max(axis=0)
@@ -161,13 +175,15 @@ def pole_angles(surface, chart, cells, boxes, axes, angles, target=0.0):
                     # Restrict the normal polynomial itself. Re-differencing
                     # a tiny position net can erase the leading spoke terms.
                     parent = k, index, Cell(*root)
-                    if parent not in cache:
+                    if parent not in parents:
                         i, j = CORNERS[k]
                         singular = (
                             (chart, k) in surface._singular and root[i] == i and root[2 + j] == j
                         )
-                        cache[parent] = normal_hull(nets[0, 0][index], (i, j) if singular else None)
-                    full = cache[parent]
+                        parents[parent] = normal_hull(
+                            nets[0, 0][index], (i, j) if singular else None
+                        )
+                    full = parents[parent]
                     # On a pole edge the first live weight scales as the
                     # cube of the span. Never discard it through underflow.
                     span = min((region.u1 - region.u0) / (b - a), (region.v1 - region.v0) / (d - c))

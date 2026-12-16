@@ -616,3 +616,17 @@ class PoleTests(unittest.TestCase):
         )
         with self.assertRaisesRegex(ValueError, "stale"):
             editor.plan_normal(n)
+
+    def test_adaptive_hull_lifetime(self):
+        from unittest.mock import patch
+
+        import mesh_surf._pole_normals as normals
+        from mesh_surf import normal_cone
+
+        s = cage()
+        with patch.object(normals, "normal_net", wraps=normals.normal_net) as spy:
+            for i in range(2):
+                c = normal_cone(s, (0.5, 1, 0.5, 1), chart=4, allow_poles=True, max_depth=2)
+                self.assertEqual(c.boxes_checked, 21)
+                self.assertEqual(spy.call_count, i + 1)
+                s.set_weight(1, 1.04)
