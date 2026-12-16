@@ -75,3 +75,11 @@ pattern of a monotone parameter path, the chord test seeks a direction
 with positive projection on all its signed tangent generators. Such a
 path cannot close. Across a chart join, the generators must first be
 unfolded with the edge orientation.
+
+`include_neighbors=True` adds each native cell against itself and
+touching pairs. Shared sites are intrinsic and cannot witness a collision.
+For touching cells the goal is injectivity, since a positive clearance
+between arbitrarily close sites is impossible. If the chord test fails,
+split in UV within `max_depth`. Disjoint descendants use the usual distance
+test and can yield witnesses. A singular pole may keep the result
+unresolved even on a physically smooth surface.

@@ -293,3 +293,17 @@ class SweepTests(unittest.TestCase):
             (a,) = sweeps(p, s._origin)
             self.assertEqual(shared_boundary(a, a), safe)
             self.assertEqual(shared_boundary(a.children[0], a.children[1]), safe)
+
+    def test_include_neighbors(self):
+        s = square()
+        p = plan_control_moves(
+            s, {i: [-2 * x, -2 * y, 0] for i, (x, y, z) in s.control_points.items()}
+        )
+        self.assertTrue(p.check_collisions().clear)
+        r = p.check_collisions(include_neighbors=True, max_depth=1, max_probes=8)
+        self.assertTrue(r.include_neighbors)
+        self.assertEqual(r.pairs_checked, 11)
+        self.assertFalse(r.clear or r.witnesses)
+        self.assertTrue(translate(s, 1).check_collisions(include_neighbors=True).clear)
+        with self.assertRaises(ValueError):
+            p.check_collisions(against=square(), include_neighbors=True)
