@@ -2,7 +2,7 @@
 
 from ._area import AreaBounds, surface_area, surface_centroid, surface_inertia
 from ._basis_jet import BasisDerivatives
-from ._bezier import SurfaceFrame
+from ._bezier import SurfaceFrame, TangentFrame
 from ._bounded_projection import BoundedProjection, project_trimmed_bounded
 from ._centroid import CentroidBounds
 from ._chart_edit import ChartEditPlan
@@ -153,6 +153,7 @@ __all__ = [
     "SurfaceRegion",
     "SurfaceRegionReport",
     "SurfaceSite",
+    "TangentFrame",
     "TraceIssue",
     "TraceReport",
     "TrimMesh",
