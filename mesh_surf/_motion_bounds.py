@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass, field
 from itertools import islice
+from sys import maxsize
 
 import numpy as np
 
@@ -11,7 +12,7 @@ from ._fan import CORNERS
 from ._lr import Cell
 from ._mesh_bounds import _contains, pole_subnet
 from ._motion import bind_check, displacement, peak_turn
-from ._pole import polynomial, profile_cells
+from ._pole import iter_profile_cells, polynomial
 from ._pole_normals import relative_bound
 from ._spatial import count
 
@@ -173,7 +174,7 @@ def _motion_spans(fields, chart, box):
     for a, b, c, d in base[0]:
         inner = Cell(max(a, box.u0), min(b, box.u1), max(c, box.v0), min(d, box.v1))
         if inner.u0 < inner.u1 and inner.v0 < inner.v1:
-            yield from profile_cells(inner, *contexts)
+            yield from iter_profile_cells(inner, *contexts)
 
 
 def _seed_profiles(fields, chart, boxes, room):
@@ -181,7 +182,7 @@ def _seed_profiles(fields, chart, boxes, room):
     seeded = []
     skipped = False
     for box in boxes:
-        spans = list(islice(_motion_spans(fields, chart, box), room + 2))
+        spans = list(islice(_motion_spans(fields, chart, box), min(maxsize, room + 2)))
         if len(spans) > room + 1:
             seeded.append(box)
             skipped = True

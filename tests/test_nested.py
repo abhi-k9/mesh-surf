@@ -119,3 +119,23 @@ class NestedTests(unittest.TestCase):
         self.assertLessEqual(less.boxes_checked, 30)
         with self.assertRaises(TypeError):
             m.check_motion(split_profiles=1)
+
+    def test_profile_budget_stops_before_materialization(self):
+        from unittest.mock import patch
+
+        from mesh_surf._lr import Cell
+        from mesh_surf._motion_bounds import _seed_profiles
+
+        box = Cell(0.5, 1, 0.5, 1)
+
+        def candidates(*args):
+            yield Cell(0.5, 0.75, 0.5, 1)
+            yield Cell(0.75, 1, 0.5, 1)
+            raise AssertionError("read past the budget sentinel")
+
+        with patch("mesh_surf._motion_bounds._motion_spans", candidates):
+            self.assertEqual(_seed_profiles(None, 4, [box], 0), ([box], True))
+        check = translation(nested(1)).check_motion(
+            split_profiles=True, allow_poles=True, max_boxes=2**70
+        )
+        self.assertTrue(check.clear)
