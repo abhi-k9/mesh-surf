@@ -2,6 +2,7 @@
 
 from copy import copy
 from dataclasses import dataclass, field
+from functools import lru_cache
 from itertools import combinations_with_replacement
 from weakref import ref
 
@@ -253,6 +254,12 @@ def check_collisions(
     issues = []
     checked = 0
 
+    # A moving sector often participates in several joins over the
+    # same time span. Retain a bounded set only during this query.
+    @lru_cache(maxsize=24)
+    def section(part, interval):
+        return part.cone(interval)
+
     def result(truncated):
         return bind_check(
             move,
@@ -285,7 +292,13 @@ def check_collisions(
             if checked >= budget:
                 return result(True)
             checked += 1
-            shared = shared_boundary(a.cone(parent), b.cone(parent)) if include_neighbors else None
+            shared = None
+            if include_neighbors:
+                shared = (
+                    shared_boundary(a, b)
+                    if parent == (0.0, 1.0)
+                    else shared_boundary(section(a, parent), section(b, parent))
+                )
             if shared is True:
                 continue
             if shared is False and level < time_depth:
