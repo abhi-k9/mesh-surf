@@ -139,3 +139,19 @@ class NestedTests(unittest.TestCase):
             split_profiles=True, allow_poles=True, max_boxes=2**70
         )
         self.assertTrue(check.clear)
+
+    def test_separate_constant_profile_contributions(self):
+        from mesh_surf._cell_bounds import native_cells
+        from mesh_surf._lr import Cell
+        from mesh_surf._pole import profile_factors
+
+        s = nested(3)
+        ctx = native_cells(s, [4], s._origin)[4][2][2]
+
+        def factors(start):
+            return profile_factors(Cell(start, 1, start, 1), ctx.details, (4, 4))
+
+        self.assertIsNone(factors(0.5))
+        self.assertEqual([c for c, _ in factors(1 - 2**-9)], [1.0, 1.0, 1.0])
+        off = profile_factors(Cell(0.5, 0.625, 0.5, 0.625), ctx.details, (4, 4))
+        self.assertEqual(off, [])

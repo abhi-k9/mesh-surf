@@ -123,11 +123,16 @@ def profile_row(a, b, reverse, sharp, degree):
     return values[::-1] if reverse else values
 
 
-def polynomial(net, cell, details):
-    """Recover the exact homogeneous net on a single polynomial span of every detail."""
+def profile_factors(cell, details, shape):
+    """Scalar Bernstein factors and homogeneous displacements on one span.
+
+    A constant core contributes a scalar one. An empty list means that
+    no profile contributes and None means the span is not polynomial.
+    """
     if not details:
-        return net
+        return []
     changes, _, cosine, _ = details
+    factors = []
     for window, level, delta in changes:
         if cosine is not None and window.sharp_axis is None:
             return None
@@ -138,15 +143,25 @@ def polynomial(net, cell, details):
         if any(a >= 1 for a, b in spans):
             continue
         if window.sharp_axis is None and all(0 <= a < b <= 0.25 for a, b in spans):
-            net = net + delta
+            factors.append((1.0, delta))
             continue
         rows = [
-            profile_row(a, b, window.scales[i] < 0, window.sharp_axis == i, net.shape[i] - 1)
+            profile_row(a, b, window.scales[i] < 0, window.sharp_axis == i, shape[i] - 1)
             for i, (a, b) in enumerate(spans)
         ]
         if any(r is None for r in rows):
             return None
-        net = net + np.outer(*rows)[..., None] * delta
+        factors.append((np.outer(*rows)[..., None], delta))
+    return factors
+
+
+def polynomial(net, cell, details):
+    """Recover the exact homogeneous net on a single polynomial span of every detail."""
+    factors = profile_factors(cell, details, net.shape)
+    if factors is None:
+        return None
+    for coefficient, delta in factors:
+        net = net + coefficient * delta
     return net
 
 
