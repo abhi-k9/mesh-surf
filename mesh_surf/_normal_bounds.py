@@ -157,6 +157,18 @@ def pole_angles(surface, chart, cells, boxes, axes, angles, target=0.0):
                 if region.u0 >= region.u1 or region.v0 >= region.v1:
                     continue
                 key = k, index, region
+                if key not in cache and not ctx.details:
+                    # Restrict the normal polynomial itself. Re-differencing
+                    # a tiny position net can erase the leading spoke terms.
+                    parent = k, index, Cell(*root)
+                    if parent not in cache:
+                        i, j = CORNERS[k]
+                        singular = (
+                            (chart, k) in surface._singular and root[i] == i and root[2 + j] == j
+                        )
+                        cache[parent] = normal_hull(nets[0, 0][index], (i, j) if singular else None)
+                    full = cache[parent]
+                    cache[key] = None if full is None else _subnet(full, parent[2], region)
                 if key not in cache:
                     h = polynomial(
                         _subnet(nets[0, 0][index], Cell(*root), region), region, ctx.details
