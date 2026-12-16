@@ -209,9 +209,11 @@ def _cubic_box(group, box):
 
 def _cubic_bounds(surface, delta, fields, chart, rect, area, angle, failed, allow_poles):
     for k, (u, v) in enumerate(CORNERS):
-        if (chart, k) in surface._singular and not allow_poles:
-            continue
         hits = failed & ((rect[:, 0] >= 0.5) == bool(u)) & ((rect[:, 2] >= 0.5) == bool(v))
+        if (chart, k) in surface._singular and not allow_poles:
+            # A sector can contain the pole while this particular
+            # support band stays strictly away from the singular site.
+            hits &= (rect[:, u] != u) | (rect[:, 2 + v] != v)
         for i in np.flatnonzero(hits):
             box = Cell(*rect[i])
             parts = []

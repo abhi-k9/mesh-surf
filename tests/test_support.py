@@ -66,3 +66,12 @@ class SupportTests(unittest.TestCase):
                 basis = s.basis(4, x, x)
                 covered = any(a <= x <= b and c <= x <= d for a, b, c, d in boxes)
                 self.assertEqual(covered, any(basis.get(h, 0) > 0 for h in handles))
+
+    def test_strict_guard_distinguishes_bands_from_pole(self):
+        s = nested(4)
+        for handles in [(5,), (5, 6), (5, 7), (5, 8), (5, 6, 7, 8)]:
+            m = plan_control_moves(s, {h: [0, 0, 1e-7] for h in handles}, relative=True)
+            report = m.check_motion(split_profiles=True)
+            self.assertEqual(report.clear, 8 not in handles)
+            if 8 in handles:
+                self.assertTrue(m.check_motion(split_profiles=True, allow_poles=True).clear)
