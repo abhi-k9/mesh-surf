@@ -4,7 +4,7 @@ import unittest
 
 from mesh_surf import plan_control_moves
 from mesh_surf._lr import Cell
-from mesh_surf._support import WindowIndex
+from mesh_surf._support import WindowIndex, overlaps
 
 if __package__:
     from .test_nested import nested
@@ -51,3 +51,18 @@ class SupportTests(unittest.TestCase):
             return plan_control_moves(s, {k: [0, 0, 0.001] for k in keys}, relative=True)
 
         self.assertEqual(move([1, 6]).affected_windows(), move([1]).affected_windows())
+
+    def test_older_control_excludes_replaced_core(self):
+        s = nested(4)
+        for handles, n in [((5,), 2), ((5, 6), 2), ((5, 7), 2), ((5, 8), 3), ((5, 6, 7, 8), 1)]:
+            m = plan_control_moves(s, {h: [0, 0, 1e-6] for h in handles}, relative=True)
+            boxes = [b for f, b in m.affected_windows() if f == 4]
+            self.assertEqual(len(boxes), n)
+            for i, box in enumerate(boxes):
+                for other in boxes[:i]:
+                    self.assertFalse(overlaps(box, other))
+            for radius in [0.31, 0.2, 0.03, 0.007, 0.002, 0.0005, 0]:
+                x = 1 - radius
+                basis = s.basis(4, x, x)
+                covered = any(a <= x <= b and c <= x <= d for a, b, c, d in boxes)
+                self.assertEqual(covered, any(basis.get(h, 0) > 0 for h in handles))
