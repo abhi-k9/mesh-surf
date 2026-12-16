@@ -240,3 +240,16 @@ class SweepTests(unittest.TestCase):
         r.apply()
         self.assertAlmostEqual(a.point(0.5, 0.5)[2], 2 * r.fraction)
         self.assertAlmostEqual(b.point(0.5, 0.5)[2], 1 - r.fraction)
+
+    def test_total_budget(self):
+        r = plates().limit_collisions(total_pairs=1, steps=20)
+        self.assertEqual(r.pairs_checked, 1)
+        self.assertTrue(r.budget_exhausted)
+        self.assertEqual(r.fraction, 0)
+        self.assertTrue(r.check.clear)
+        a, b = square(), square()
+        r = translate(a, 1).limit_pair(translate(b, -1), total_pairs=0)
+        self.assertTrue(r.budget_exhausted and r.check.truncated)
+        self.assertEqual(r.pairs_checked, 0)
+        with self.assertRaises(ValueError):
+            plates().limit_collisions(total_pairs=-1)
