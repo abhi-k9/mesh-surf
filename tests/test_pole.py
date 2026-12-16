@@ -590,3 +590,29 @@ class PoleTests(unittest.TestCase):
             JetEditor(s, [specs[1], JetConstraint(site, "duu")]).plan(
                 np.ones((2, 3)), relative=True
             )
+
+    def test_aim_shared_normal(self):
+        from mesh_surf import SiteEditor
+
+        s = cage()
+        p = s.poles[0]
+        site = p.sites[0]
+        with self.assertRaises(ValueError):
+            SiteEditor(s, site).plan_normal([0, 0, 1])
+        with self.assertRaisesRegex(ValueError, "order"):
+            SiteEditor(s, site, order=2, allow_poles=True)
+        editor = SiteEditor(s, site, allow_poles=True)
+        n = s.normal(*site) + [0, 0.01, 0]
+        move = editor.plan_normal(n)
+        self.assertEqual(move.rank, 3)
+        original = s.point(*site)
+        for a in p.sites:
+            frame = move.frame(*a)
+            np.testing.assert_allclose(frame.normal, n / np.linalg.norm(n), atol=1e-12)
+            np.testing.assert_allclose(frame.point, original, atol=1e-13)
+        move.apply(
+            guard=move.check_motion(allow_poles=True, max_depth=1),
+            collision_guard=move.check_collisions(include_neighbors=True, max_depth=1),
+        )
+        with self.assertRaisesRegex(ValueError, "stale"):
+            editor.plan_normal(n)
