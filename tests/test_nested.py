@@ -38,3 +38,18 @@ class NestedTests(unittest.TestCase):
         np.testing.assert_array_equal(a[1][0, 0][..., 3], b[1][0, 0][..., 3])
         for i in translation(s).check_motion(allow_poles=True, max_depth=5).issues:
             self.assertEqual((i.bounds.u1, i.bounds.v1), (1, 1))
+
+    def test_nested_rigid_translation(self):
+        for depth in (2, 3):
+            s = nested(depth)
+            move = translation(s)
+            report = move.check_motion(
+                allow_poles=True, max_depth=9, max_angle=2e-5, min_area_ratio=0.9999
+            )
+            self.assertTrue(report.clear)
+            self.assertLess(report.boxes_checked, 200)
+            self.assertFalse(move.check_motion().clear)
+            collapse = plan_control_moves(
+                s, {i: [0, 0, 0.001] - p for i, p in s.control_points.items()}
+            )
+            self.assertFalse(collapse.check_motion(allow_poles=True, max_depth=1).clear)
