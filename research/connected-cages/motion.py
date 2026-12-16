@@ -18,6 +18,24 @@ def audit():
         if sign < 0:
             assert r.witness.fraction == 0.5 and p.normal_rotation(0.4, 0.5) == 0
 
+    # An affine movement whose largest normal turn occurs halfway through.
+    q = plan_point_moves(s, sites, [[-i - j, i - j, i] for i, j in sites])
+    result = q.check_motion(max_angle=0.81)
+    assert result.clear and np.pi / 4 <= result.angle_upper <= 0.81
+    print("quarter", result.angle_upper)
+    cut = q.limit_motion(max_angle=0.7, steps=12)
+    # Before t=1/2, tan(angle)=t / hypot(1-2t,t).
+    exact = 1 / (2 + np.sqrt(1 / np.tan(0.7) ** 2 - 1))
+    assert 0 < cut.fraction <= exact and exact - cut.fraction < 0.002
+    print("turn limit", cut.fraction, exact, cut.boxes_checked)
+    for cap in (1, 4, 9, 13):
+        limited = plan_point_move(s, (1, 1), [-2, 0, 0], relative=True).limit_motion(
+            steps=12, total_boxes=cap, min_area_ratio=0.25
+        )
+        assert limited.check.clear and limited.boxes_checked <= cap
+        assert limited.fraction < 0.375
+        print("area limit", cap, limited.fraction)
+
     u, v = np.mgrid[0.25:0.75:49j, 0.25:0.75:49j]
     for rule in ("cubic", "regular", "g2"):
         s = SplineMesh(*cube(), weights=np.linspace(0.8, 1.2, 8), corner_rule=rule)
