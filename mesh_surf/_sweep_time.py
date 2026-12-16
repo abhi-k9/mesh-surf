@@ -30,6 +30,13 @@ def clip(interval, gaps, tolerance):
     return lo, hi
 
 
+def _project(piece, origin, positive, negative):
+    """Support bounds on a batch of fixed directions."""
+    lo = piece.lo - origin
+    hi = piece.hi - origin
+    return (lo @ positive + hi @ negative).min(axis=0), (hi @ positive + lo @ negative).max(axis=0)
+
+
 def times(a, b, tol, interval=(0.0, 1.0)):
     gaps = []
     for x, y in ((a, b), (b, a)):
@@ -40,14 +47,14 @@ def times(a, b, tol, interval=(0.0, 1.0)):
     # A direction must stay fixed between the two endpoint projections.
     origin = a.start.lower
     radius = max(np.max(abs(v - origin)) for p in (a, b) for v in (p.lower, p.upper))
-    for first, second in ((a.start, b.start), (a.end, b.end)):
-        for n in _axes(first, second):
-            gaps = []
-            for x, y in ((a.start, b.start), (a.end, b.end)):
-                low, high = x.projection(n, origin)
-                bottom, top = y.projection(n, origin)
-                gaps.append((low - top, bottom - high))
-            interval = clip(interval, zip(*gaps), tol + _EPS * radius)
-            if interval is None:
-                return None
-    return interval
+    directions = [*_axes(a.start, b.start), *_axes(a.end, b.end)]
+    if not directions:
+        return interval
+    axes = np.asarray(directions).T
+    positive, negative = np.maximum(axes, 0), np.minimum(axes, 0)
+    gaps = []
+    for x, y in ((a.start, b.start), (a.end, b.end)):
+        low, high = _project(x, origin, positive, negative)
+        bottom, top = _project(y, origin, positive, negative)
+        gaps.append(np.concatenate((low - top, bottom - high)))
+    return clip(interval, zip(*gaps), tol + _EPS * radius)

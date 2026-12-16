@@ -347,3 +347,14 @@ class SweepTests(unittest.TestCase):
         p = plan_control_moves(s, {0: [0, 0, 0.01]}, relative=True)
         with patch("mesh_surf._adjacency._separated", side_effect=AssertionError):
             p.check_collisions()
+
+    def test_batched_projections(self):
+        from mesh_surf._spatial import roots
+        from mesh_surf._sweep_time import _project
+
+        s = mixed()
+        p = next(roots(s))
+        axes = np.random.default_rng(302).normal(size=(3, 30))
+        batch = _project(p, p.lower, np.maximum(axes, 0), np.minimum(axes, 0))
+        expected = np.asarray([p.projection(d, p.lower) for d in axes.T]).T
+        np.testing.assert_allclose(batch, expected, atol=1e-14)
