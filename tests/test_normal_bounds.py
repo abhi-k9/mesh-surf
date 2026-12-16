@@ -138,8 +138,8 @@ class NormalBoundTests(unittest.TestCase):
         opts = {"normal_tolerance": 0.001, "bound_normals": True, "chord_tolerance": 0.02}
         original = tess._angle_pass
 
-        def fresh(*args):
-            return original(*args[:-1], ())
+        def fresh(*args, **kwargs):
+            return original(*args[:-1], (), **kwargs)
 
         with patch.object(tess, "_angle_pass", side_effect=fresh):
             baseline = view.tessellate(**opts)

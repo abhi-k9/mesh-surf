@@ -320,3 +320,17 @@ class PoleTests(unittest.TestCase):
         self.assertTrue(c.bounded)
         self.assertAlmostEqual(c.half_angle, np.pi)
         self.assertFalse(c.regular)
+
+    def test_trimmed_pole_normal_bounds(self):
+        if __package__:
+            from .test_trim import whole
+        else:
+            from test_trim import whole
+        view = whole(cage())
+        options = {"chord_tolerance": 1.0, "normal_tolerance": 1.0, "bound_normals": True}
+        self.assertEqual(view.tessellate(**options).reason, "singular_parameter")
+        r = view.tessellate(allow_poles=True, **options)
+        self.assertFalse(r.truncated)
+        self.assertLess(r.normal_bound, 1.0)
+        with self.assertRaises(ValueError):
+            view.tessellate(allow_poles=True)

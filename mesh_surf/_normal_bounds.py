@@ -112,7 +112,7 @@ def _tighten(cells, uv, face, upper, sampled, target):
     upper[rows] = np.minimum(upper[rows], refined.reshape(-1, 4).max(axis=1))
 
 
-def normal_bounds(cells, groups, uv, xyz, sampled, target):
+def normal_bounds(cells, groups, uv, xyz, sampled, target, *, pole_surface=None):
     """Bound all incident cells, retaining the measured maximum as a floor."""
     result = sampled.copy()
     with np.errstate(all="ignore"):
@@ -123,6 +123,8 @@ def normal_bounds(cells, groups, uv, xyz, sampled, target):
                 face, valid = normal_field(b - a, c - a)
                 angles = _enclose(cells[chart], uv[ids], face, target)
                 _tighten(cells[chart], uv[ids], face, angles, sampled[ids], target)
+                if pole_surface is not None:
+                    pole_angles(pole_surface, chart, cells[chart], uv[ids], face, angles)
                 angles[~valid] = np.inf
                 result[ids] = np.maximum(angles, result[ids])
     result.setflags(write=False)

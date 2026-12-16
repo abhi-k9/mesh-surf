@@ -62,3 +62,5 @@ Pass `allow_poles=True` to `normal_cone` or `normal_cones` for limiting
 normal bounds. Check `bounded` for a finite half-angle and `regular` when
 a nonsingular native parametrization is required. `contains_pole` marks
 a known cubic singularity independently of the requested policy.
+
+`view.tessellate(normal_tolerance=1.0, bound_normals=True, allow_poles=True)` enables limiting-angle enclosures for trimmed cubic meshes. With the strict default, a known zero-rank corner still reports `singular_parameter`. Inspect `reason` and `normal_bound` on every mesh.
