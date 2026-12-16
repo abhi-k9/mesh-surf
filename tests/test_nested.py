@@ -85,3 +85,24 @@ class NestedTests(unittest.TestCase):
             for ctx in a, b:
                 self.assertIsNotNone(polynomial(net, cell, ctx))
         self.assertEqual(sum((x - u) * (y - v) for u, x, v, y in pieces), 0.25)
+
+    def test_span_cover_of_dormant_handle(self):
+        from mesh_surf._cell_bounds import native_cells
+        from mesh_surf._lr import Cell
+        from mesh_surf._motion import displacement
+        from mesh_surf._motion_bounds import _cubic_box, _motion_spans
+
+        s = nested(1)
+        h = s.insert_face_point(1)
+        m = plan_control_moves(s, {h: [0, 0, 0.0001]}, relative=True)
+        d = displacement(m)
+        fields = [
+            native_cells(q, [4], q._origin, second_order=False, overlay=other)
+            for q, other in ((s, d), (d, s))
+        ]
+        spans = list(_motion_spans(fields, 4, Cell(0.5, 1, 0.5, 1)))
+        self.assertEqual(sum((x - u) * (y - v) for u, x, v, y in spans), 0.25)
+        self.assertIn(Cell(0.984375, 1, 0.984375, 1), spans)
+        for span in spans:
+            a, b = [_cubic_box(data[4][2], span) for data in fields]
+            np.testing.assert_array_equal(a[..., 3], b[..., 3])
