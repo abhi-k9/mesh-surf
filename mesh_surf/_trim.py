@@ -208,6 +208,7 @@ class TrimmedSurface:
         conform_creases=False,
         normal_tolerance=None,
         bound_normals=False,
+        allow_poles=False,
     ):
         """Refine selected UV polygons by model-space interpolation error.
 
@@ -220,6 +221,7 @@ class TrimmedSurface:
         normal_tolerance sets a sampled angular limit in radians and
         enables both corner normals and crease constraints. With
         bound_normals=True also require a numerical angular enclosure.
+        With allow_poles=True use limiting normal bounds at cubic poles.
         conform_creases=True inserts C0 knot segments before refinement.
         """
         self._check()
@@ -234,4 +236,5 @@ class TrimmedSurface:
             conform_creases=conform_creases,
             normal_tolerance=normal_tolerance,
             bound_normals=bound_normals,
+            allow_poles=allow_poles,
         )

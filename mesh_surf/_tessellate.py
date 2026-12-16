@@ -230,8 +230,13 @@ def tessellate(
     conform_creases=False,
     normal_tolerance=None,
     bound_normals=False,
+    allow_poles=False,
 ):
     check_options(bounded, normals, conform_creases)
+    if not isinstance(allow_poles, (bool, np.bool_)):
+        raise TypeError("allow_poles must be boolean")
+    if allow_poles and not bound_normals:
+        raise ValueError("allow_poles requires bound_normals")
     normal_tolerance = check_angle(normal_tolerance, bound_normals)
     if normal_tolerance is not None:
         conform_creases = normals = True
@@ -252,6 +257,7 @@ def tessellate(
         conform_creases=conform_creases,
         normal_tolerance=normal_tolerance,
         bound_normals=bound_normals,
+        allow_poles=allow_poles,
     )
 
 
@@ -316,7 +322,7 @@ def _mark_edges(uv, spans, error, upper, tolerance):
     return failed
 
 
-def _angle_pass(surface, state, vertices, samples, cells, target, saved):
+def _angle_pass(surface, state, vertices, samples, cells, target, saved, allow_poles=False):
     """Evaluate only new triangles. Both split templates emit unchanged rows first."""
     triangles, uv, charts, _ = state
     new = slice(len(saved[0]) if saved else 0, None)
@@ -325,7 +331,17 @@ def _angle_pass(surface, state, vertices, samples, cells, target, saved):
     measured = normal_angles(xyz, directions).max(axis=1)
     values = [measured, directions[:, :3].copy()]
     if cells is not None:
-        values.append(normal_bounds(cells, _groups(charts[new]), uv[new], xyz, measured, target))
+        values.append(
+            normal_bounds(
+                cells,
+                _groups(charts[new]),
+                uv[new],
+                xyz,
+                measured,
+                target,
+                pole_surface=surface if allow_poles else None,
+            )
+        )
     if saved:
         values = [np.concatenate((old, part)) for old, part in zip(saved, values, strict=True)]
     for value in values:
@@ -346,6 +362,7 @@ def _refine(
     conform_creases=False,
     normal_tolerance=None,
     bound_normals=False,
+    allow_poles=False,
 ):
     """Append new vertices while keeping any paired boundary segments intact."""
     origin = surface._origin
@@ -410,12 +427,19 @@ def _refine(
             upper = _enclose(bounds, charts, uv, xyz, error, kept, targets)
         if normal_tolerance is not None:
             angle_rows = _angle_pass(
-                surface, state, vertices, samples, cells, normal_tolerance, saved
+                surface,
+                state,
+                vertices,
+                samples,
+                cells,
+                normal_tolerance,
+                saved,
+                allow_poles=allow_poles,
             )
             angular, corner_normals = angle_rows[:2]
             if bound_normals:
                 angular_upper = angle_rows[2]
-                if level == 0 and charts[0] != -1 and surface._singular:
+                if not allow_poles and level == 0 and charts[0] != -1 and surface._singular:
                     singular = np.zeros(len(uv), dtype=bool)
                     for chart, group in _groups(charts):
                         singular[group] = singular_corners(surface, chart, uv[group])
