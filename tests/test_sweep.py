@@ -358,3 +358,19 @@ class SweepTests(unittest.TestCase):
         batch = _project(p, p.lower, np.maximum(axes, 0), np.minimum(axes, 0))
         expected = np.asarray([p.projection(d, p.lower) for d in axes.T]).T
         np.testing.assert_allclose(batch, expected, atol=1e-14)
+
+    def test_distant_obstacles_skip_extraction(self):
+        from unittest.mock import patch
+
+        s = mixed()
+        p = plan_control_moves(s, {0: [0, 0, 1]}, relative=True)
+        b = square()
+        translate(b, 10).apply()
+        q = translate(b, -2)
+        with patch("mesh_surf._collisions.sweeps", side_effect=AssertionError):
+            self.assertTrue(p.check_pair(q).clear)
+            self.assertTrue(p.check_collisions(against=b).clear)
+        self.assertFalse(p.check_collisions(against=b, tolerance=20).clear)
+        p.apply()
+        with self.assertRaisesRegex(ValueError, "stale"):
+            p.check_pair(q)
