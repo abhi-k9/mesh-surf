@@ -69,7 +69,9 @@ class JetEditor(_LinearEditor):
 class SiteEditor(JetEditor):
     """Prepare the point and the complete first or second jet at one site."""
 
-    def __init__(self, surface, site, *, order=1, side="++", controls=None, stiffness=None):
+    def __init__(
+        self, surface, site, *, order=1, side="++", controls=None, stiffness=None, pins=()
+    ):
         if order not in (1, 2):
             raise ValueError("order must be 1 or 2")
         self._order = order
@@ -77,14 +79,31 @@ class SiteEditor(JetEditor):
         self._side = side
         fields = Derivatives._fields[: 3 if order == 1 else 6]
         specs = [JetConstraint(self._site, k, side) for k in fields]
+        self._count = len(specs)
+        specs.extend(pins)
         super().__init__(surface, specs, controls=controls, stiffness=stiffness)
+
+    def plan(self, targets, *, relative=False):
+        """Supply the selected jet only. Extra pins retain their original values."""
+        targets = np.asarray(targets, dtype=float)
+        if targets.shape != (self._count, 3):
+            raise ValueError("expected one target per selected site component")
+        n = len(self.constraints) - self._count
+        if n:
+            if relative:
+                tail = np.zeros((n, 3))
+            else:
+                self._current()
+                tail = self._points[self._count :]
+            targets = np.vstack((targets, tail))
+        return super().plan(targets, relative=relative)
 
     def plan_offset(self, offset):
         """Translate the selected point while preserving the selected partials."""
         delta = np.asarray(offset, dtype=float)
         if delta.shape != (3,) or not np.isfinite(delta).all():
             raise ValueError("offset must be a finite 3-vector")
-        target = np.zeros((len(self.constraints), 3))
+        target = np.zeros((self._count, 3))
         target[0] = delta
         return self.plan(target, relative=True)
 
@@ -93,7 +112,7 @@ class SiteEditor(JetEditor):
             raise ValueError("stale site editor")
         if self._points is None:
             self._points = self._initial_targets()
-        return self._points
+        return self._points[: self._count]
 
     def plan_rotation(self, axis, angle):
         """Rotate the selected derivatives about a fixed point. Angle in radians."""

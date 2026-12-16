@@ -21,3 +21,5 @@ Use `editor = SiteEditor(surface, site, order=2, controls=ids)` and `move = edit
 For order 2, `editor.plan_curvature([[a, b], [b, c]])` sets the signed curvature form in the orthonormal frame made from the unit u tangent and the normal crossed with that tangent. Entries have inverse distance units. The native parameter axes may have unequal scales and need not be perpendicular. Transforming the form into native coordinates gives the desired normal components of the three second partials. The point, both tangents and the tangential components of these second partials stay fixed.
 
 `editor.plan_principal(k1, k2, direction=d)` puts the first signed curvature along the tangent projection of the XYZ direction `d`. Omit it to use the first chart tangent. Equal curvatures are independent of direction. The query `principal_curvatures` always reports the two values in ascending order.
+
+Pass extra `JetConstraint` objects as `pins` to `SiteEditor` to preserve positions or derivatives at other sites. Each planner automatically fixes those rows, including the general `plan` method. Residuals list the chosen site's point and partials first, then the supplied pins.
