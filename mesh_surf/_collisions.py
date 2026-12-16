@@ -9,8 +9,8 @@ from ._adjacency import shared_boundary
 from ._collision_witness import CollisionWitness, probe
 from ._intersect import _candidates, _Tree
 from ._lr import Cell
-from ._spatial import SurfaceBox, count
-from ._sweep import sweeps
+from ._spatial import SurfaceBox, common_frame, count, roots, selection
+from ._sweep import Sweep, sweeps
 from ._sweep_time import times
 
 
@@ -36,9 +36,23 @@ class CollisionCheck:
     affected_only: bool
     _plan: object = field(repr=False, compare=False)
 
+    _obstacle: object = field(repr=False, compare=False)
+    _revision: object = field(repr=False, compare=False)
+
+    @property
+    def self_query(self):
+        return self._obstacle is None
+
     def covers(self, move):
         """Whether this result still applies to exactly this move."""
-        return self._plan() is move and not move.stale
+        return (
+            self._plan() is move
+            and not move.stale
+            and (
+                self.self_query
+                or (self._obstacle() is not None and self._obstacle()._revision is self._revision)
+            )
+        )
 
     @property
     def clear(self):
@@ -71,17 +85,21 @@ def _partition(move, parts):
     return changed, fixed
 
 
-def _pairs(move, frame, tol, affected_only):
+def _pairs(move, frame, tol, affected_only, against):
     parts = list(sweeps(move, frame))
     changed, fixed = _partition(move, parts) if affected_only else (parts, [])
     if changed:
         tree = _Tree(changed)
+        if against is not None:
+            fixed_tree = _Tree([Sweep(p, p) for p in roots(against, frame=frame)])
+            yield from _candidates(tree, fixed_tree, tol)
+            return
         yield from _candidates(tree, tree, tol)
         if fixed:
             yield from _candidates(tree, _Tree(fixed), tol)
 
 
-def check_collisions(move, tolerance, max_pairs, max_depth, max_probes, affected_only):
+def check_collisions(move, tolerance, max_pairs, max_depth, max_probes, affected_only, against):
     if (
         np.ndim(tolerance)
         or np.iscomplexobj(tolerance)
@@ -93,6 +111,11 @@ def check_collisions(move, tolerance, max_pairs, max_depth, max_probes, affected
     budget = count(max_pairs, "max_pairs")
     depth = count(max_depth, "max_depth")
     frame = move._owner._origin
+    if against is not None:
+        selection(against, None)
+        if against is move._owner:
+            raise ValueError("omit against for a self query")
+        frame = common_frame(move._owner, against)
     if not isinstance(affected_only, (bool, np.bool_)):
         raise TypeError("affected_only must be boolean")
     limit = count(max_probes, "max_probes")
@@ -100,23 +123,29 @@ def check_collisions(move, tolerance, max_pairs, max_depth, max_probes, affected
     witnesses = []
     issues = []
     checked = 0
-    for a, b in _pairs(move, frame, tol, affected_only):
-        if a is b or shared_boundary(a.start, b.start) is not None:
+
+    def result(truncated):
+        return CollisionCheck(
+            tuple(issues),
+            checked,
+            truncated,
+            tol,
+            tuple(witnesses),
+            probes,
+            affected_only,
+            ref(move),
+            ref(against) if against is not None else None,
+            getattr(against, "_revision", None),
+        )
+
+    for a, b in _pairs(move, frame, tol, affected_only, against):
+        if against is None and (a is b or shared_boundary(a.start, b.start) is not None):
             continue
         pending = [(a, b, (0.0, 1.0))]
         while pending:
             a, b, parent = pending.pop()
             if checked >= budget:
-                return CollisionCheck(
-                    tuple(issues),
-                    checked,
-                    True,
-                    tol,
-                    tuple(witnesses),
-                    probes,
-                    affected_only,
-                    ref(move),
-                )
+                return result(True)
             checked += 1
             interval = times(a, b, tol, parent)
             if interval is None:
@@ -132,6 +161,4 @@ def check_collisions(move, tolerance, max_pairs, max_depth, max_probes, affected
                 pending.extend((x, y, interval) for x, y in reversed(children))
             else:
                 issues.append(CollisionIssue(a.box(frame), b.box(frame), interval))
-    return CollisionCheck(
-        tuple(issues), checked, False, tol, tuple(witnesses), probes, affected_only, ref(move)
-    )
+    return result(False)

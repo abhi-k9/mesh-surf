@@ -22,6 +22,10 @@ def plates(dz=2, *, gap=1):
     return plan_control_moves(s, {i: [0, 0, dz] for i in range(4)}, relative=True)
 
 
+def translate(s, dz):
+    return plan_control_moves(s, {i: [0, 0, dz] for i in s.control_points}, relative=True)
+
+
 class SweepTests(unittest.TestCase):
     def test_world_bounds(self):
         s = square()
@@ -156,3 +160,19 @@ class SweepTests(unittest.TestCase):
         self.assertTrue(r.affected_only and r.clear)
         with self.assertRaises(TypeError):
             p.check_collisions(affected_only=1)
+
+    def test_stationary_obstacle(self):
+        obstacle = square()
+        translate(obstacle, 1).apply()
+        p = translate(square(), 2)
+        r = p.check_collisions(against=obstacle, max_probes=1)
+        self.assertFalse(r.self_query)
+        self.assertAlmostEqual(r.witnesses[0].fraction, 0.5)
+        q = p.scaled(0.25)
+        guard = q.check_collisions(against=obstacle)
+        self.assertTrue(guard.clear and guard.covers(q))
+        translate(obstacle, -1).apply()
+        with self.assertRaises(ValueError):
+            q.apply(collision_guard=guard)
+        with self.assertRaises(ValueError):
+            p.check_collisions(against=p._owner)
