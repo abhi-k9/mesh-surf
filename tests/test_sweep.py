@@ -454,3 +454,13 @@ class SweepTests(unittest.TestCase):
         p = translate(a, 0.03)
         self.assertTrue(p.check_collisions(against=b, tolerance=0.10).clear)
         self.assertFalse(p.check_collisions(against=b, tolerance=0.12).clear)
+
+    def test_glancing_corner_clearance(self):
+        a, b = square(), square()
+        plan_control_moves(b, {i: [1.16, 1.0, 0] for i in range(4)}, relative=True).apply()
+        p = plan_control_moves(a, {i: [0.16, -0.16, 0] for i in range(4)}, relative=True)
+        r = p.check_collisions(against=b, tolerance=0.1)
+        self.assertTrue(r.clear)
+        self.assertEqual(r.pairs_checked, 1)
+        r = p.check_collisions(against=b, tolerance=0.12, max_probes=1)
+        self.assertTrue(r.witnesses)
