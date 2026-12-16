@@ -317,3 +317,16 @@ class SweepTests(unittest.TestCase):
         for w in r.witnesses:
             self.assertNotEqual(w.contact.first.uv, w.contact.second.uv)
             self.assertAlmostEqual(w.fraction, 0.5)
+
+    def test_rotating_tangent_cones(self):
+        s = square()
+        p = plan_control_moves(
+            s, {i: [-3 * y, 3 * x, 0] for i, (x, y, z) in s.control_points.items()}
+        )
+        self.assertFalse(p.check_collisions(include_neighbors=True).clear)
+        self.assertTrue(p.check_collisions(include_neighbors=True, time_depth=4).clear)
+        q = plan_control_moves(
+            s, {i: [-3 * x, -3 * y, 0] for i, (x, y, z) in s.control_points.items()}
+        )
+        r = q.check_collisions(include_neighbors=True, time_depth=4)
+        self.assertTrue(any(w.interval[0] <= 0.25 <= w.interval[1] for w in r.unresolved))

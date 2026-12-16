@@ -59,7 +59,7 @@ def projection(lo, hi, n, origin):
 class Piece:
     """Spatial support and subdivision data. Never cached on the editable cage."""
 
-    def __init__(self, source, cell, nets, lo, hi, du, dv, depth, widths=None):
+    def __init__(self, source, cell, nets, lo, hi, du, dv, depth, widths, scales):
         self.source = source
         self.cell = cell
         self.nets = nets
@@ -69,6 +69,7 @@ class Piece:
         self.size = np.max(self.upper - self.lower)
         self.du, self.dv = du, dv
         self.widths = widths
+        self.scales = scales
 
     def box(self, frame=None):
         """Restore a query box to world coordinates, rounding outwards."""
@@ -162,6 +163,7 @@ def _pieces(sources, boxes, nets, depth, *, derivative_widths=False):
     # Tangent numerators differ from the true tangents by the positive
     # factor w. Normalize each cone with a single positive scalar.
     widths = []
+    scales = []
     if derivative_widths:
         denominator = Bounds(weight.lo.min(axis=1), weight.hi.max(axis=1))
 
@@ -180,6 +182,7 @@ def _pieces(sources, boxes, nets, depth, *, derivative_widths=False):
                 partial = t / denominator
                 widths.append(partial.hi - partial.lo + _EPS * partial.max_abs())
         scale = t.max_abs().max(axis=1, keepdims=True)
+        scales.append(scale[:, 0])
         t = t / np.where(scale > 0, scale, 1.0)
         return Bounds(t.lo - _EPS, t.hi + _EPS)
 
@@ -202,6 +205,7 @@ def _pieces(sources, boxes, nets, depth, *, derivative_widths=False):
             dv[i],
             depth[i] if isinstance(depth, np.ndarray) else depth,
             widths[i],
+            (scales[0][i], scales[1][i]),
         )
         for i, b in enumerate(boxes)
     )
