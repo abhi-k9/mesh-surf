@@ -19,3 +19,8 @@ directions perpendicular to the local tangent estimates. Project the
 coefficient boxes relative to a shared origin at both endpoints. A normal
 can change during the drag, so interpolating gaps measured along two
 different endpoint normals would be unsafe.
+
+Set `max_depth` to quarter ambiguous cells at both endpoints. A child
+inherits its parent's possible time interval. Depth is per side and
+`max_pairs` counts all narrow-phase visits including children. The default
+depth of zero keeps a first screen inexpensive.

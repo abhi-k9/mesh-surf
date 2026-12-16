@@ -35,7 +35,18 @@ class CollisionCheck:
         return not self.truncated and not self.unresolved
 
 
-def check_collisions(move, tolerance, max_pairs):
+def _split(a, b, depth):
+    # Spend refinement on the larger spatial footprint, ignoring travel.
+    def size(p):
+        return max(p.start.size, p.end.size) if p.start.depth < depth else -1
+
+    for p in sorted((a, b), key=size, reverse=True):
+        if size(p) >= 0 and p.children:
+            return [(c, b) if p is a else (a, c) for c in p.children]
+    return ()
+
+
+def check_collisions(move, tolerance, max_pairs, max_depth):
     if (
         np.ndim(tolerance)
         or np.iscomplexobj(tolerance)
@@ -45,6 +56,7 @@ def check_collisions(move, tolerance, max_pairs):
         raise ValueError("tolerance must be a finite nonnegative distance")
     tol = float(tolerance)
     budget = count(max_pairs, "max_pairs")
+    depth = count(max_depth, "max_depth")
     frame = move._owner._origin
     tree = _Tree(list(sweeps(move, frame)))
     issues = []
@@ -52,10 +64,18 @@ def check_collisions(move, tolerance, max_pairs):
     for a, b in _candidates(tree, tree, tol):
         if a is b or shared_boundary(a.start, b.start) is not None:
             continue
-        if checked >= budget:
-            return CollisionCheck(tuple(issues), checked, True, tol)
-        checked += 1
-        interval = times(a, b, tol)
-        if interval is not None:
-            issues.append(CollisionIssue(a.box(frame), b.box(frame), interval))
+        pending = [(a, b, (0.0, 1.0))]
+        while pending:
+            a, b, parent = pending.pop()
+            if checked >= budget:
+                return CollisionCheck(tuple(issues), checked, True, tol)
+            checked += 1
+            interval = times(a, b, tol, parent)
+            if interval is None:
+                continue
+            children = _split(a, b, depth)
+            if children:
+                pending.extend((x, y, interval) for x, y in reversed(children))
+            else:
+                issues.append(CollisionIssue(a.box(frame), b.box(frame), interval))
     return CollisionCheck(tuple(issues), checked, False, tol)
