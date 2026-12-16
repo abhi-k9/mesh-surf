@@ -537,3 +537,18 @@ class SweepTests(unittest.TestCase):
         self.assertGreater(refined.lower, coarse.lower)
         self.assertAlmostEqual(refined.lower, 0.25)
         self.assertAlmostEqual(refined.upper, 0.25)
+
+    def test_indexed_clearance(self):
+        from mesh_surf import CollisionIndex
+
+        fixture = plates()._owner
+        index = CollisionIndex(fixture, charts=[1])
+        p = translate(square(), 0.125)
+        self.assertAlmostEqual(p.clearance(fixture).upper, 0.0)
+        r = p.clearance(index, max_depth=1)
+        self.assertEqual(r.obstacle_charts, (1,))
+        self.assertAlmostEqual(r.lower, 0.875)
+        self.assertAlmostEqual(r.upper, 0.875)
+        translate(fixture, 0.1).apply()
+        with self.assertRaisesRegex(ValueError, "stale"):
+            p.clearance(index)

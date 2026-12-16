@@ -6,7 +6,7 @@ from itertools import count as sequence
 from math import inf, isfinite
 
 from ._collision_witness import CollisionWitness, closest
-from ._collisions import _split
+from ._collisions import CollisionIndex, _split
 from ._intersect import _Tree
 from ._spatial import common_frame, count, roots, selection
 from ._sweep import Sweep, sweeps
@@ -23,6 +23,7 @@ class ClearanceBounds:
     pairs_checked: int
     truncated: bool
     max_gap: float
+    obstacle_charts: tuple[int, ...] | None
 
     @property
     def converged(self):
@@ -38,18 +39,27 @@ def clearance(move, other, partner, max_pairs, max_depth, max_gap):
     target = float(max_gap)
     if not isfinite(target) or target < 0:
         raise ValueError("max_gap must be finite and nonnegative")
+    index = other if isinstance(other, CollisionIndex) else None
+    if index is not None:
+        if index.stale:
+            raise ValueError("stale collision index")
+        other = index._surface
     selection(other, None)
     if move._owner is other:
         raise ValueError("expected two distinct surfaces")
     budget = count(max_pairs, "max_pairs")
-    frame = common_frame(move._owner, other)
+    frame = index._frame if index is not None else common_frame(move._owner, other)
     first = _Tree(list(sweeps(move, frame)))
-    parts = (
-        list(sweeps(partner, frame))
-        if partner is not None
-        else [Sweep(p, p) for p in roots(other, frame=frame)]
-    )
-    second = _Tree(parts)
+    cache = {}
+    if index is not None:
+        second = index._tree
+    else:
+        parts = (
+            list(sweeps(partner, frame))
+            if partner is not None
+            else [Sweep(p, p) for p in roots(other, frame=frame)]
+        )
+        second = _Tree(parts)
     heap = []
     serial = sequence()
     upper = lower = inf
@@ -83,6 +93,8 @@ def clearance(move, other, partner, max_pairs, max_depth, max_gap):
         checked += 1
         if isinstance(a, _Tree):
             a, b = a.piece, b.piece
+            if index is not None:
+                b = index._local(b, cache)
         lb = max(lb, path_distance(a, b))
         if upper - lb <= target:
             lower = min(lower, lb)
@@ -97,4 +109,12 @@ def clearance(move, other, partner, max_pairs, max_depth, max_gap):
                 push(x, y, lb)
         else:
             lower = min(lower, lb)
-    return ClearanceBounds(min(lower, upper), upper, witness, checked, truncated, target)
+    return ClearanceBounds(
+        min(lower, upper),
+        upper,
+        witness,
+        checked,
+        truncated,
+        target,
+        index.charts if index is not None else None,
+    )
