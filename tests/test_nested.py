@@ -297,3 +297,18 @@ class NestedTests(unittest.TestCase):
         self.assertTrue(r.clear)
         self.assertEqual(calls.call_count, 6)
         self.assertEqual({c.args[1] for c in calls.call_args_list}, {(4, 2), (5, 2), (6, 2)})
+
+    def test_profile_work_counts(self):
+        m = translation(nested(1))
+        opts = {"allow_poles": True, "split_profiles": True}
+        r = m.check_motion(**opts)
+        self.assertTrue(r.split_profiles)
+        self.assertEqual(r.profile_boxes_added, 72)
+        self.assertEqual(r.boxes_checked, r.profile_boxes_added + len(m.affected_windows()))
+        self.assertEqual(r.profile_windows_skipped, 0)
+        small = m.check_motion(max_boxes=len(m.affected_windows()), **opts)
+        self.assertEqual(small.profile_boxes_added, 0)
+        self.assertEqual(small.profile_windows_skipped, 3)
+        for q in (m.scaled(0).check_motion(**opts), m.check_motion(max_boxes=1, **opts)):
+            self.assertTrue(q.split_profiles)
+            self.assertEqual(q.boxes_checked, 0)
