@@ -89,3 +89,5 @@ Each unresolved pair records a `reason`. For `interior` a single cell could not 
 Use `time_depth` with `include_neighbors=True` to bisect time before subdividing uncertain joins in space. Each visit counts against `max_pairs`. Restoring the relative magnitude of the endpoint tangent numerators matters when the cage rotates and changes size simultaneously.
 
 For strongly skewed moving tangent fans, a bounded minimum-norm iteration proposes additional separating directions. Each proposal must have strictly positive lower support on every complete generator box. Failure to find a direction leaves the join undecided.
+
+For repeated edits against the same obstacle, build `index = CollisionIndex(obstacle)` and pass `against=index`. The index uses the obstacle's local frame and stores only its root pieces and spatial tree. Adaptive subdivision remains query-local. Rebuild after any obstacle revision.

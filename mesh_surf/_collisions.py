@@ -1,5 +1,6 @@
 """Continuous broad and narrow phase for nonlocal spline contacts."""
 
+from copy import copy
 from dataclasses import dataclass, field
 from itertools import combinations_with_replacement
 from weakref import ref
@@ -117,7 +118,23 @@ def _partition(move, parts):
     return changed, fixed
 
 
-def _pairs(move, frame, tol, affected_only, against, partner):
+class CollisionIndex:
+    """Reusable stationary obstacle bounds tied to one surface revision."""
+
+    def __init__(self, surface):
+        selection(surface, None)
+        self._surface = surface
+        self._revision = surface._revision
+        self._frame = surface._origin
+        self._bounds = cage_bounds(surface, self._frame)
+        self._tree = _Tree([Sweep(p, p) for p in roots(surface, frame=self._frame)])
+
+    @property
+    def stale(self):
+        return self._surface._revision is not self._revision
+
+
+def _pairs(move, frame, tol, affected_only, against, partner, index):
     if against is not None:
         if move.stale or (partner is not None and partner.stale):
             raise ValueError("stale point move")
@@ -131,7 +148,7 @@ def _pairs(move, frame, tol, affected_only, against, partner):
 
         low, high = envelope(move)
         if partner is None:
-            bounds = cage_bounds(against, frame)
+            bounds = index._bounds if index is not None else cage_bounds(against, frame)
             bottom, top = bounds.lo, bounds.hi
         else:
             bottom, top = envelope(partner)
@@ -143,6 +160,15 @@ def _pairs(move, frame, tol, affected_only, against, partner):
         tree = _Tree(changed)
         if partner is not None:
             yield from _candidates(tree, _Tree(list(sweeps(partner, frame))), tol)
+            return
+        if index is not None:
+            # Keep adaptive descendants query-local, even over many drags.
+            cache = {}
+            for a, b in _candidates(tree, index._tree, tol):
+                if b not in cache:
+                    piece = copy(b.start)
+                    cache[b] = Sweep(piece, piece)
+                yield a, cache[b]
             return
         if against is not None:
             fixed_tree = _Tree([Sweep(p, p) for p in roots(against, frame=frame)])
@@ -175,12 +201,17 @@ def check_collisions(
     tol = float(tolerance)
     budget = count(max_pairs, "max_pairs")
     depth = count(max_depth, "max_depth")
+    index = against if isinstance(against, CollisionIndex) else None
+    if index is not None:
+        if index.stale:
+            raise ValueError("stale collision index")
+        against = index._surface
     frame = move._owner._origin
     if against is not None:
         selection(against, None)
         if against is move._owner:
             raise ValueError("omit against for a self query")
-        frame = common_frame(move._owner, against)
+        frame = index._frame if index is not None else common_frame(move._owner, against)
     if not isinstance(affected_only, (bool, np.bool_)):
         raise TypeError("affected_only must be boolean")
     if not isinstance(include_neighbors, (bool, np.bool_)):
@@ -212,7 +243,7 @@ def check_collisions(
             ref(partner) if partner is not None else None,
         )
 
-    for a, b in _pairs(move, frame, tol, affected_only, against, partner):
+    for a, b in _pairs(move, frame, tol, affected_only, against, partner, index):
         if (
             against is None
             and not include_neighbors
