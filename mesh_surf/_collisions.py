@@ -1,6 +1,7 @@
 """Continuous broad and narrow phase for nonlocal spline contacts."""
 
 from dataclasses import dataclass, field
+from itertools import combinations_with_replacement
 from weakref import ref
 
 import numpy as np
@@ -34,6 +35,7 @@ class CollisionCheck:
     witnesses: tuple[CollisionWitness, ...]
     probes: int
     affected_only: bool
+    include_neighbors: bool
     _plan: object = field(repr=False, compare=False)
 
     _obstacle: object = field(repr=False, compare=False)
@@ -91,6 +93,8 @@ def _split(a, b, depth):
     def size(p):
         return max(p.start.size, p.end.size) if p.start.depth < depth else -1
 
+    if a is b:
+        return list(combinations_with_replacement(a.children, 2)) if size(a) >= 0 else ()
     for p in sorted((a, b), key=size, reverse=True):
         if size(p) >= 0 and p.children:
             return [(c, b) if p is a else (a, c) for c in p.children]
@@ -129,7 +133,15 @@ def _pairs(move, frame, tol, affected_only, against, partner):
 
 
 def check_collisions(
-    move, tolerance, max_pairs, max_depth, max_probes, affected_only, against, partner=None
+    move,
+    tolerance,
+    max_pairs,
+    max_depth,
+    max_probes,
+    affected_only,
+    against,
+    partner=None,
+    include_neighbors=False,
 ):
     if (
         np.ndim(tolerance)
@@ -149,6 +161,10 @@ def check_collisions(
         frame = common_frame(move._owner, against)
     if not isinstance(affected_only, (bool, np.bool_)):
         raise TypeError("affected_only must be boolean")
+    if not isinstance(include_neighbors, (bool, np.bool_)):
+        raise TypeError("include_neighbors must be boolean")
+    if include_neighbors and against is not None:
+        raise ValueError("include_neighbors only applies to self queries")
     limit = count(max_probes, "max_probes")
     probes = 0
     witnesses = []
@@ -164,6 +180,7 @@ def check_collisions(
             tuple(witnesses),
             probes,
             affected_only,
+            include_neighbors,
             ref(move),
             ref(against) if against is not None else None,
             getattr(against, "_revision", None),
@@ -171,7 +188,11 @@ def check_collisions(
         )
 
     for a, b in _pairs(move, frame, tol, affected_only, against, partner):
-        if against is None and (a is b or shared_boundary(a.start, b.start) is not None):
+        if (
+            against is None
+            and not include_neighbors
+            and (a is b or shared_boundary(a.start, b.start) is not None)
+        ):
             continue
         pending = [(a, b, (0.0, 1.0))]
         while pending:
@@ -179,10 +200,13 @@ def check_collisions(
             if checked >= budget:
                 return result(True)
             checked += 1
-            interval = times(a, b, tol, parent)
+            shared = shared_boundary(a, b) if include_neighbors else None
+            if shared is True:
+                continue
+            interval = parent if shared is False else times(a, b, tol, parent)
             if interval is None:
                 continue
-            if probes < limit:
+            if shared is None and probes < limit:
                 probes += 1
                 hit = probe(a, b, interval, tol)
                 if hit is not None:
