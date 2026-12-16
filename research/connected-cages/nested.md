@@ -26,3 +26,27 @@ must fit the remaining `max_boxes` in full. Otherwise, the original
 rectangle stays in the queue and `budget_exhausted` is set. Every
 initial span counts as one box and `max_depth` counts further adaptive
 subdivision. The separate `allow_poles` choice still defaults to false.
+
+## Weighted triangle-center experiment
+
+Run `python research/connected-cages/nested.py --audit` with the package
+installed. Each new handle has a quarter of the previous radius. The
+test reduces the vertical edit by sixteen since spoke displacement is
+quadratic in distance near the singularity. It compares the projected
+area and normal bounds against a geometric grid on all three sectors.
+The minimum area ratio requested is 0.95. The maximum turn is 0.05 radians.
+
+| Handles | Motion boxes | Largest sampled turn | Upper bound | Affected pairs |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 75 | 0.000377 | 0.038321 | 23 |
+| 2 | 102 | 0.000419 | 0.024477 | 190 |
+| 5 | 237 | 0.000505 | 0.039047 | 753 |
+| 8 | 372 | 0.000510 | 0.040926 | 1638 |
+
+The contact check uses a model-space tolerance of 1e-12 and includes
+neighbors. A positive clearance requirement can exceed the spacing of
+two intrinsically disjoint cells near a singular pole. At 1e-8, a
+rigid translation of the eight-handle case has unresolved separation
+pairs. This is a reason to inspect the model tolerance, even if the
+orientation guard is clear. The bounds are numerical and can remain
+inconclusive under severe conditioning or very deep edits.
