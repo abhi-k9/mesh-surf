@@ -334,3 +334,21 @@ class PoleTests(unittest.TestCase):
         self.assertLess(r.normal_bound, 1.0)
         with self.assertRaises(ValueError):
             view.tessellate(allow_poles=True)
+
+    def test_cube_angle_refinement(self):
+        if __package__:
+            from .test_spline_mesh import cube
+            from .test_trim import whole
+        else:
+            from test_spline_mesh import cube
+            from test_trim import whole
+        m = whole(cube()).tessellate(
+            chord_tolerance=1.0,
+            normal_tolerance=0.5,
+            bound_normals=True,
+            allow_poles=True,
+            max_depth=4,
+        )
+        self.assertFalse(m.truncated)
+        self.assertLessEqual(m.normal_bound, 0.5)
+        self.assertTrue(np.all(m.normal_bounds >= m.normal_errors))
