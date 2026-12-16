@@ -153,11 +153,20 @@ class PointMove:
         """Bisect until a checked prefix is found or the step budget runs out."""
         return limit_collisions(self, steps, None, motion_limits=motion_limits, **options)
 
-    def limit_pair(self, other, *, steps=8, **options):
+    def limit_pair(
+        self, other, *, steps=8, first_motion_limits=None, second_motion_limits=None, **options
+    ):
         """Limit two synchronized moves to the same checked drag fraction."""
         if not isinstance(other, PointMove):
             raise TypeError("expected a second point move")
-        return limit_collisions(self, steps, other, **options)
+        return limit_collisions(
+            self,
+            steps,
+            other,
+            motion_limits=first_motion_limits,
+            partner_motion_limits=second_motion_limits,
+            **options,
+        )
 
     def check_motion(
         self, *, max_angle=np.pi / 2, min_area_ratio=0.0, max_depth=0, max_boxes=4096, max_probes=0

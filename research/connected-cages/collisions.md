@@ -152,3 +152,12 @@ A second audit samples a weighted mixed triangle–quad cage under the cubic, re
 checks both conditions on each candidate. The returned `motion` report
 belongs to the selected prefix. `limited.apply()` revalidates both guards
 before writing. Motion box budgets apply separately on each trial.
+
+`first.limit_pair(second, first_motion_limits={}, second_motion_limits={"min_area_ratio": 0.5})`
+applies default orientation checks to the first move and requires the
+second to retain more than half of its initial signed projected area.
+Omit either dictionary to skip that local check. `motion` and
+`partner_motion` refer to the returned plans. `limited.clear` accounts
+for the cross-surface check and both requested orientation checks.
+`limited.apply()` enforces these together and accepts additional travel
+and residual limits on either plan.

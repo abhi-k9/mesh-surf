@@ -634,3 +634,26 @@ class SweepTests(unittest.TestCase):
         self.assertTrue(limited.motion.covers(limited.move))
         limited.apply()
         self.assertTrue(p.stale)
+
+    def test_combined_paired_limit(self):
+        a, b = square(), square()
+        translate(b, 2).apply()
+        p = translate(a, 0.5)
+        q = plan_control_moves(
+            b, {i: [-2 * x, 0, -0.5] for i, (x, y, z) in b.control_points.items()}, relative=True
+        )
+        combined = p.limit_pair(
+            q, first_motion_limits={}, second_motion_limits={"min_area_ratio": 0.5}
+        )
+        self.assertTrue(combined.clear)
+        self.assertTrue(combined.motion.covers(combined.move))
+        self.assertTrue(combined.partner_motion.covers(combined.partner))
+        self.assertEqual(combined.fraction, 63 / 256)
+        self.assertEqual(combined.rejected_fraction, 0.25)
+        with self.assertRaisesRegex(ValueError, "already supplied"):
+            combined.apply(second_limits={"guard": None})
+        with self.assertRaises(RefinementError):
+            combined.apply(first_limits={"max_motion": 0.01})
+        self.assertFalse(p.stale or q.stale)
+        combined.apply()
+        self.assertTrue(p.stale and q.stale)
