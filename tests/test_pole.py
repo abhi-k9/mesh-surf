@@ -463,3 +463,24 @@ class PoleTests(unittest.TestCase):
         jet = s.derivatives(0, x, y)
         np.testing.assert_array_equal(f.du, jet.du)
         np.testing.assert_array_equal(f.dv, jet.dv)
+
+    def test_intrinsic_pole_sites(self):
+        from mesh_surf import CubicPole
+
+        if __package__:
+            from .test_spline_mesh import cube
+        else:
+            from test_spline_mesh import cube
+        s = cage()
+        (p,) = s.poles
+        self.assertEqual(p, CubicPole("face", 1, ((4, 1, 1), (5, 1, 1), (6, 1, 1))))
+        s.insert_face_point(p.index)
+        self.assertEqual(s.poles, (p,))
+        self.assertEqual(cage("regular").poles, ())
+        self.assertEqual(cage("g2").poles, ())
+        s = cube()
+        self.assertEqual([p.index for p in s.poles], list(range(8)))
+        for p in s.poles:
+            self.assertEqual((p.kind, p.valence), ("vertex", 3))
+            for site in p.sites:
+                np.testing.assert_allclose(s.point(*site), s.point(*p.sites[0]), atol=1e-14)
