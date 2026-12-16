@@ -43,7 +43,7 @@ On a quad-only cage, `charts(face)` returns one unit square. Its corners follow 
 | Task | Method and limits |
 | --- | --- |
 | Evaluate | `point(chart,u,v)`, `normal(...)` and `derivatives(...)` accept broadcastable arrays. The five analytic partials use chart coordinates. At interior knots `side="-+"` takes the lower u and upper v side. Select a chart on the desired side of a cage crease. |
-| Edit the cage | `control_points` and `weights` give snapshots by ID. Use `set_control_point` and `set_weight` with positive weights. `basis(chart,u,v)` returns rational influence at one site. `control_charts(id)` gives conservative support and `chart_hull(chart)` returns points bounding the chart by their convex hull. |
+| Edit the cage | `control_points` and `weights` give snapshots by ID. Use `set_control_point` and `set_weight` with positive weights. `basis(chart,u,v)` returns rational influence at one site. `control_charts(id)` lists incident charts, `control_windows(id)` gives a finer UV cover and `chart_hull(chart)` returns points bounding the chart by their convex hull. |
 | Add one handle | `insert_vertex_point(i)`, `insert_edge_point(i,j)` and `insert_face_point(f)` preserve the current surface. Repeat at the same site to shrink the radius by four per insertion. Only two of these added handles can contribute at once at that site. |
 | Change a cage join | `set_crease(i,j)` adds one shared, tapered C⁰ mode. Moving it can separate the normals. `set_crease(i,j,False,tolerance=...)` retires it if the conservative position bound fits the model-space tolerance. The default is zero. Boundary edges are one-sided. |
 
@@ -108,6 +108,10 @@ Use `editor.plan_normal(distances, side="++")` for a signed distance along each 
 The [direct editing study](research/connected-cages/drag.md) compares the prepared solver with a separate least-squares solve and measures the response between pins.
 
 ### Check a proposed drag
+
+Use `surface.control_windows(id)` to highlight the regions a handle can change before planning a move. Each `MoveWindow` has a `chart` (None on a panel) and closed `bounds` in native coordinates `(u0, u1, v0, v1)`. The rectangles conservatively enclose the basis support. Use `basis` for the actual influence at a point. Query again after refinement or changing creases.
+
+Call `move.affected_windows()` for the combined footprint of a proposed move. It skips unchanged controls, counts shared interiors once and returns an empty tuple for a no-op.
 
 Inspect `move.frame(*site, side="++")` to evaluate the proposed position, tangents and oriented normal, including at arrays of parameters. The preview keeps the original cage and its cached geometry intact.
 
@@ -255,7 +259,11 @@ from mesh_surf import plan_control_moves
 
 outer = cage.insert_face_point(pole.index)
 inner = cage.insert_face_point(pole.index)
+footprint = cage.control_windows(inner)
+assert len(footprint) == 3
+assert all(w.bounds == (15 / 16, 1, 15 / 16, 1) for w in footprint)
 drag = plan_control_moves(cage, {inner: [0, 0, 1e-6]}, relative=True)
+assert drag.affected_windows() == footprint
 checked = drag.limit_collisions(
     include_neighbors=True,
     affected_only=True,

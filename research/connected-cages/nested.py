@@ -33,7 +33,16 @@ def audit():
         # The corner is quadratic in spoke distance. Shrink the edit
         # by sixteen when shrinking the profile radius by four.
         move = plan_control_moves(s, {h: [0, 0, 1e-5 * 16.0 ** (1 - level)]}, relative=True)
-        report = move.check_motion(**opts, max_angle=0.05, min_area_ratio=0.95)
+        footprint = s.control_windows(h)
+        assert move.affected_windows() == footprint
+        assert {w.chart for w in footprint} == {f for f, _, _ in s.poles[0].sites}
+        start = 1 - 4.0 ** (-level)
+        for f, bounds in footprint:
+            assert bounds == (start, 1, start, 1)
+            assert s.basis(f, start, 1).get(h, 0) == 0
+            assert s.basis(f, (start + 1) / 2, 1)[h] > 0
+        report = move.check_motion(**opts, max_angle=0.05, min_area_ratio=0.95, max_boxes=48)
+        assert report.boxes_checked == 48
         assert report.clear and not report.budget_exhausted
         grid = 1 - np.r_[0.0, np.geomspace(1e-10, 0.5, 60)]
         u, v = grid[:, None], grid

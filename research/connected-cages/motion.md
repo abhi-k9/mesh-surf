@@ -8,7 +8,21 @@ Use `r = move.fold_sample(*site)`. With weights fixed the tangents vary linearly
 
 `move.affected_windows()` covers all potentially affected panel cells or connected chart sectors. Shared IDs contribute every incident chart. The result can include unchanged points, including outer edges of supports. A no-op returns an empty tuple.
 
-Compact chart handles contribute just their incident knot cells. This excludes the extraordinary corners when only central controls move. A larger affected base sector already covers the local cells inside it.
+Locally refined chart handles contribute their incident knot cells.
+A moving base control or crease can cover a whole sector. A smooth
+handle contributes the support of its profile. Each deeper profile
+has one quarter of the previous radius. When a deeper handle exists,
+the older basis is a difference of profiles. Both are constant on
+the inner sixteenth of the older radius, so that core stays fixed.
+The motion check can test the remaining band without admitting the
+singular point at its center.
+
+At regularized and G2 corners the spoke map can expand the preimage
+of a profile. Use the conservative shear bounds in `_support.py` and
+remove duplicate interiors before assigning motion boxes. For contact
+checks, retain an entire native cell whenever it overlaps a moving
+window in positive area. The window and the cell can have different
+sizes. See the [weighted mixed-cage experiment](nested.md).
 
 At fixed weights the entire displacement field uses the original rational basis. `move.offset_derivatives(*site)` evaluates this field and its first and second partials directly. Its `point` component is the XYZ displacement. This avoids subtracting nearly equal world positions.
 
