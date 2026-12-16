@@ -38,3 +38,5 @@ Run `OPENBLAS_NUM_THREADS=1 PYTHONPATH=. python research/connected-cages/jet_edi
 Fixing the tangent plane alone leaves curvature free. Locking all derivatives through second order increases drift at this nearby site. Adding a pin suppresses that drift while keeping a comparable global position bound. This is one weighted example. A denser set of pins may exhaust independent degrees of freedom.
 
 Mix `ControlConstraint(control_id)` with `JetConstraint` rows to prescribe handle motion while other available controls compensate for a fixed surface frame. Both accept absolute or relative XYZ requests. Supplying only the directly moved controls to `controls` can make the requested compensation impossible.
+
+Consistency checks use separate XYZ scales within each independent solve. For instance, a large vertical movement cannot hide two conflicting small horizontal requests at a duplicate site. Use the per-row physical residual limits as well when requests along one axis differ greatly in magnitude.

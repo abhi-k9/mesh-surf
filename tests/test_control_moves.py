@@ -11,6 +11,7 @@ from mesh_surf import (
     RefinementError,
     SplinePanel,
     plan_control_moves,
+    plan_point_moves,
 )
 from mesh_surf._motion import displacement
 
@@ -116,3 +117,13 @@ class ControlMoveTests(unittest.TestCase):
         w = p.check_motion(max_angle=0, max_probes=1).witness
         self.assertEqual(w.reason, "angle")
         self.assertAlmostEqual(w.value / dz, np.sqrt(2) / 6, places=12)
+
+    def test_large_z_change_cannot_mask_conflicting_x_requests(self):
+        s = panel()
+        sites = [(0.3, 0.4), (0.6, 0.7), (0.6, 0.7)]
+        offsets = [[0, 0, 1e7], [1e-5, 0, 0], [0, 0, 0]]
+        with self.assertRaisesRegex(RefinementError, "incompatible"):
+            plan_point_moves(s, sites, offsets, relative=True)
+        offsets[-1] = offsets[1]
+        p = plan_point_moves(s, sites, offsets, relative=True)
+        self.assertAlmostEqual(p.offset_at(*sites[1])[0], 1e-5, places=15)

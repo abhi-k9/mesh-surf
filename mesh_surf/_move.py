@@ -263,7 +263,11 @@ class _Block:
             return
         rhs = d / self.scale
         motion = self.inverse @ rhs
-        if np.max(abs(self.matrix @ motion - rhs)) > 1e-10 * np.max(abs(rhs)):
+        # Solve the three coordinates independently. A large displacement
+        # on one axis must not mask an inconsistent request on another.
+        miss = np.max(abs(self.matrix @ motion - rhs), axis=0)
+        scale = np.max(abs(rhs), axis=0)
+        if np.any(miss > 1e-10 * scale):
             raise RefinementError("incompatible or ill-conditioned point constraints")
         moves.update(zip(self.ids, motion * self.freedom[:, None]))
 
