@@ -66,3 +66,16 @@ a known cubic singularity independently of the requested policy.
 `view.tessellate(normal_tolerance=1.0, bound_normals=True, allow_poles=True)` enables limiting-angle enclosures for trimmed cubic meshes. With the strict default, a known zero-rank corner still reports `singular_parameter`. Inspect `reason` and `normal_bound` on every mesh.
 
 `synchronize_trims` and `tessellate_to_properties` accept the same `allow_poles` option together with `bound_normals=True`. The option applies to both synchronized sides or all passes in a physical tolerance search. It leaves chord, gap and physical error thresholds unchanged.
+
+## Aiming a shared normal
+
+The audit rotates the central tangent plane of each weighted fan toward
+a unit target obtained by adding (0.01, 0.01, 0) to its initial normal
+and renormalizing. It holds the point fixed and compares the target
+across every incident chart. It also samples each half-cell on a
+logarithmic grid including both spokes, checks the angle against the
+initial cone and compares endpoint turn with the whole-drag bound.
+All six cases require a projected area ratio above 0.95 and a turn
+below 0.1 radians with at most one level of spatial subdivision.
+A separate drag that collapses midway must fail both motion and
+self-contact checks.
