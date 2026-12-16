@@ -509,3 +509,21 @@ class PoleTests(unittest.TestCase):
         np.testing.assert_allclose(n / np.linalg.norm(n, axis=1, keepdims=True), f.normal)
         self.assertEqual(s.tangent_frame(0, [], 0).at_pole.shape, (0,))
         self.assertFalse(cage("regular").tangent_frame(4, 1, 1).at_pole)
+
+    def test_trim_and_move_tangents(self):
+        if __package__:
+            from .test_trim import plane, whole
+        else:
+            from test_trim import plane, whole
+        for s, site in [(cage(), (4, [1, 0.5], 1)), (plane(), ([0, 0.5], 1))]:
+            view = whole(s)
+            frame = view.tangent_frame(*site)
+            np.testing.assert_array_equal(frame.at_pole, [len(site) == 3, False])
+            m = shift(s)
+            new = m.tangent_frame(*site)
+            m.apply()
+            for a, b in zip(new, s.tangent_frame(*site), strict=True):
+                np.testing.assert_allclose(a, b)
+            for old in (view, m):
+                with self.assertRaisesRegex(ValueError, "stale"):
+                    old.tangent_frame(*site)

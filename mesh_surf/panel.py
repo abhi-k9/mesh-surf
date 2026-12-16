@@ -6,7 +6,14 @@ from operator import index
 import numpy as np
 
 from ._basis_jet import panel_jet
-from ._bezier import BezierCell, Derivatives, SurfaceFrame, bernstein, evaluate
+from ._bezier import (
+    BezierCell,
+    Derivatives,
+    SurfaceFrame,
+    TangentFrame,
+    bernstein,
+    evaluate,
+)
 from ._coarsen import coarsen
 from ._curvature import principal_curvatures, shape_operator
 from ._diagnostics import diagnostics
@@ -282,6 +289,11 @@ class SplinePanel:
         """
         point, du, dv = self._evaluate(u, v, side, 1)
         return SurfaceFrame(point, du, dv, unit_normal(du, dv))
+
+    def tangent_frame(self, u, v, *, side="++"):
+        """Panel tangents are always native. A collapsed frame still raises."""
+        frame = self.frame(u, v, side=side)
+        return TangentFrame(*frame, np.zeros(frame.point.shape[:-1], bool))
 
     def derivatives(self, u, v, *, side="++"):
         """Position and first and second partials, in the original knot coordinates."""
