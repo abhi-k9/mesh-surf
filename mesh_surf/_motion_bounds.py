@@ -452,42 +452,61 @@ class LimitedMove:
         return self.move.apply(guard=self.check, **limits)
 
 
+class MotionBudget:
+    """Per-search work allowance and one geometry snapshot per moving cage."""
+
+    def __init__(self, total):
+        self.limit = None if total is None else count(total, "total_boxes")
+        if self.limit == 0:
+            raise ValueError("total_boxes must be positive")
+        self.checked = 0
+        self.blocked = False
+        self.sources = {}
+
+    @property
+    def exhausted(self):
+        return self.blocked or self.checked == self.limit
+
+    def check(self, move, limits):
+        if limits is None:
+            return None
+        source = self.sources.setdefault(id(move._owner), {})
+        room = None if self.limit is None else self.limit - self.checked
+        report = check_motion(move, source, _remaining=room, **limits)
+        self.checked += report.boxes_checked
+        if (
+            room is not None
+            and room < count(limits.get("max_boxes", 4096), "max_boxes")
+            and report.budget_exhausted
+            and not report.clear
+        ):
+            self.blocked = True
+        return report
+
+
 def limit_motion(move, steps, total_boxes=None, **options):
     steps = count(steps, "steps")
-    per_trial = count(options.get("max_boxes", 4096), "max_boxes")
-    if total_boxes is not None:
-        total_boxes = count(total_boxes, "total_boxes")
-        if total_boxes < 1:
-            raise ValueError("total_boxes must be positive")
-        options["max_boxes"] = min(per_trial, total_boxes)
-    source = {}
-    full = check_motion(move, source, **options)
-    total = full.boxes_checked
+    budget = MotionBudget(total_boxes)
+    full = budget.check(move, options)
     if full.clear:
-        return LimitedMove(move, full, 1.0, None, 1, total)
+        return LimitedMove(move, full, 1.0, None, 1, budget.checked)
     left, right = 0.0, 1.0
     best = move.scaled(0.0)
-    guard = check_motion(best, source, **options)
+    guard = budget.check(best, options)
     trials = 1
-    limited = total_boxes is not None and total_boxes < per_trial and full.budget_exhausted
+    limited = False
     for _ in range(steps):
-        if total_boxes is not None:
-            remaining = total_boxes - total
-            if remaining == 0 or limited:
-                limited = True
-                break
-            options["max_boxes"] = min(per_trial, remaining)
+        if budget.exhausted:
+            limited = True
+            break
         mid = 0.5 * (left + right)
         if not left < mid < right:
             break
         trial = move.scaled(mid)
-        report = check_motion(trial, source, **options)
-        total += report.boxes_checked
-        if total_boxes is not None and options["max_boxes"] < per_trial and report.budget_exhausted:
-            limited = True
+        report = budget.check(trial, options)
         trials += 1
         if report.clear:
             best, guard, left = trial, report, mid
         else:
             right = mid
-    return LimitedMove(best, guard, left, right, trials, total, limited)
+    return LimitedMove(best, guard, left, right, trials, budget.checked, limited or budget.blocked)
