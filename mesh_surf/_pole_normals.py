@@ -50,20 +50,22 @@ def relative_bound(h, d, corner):
     """Bound orientation on the punctured cell, including all approach paths."""
     if h.shape != (4, 4, 4) or not np.array_equal(h[..., 3], d[..., 3]) or np.min(h[..., 3]) <= 0:
         return None
-    i, j = corner
-    for z in (h, d):
-        local = z[:: (-1 if i else 1), :: (-1 if j else 1)]
-        if not np.all(local[:2, :2] == local[0, 0]):
-            return None
+    if corner is not None:
+        i, j = corner
+        for z in (h, d):
+            local = z[:: (-1 if i else 1), :: (-1 if j else 1)]
+            if not np.all(local[:2, :2] == local[0, 0]):
+                return None
     size = max(abs(h[..., :3]).max(), abs(d[..., :3]).max())
     if not size > 0:
         return None
     scale = np.array([size, size, size, h[..., 3].max()])
     n, a, b = normal_path(h / scale, d / scale)
     live = np.ones(n.shape[:2], bool)
-    oriented = live[:: (-1 if i else 1), :: (-1 if j else 1)]
-    oriented[:3, 0] = False
-    oriented[0, :3] = False
+    if corner is not None:
+        oriented = live[:: (-1 if i else 1), :: (-1 if j else 1)]
+        oriented[:3, 0] = False
+        oriented[0, :3] = False
     n = n[live]
     pad = 32768 * np.finfo(float).eps
     lengths = np.hypot.reduce(n, axis=1)
