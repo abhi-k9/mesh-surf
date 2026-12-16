@@ -382,3 +382,15 @@ class PoleTests(unittest.TestCase):
             batch = normal_cones(cage(), [(0.5, 1, 0.5, 1)] * 8, chart=4, allow_poles=True)
         self.assertEqual(spy.call_count, 1)
         self.assertTrue(all(c.bounded for c in batch))
+
+    def test_narrow_pole_cones(self):
+        from mesh_surf import normal_cones
+
+        s = cage()
+        spans = (1e-4, 1e-8, 1e-12)
+        cones = normal_cones(s, [(1 - w, 1, 1 - w, 1) for w in spans], chart=4, allow_poles=True)
+        for c, w in zip(cones, spans, strict=True):
+            self.assertTrue(c.contains_pole)
+            self.assertLess(c.half_angle, 0.1 * w + 1e-7)
+            n = s.normal(4, 1, 1)
+            self.assertLessEqual(np.linalg.norm(np.cross(c.axis, n)), c.half_angle)
