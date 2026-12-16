@@ -35,3 +35,40 @@ def tangent_net(h, axis):
     chords = a[:, :3] * b[:, 3:] - b[:, :3] * a[:, 3:]
     terms = chords * factors[:, None]
     return np.column_stack([np.bincount(rows, w) for w in terms.T]).reshape(2 * p - 1, 2 * q + 1, 3)
+
+
+def generators(h, axis):
+    """Bound nonzero directions while requiring motion on each boundary line."""
+    if axis:
+        return generators(h.swapaxes(0, 1), 0)
+    p, q = h.shape[:2]
+    if p > 10 or q > 10 or p < 2 or q < 2 or np.min(h[..., 3]) <= 0:
+        return None
+    # Common positive scalings do not affect the directions. Work near
+    # the local origin even when the controls carry a large translation.
+    h = h / np.max(h[..., 3])
+    xyz = h[..., :3]
+    radius = abs(xyz).max()
+    if not radius or not np.isfinite(radius):
+        return None
+    h[..., :3] /= radius
+    net = tangent_net(h, 0)
+    lengths = np.hypot.reduce(net, axis=2)
+    live = lengths > 0
+    if not live[:, 0].any() or not live[:, -1].any():
+        return None
+    if not live.all():
+        # A floating-point cancellation is not evidence of a structural
+        # zero. Require identical homogeneous rows in every contributing pair.
+        i, j, rows, _ = _pairs(p - 1, q - 1)
+        check = np.logical_not(live.ravel()[rows])
+        flat = h.reshape(-1, 4)
+        if np.any(flat[i[check]] != flat[j[check]]):
+            return None
+    size = lengths[live, None]
+    error = 2048 * np.finfo(float).eps * p
+    if np.any(size <= error):
+        return None
+    rays = net[live] / size
+    margin = error / size
+    return rays - margin, rays + margin
