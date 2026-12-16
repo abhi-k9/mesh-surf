@@ -12,6 +12,7 @@ from mesh_surf import (
     SplinePanel,
     plan_control_moves,
 )
+from mesh_surf._motion import displacement
 
 if __package__:
     from .test_motion import square
@@ -95,3 +96,13 @@ class ControlMoveTests(unittest.TestCase):
         self.assertTrue(p.check_motion().clear)
         self.assertEqual(len(s._cells), 1)
         self.assertEqual(len(s.cells), 100)
+
+    def test_lazy_displacement(self):
+        x, y = np.mgrid[:12, :12]
+        s = SplinePanel(np.stack([x, y, 0 * x], axis=2), degree=2)
+        p = plan_control_moves(s, {0: [0, 0, 0.1]}, relative=True)
+        field = displacement(p)
+        self.assertEqual(len(field._values.cache), 0)
+        np.testing.assert_allclose(field.point(0, 0), [0, 0, 0.1])
+        self.assertEqual(len(field._values.cache), 9)
+        np.testing.assert_array_equal(p.frame(1, 1), s.frame(1, 1))
