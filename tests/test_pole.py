@@ -1,0 +1,42 @@
+"""Rational derivative hulls and injectivity at extraordinary vertices."""
+
+import unittest
+
+import numpy as np
+
+from mesh_surf import SplineMesh, plan_control_moves
+from mesh_surf._bezier import bernstein
+from mesh_surf._pole import tangent_net
+
+
+def cage(rule="cubic"):
+    return SplineMesh(
+        [(0, 0, 0), (1, 0, 0), (1, 1, 0.1), (0, 1, 0), (2, 0, 0.7)],
+        [(0, 1, 2, 3), (1, 4, 2)],
+        weights=[1, 0.8, 1.3, 0.75, 1],
+        corner_rule=rule,
+    )
+
+
+def shift(s, delta=(0, 0, 0.001)):
+    return plan_control_moves(s, {i: delta for i in s.control_points}, relative=True)
+
+
+class PoleTests(unittest.TestCase):
+    def test_product_partial(self):
+        rng = np.random.default_rng(251)
+        u, v = rng.random((2, 25))
+
+        def evaluate(h):
+            return np.einsum(
+                "ni,nj,ijk->nk", bernstein(u, h.shape[0] - 1), bernstein(v, h.shape[1] - 1), h
+            )
+
+        for p, q in [(1, 1), (2, 4), (3, 3), (5, 3)]:
+            h = rng.normal(size=(p + 1, q + 1, 4))
+            h[..., 3] = rng.uniform(0.1, 2.0, size=(p + 1, q + 1))
+            a = evaluate(h)
+            for axis, d in enumerate((p, q)):
+                b = evaluate(d * np.diff(h, axis=axis))
+                expected = b[:, :3] * a[:, 3:] - a[:, :3] * b[:, 3:]
+                np.testing.assert_allclose(evaluate(tangent_net(h, axis)), expected, atol=1e-13)
