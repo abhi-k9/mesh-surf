@@ -22,6 +22,7 @@ class CollisionLimit:
     budget_exhausted: bool = False
     motion: MotionCheck | None = None
     partner_motion: MotionCheck | None = None
+    boxes_checked: int = 0
 
     @property
     def clear(self):
@@ -67,11 +68,12 @@ def limit_collisions(
         total_pairs = count(total_pairs, "total_pairs")
 
     trials = 0
+    boxes = 0
     # Each owner has its own geometry even when the layouts match.
     first_source, second_source = {}, {}
 
     def test(scale):
-        nonlocal trials, total
+        nonlocal trials, total, boxes
         if total_pairs is not None:
             options["max_pairs"] = min(per_trial, total_pairs - total)
         first = move.scaled(scale)
@@ -92,8 +94,18 @@ def limit_collisions(
         )
         trials += 1
         total += check.pairs_checked
+        boxes += sum(r.boxes_checked for r in (local, remote) if r is not None)
         return CollisionLimit(
-            first, check, scale, None, trials, total, second, motion=local, partner_motion=remote
+            first,
+            check,
+            scale,
+            None,
+            trials,
+            total,
+            second,
+            motion=local,
+            partner_motion=remote,
+            boxes_checked=boxes,
         )
 
     full = test(1.0)
@@ -131,5 +143,10 @@ def limit_collisions(
         if hi - lo <= 2.0 ** -min(steps, 1075):
             break
     return replace(
-        best, rejected_fraction=hi, trials=trials, pairs_checked=total, budget_exhausted=stopped
+        best,
+        rejected_fraction=hi,
+        trials=trials,
+        pairs_checked=total,
+        boxes_checked=boxes,
+        budget_exhausted=stopped,
     )

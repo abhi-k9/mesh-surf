@@ -677,3 +677,8 @@ class SweepTests(unittest.TestCase):
             self.assertEqual(sum(c.args[0] is source for c in calls.call_args_list), 1)
         self.assertEqual(r.motion, r.move.check_motion())
         self.assertEqual(r.partner_motion, r.partner.check_motion(min_area_ratio=0.5))
+        # Only the zero trial has no affected windows on these two single-cell panels.
+        self.assertEqual(r.boxes_checked, 2 * (r.trials - 1))
+        self.assertEqual(p.limit_pair(q).boxes_checked, 0)
+        single = q.limit_collisions(against=a, steps=5, motion_limits={"min_area_ratio": 0.5})
+        self.assertEqual(single.boxes_checked, single.trials - 1)
