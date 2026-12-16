@@ -630,3 +630,14 @@ class PoleTests(unittest.TestCase):
                 self.assertEqual(c.boxes_checked, 21)
                 self.assertEqual(spy.call_count, i + 1)
                 s.set_weight(1, 1.04)
+
+    def test_skip_known_rank_zero_intervals(self):
+        from unittest.mock import patch
+
+        from mesh_surf import normal_cones
+
+        with patch("mesh_surf._normal_cone._enclose", side_effect=AssertionError):
+            windows = [(0.5, 1, 0.5, 1)] * 2
+            for allow in (False, True):
+                batch = normal_cones(cage(), windows, chart=4, allow_poles=allow)
+                self.assertTrue(all(c.contains_pole and c.bounded == allow for c in batch))

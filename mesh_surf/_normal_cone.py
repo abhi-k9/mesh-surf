@@ -6,7 +6,7 @@ import numpy as np
 
 from ._angles import unit_direction
 from ._cell_bounds import native_cells
-from ._normal_bounds import _enclose, pole_angles, singular_corners
+from ._normal_bounds import _enclose, pole_angles
 from ._spatial import count, selection
 from .panel import SplinePanel
 
@@ -54,21 +54,35 @@ def _window(surface, bounds, chart):
 
 
 def _singular(surface, chart, boxes):
-    # Complete the four corner addresses from each low/high pair.
-    return singular_corners(
-        surface,
-        chart,
-        np.concatenate((boxes, np.stack((boxes[:, 0:2, 0], boxes[:, ::-1, 1]), axis=2)), axis=1),
-    )
+    mask = np.zeros(len(boxes), bool)
+    if chart is not None:
+        from ._fan import CORNERS
+
+        for k, (x, y) in enumerate(CORNERS):
+            if (chart, k) in surface._singular:
+                mask |= (boxes[:, x, 0] == x) & (boxes[:, y, 1] == y)
+    return mask
+
+
+def _ordinary(cells, boxes, axes, poles):
+    """Skip tangent intervals at known rank-zero sites."""
+    if not poles.any():
+        return _enclose(cells, boxes, axes)
+    result = np.full(len(boxes), np.inf)
+    regular = np.logical_not(poles)
+    if regular.any():
+        result[regular] = _enclose(cells, boxes[regular], axes[regular])
+    return result
 
 
 def _refine_cone(cells, axis, low, high, depth, budget, target, poles=None):
     parents = {}
 
     def enclose(block, directions):
-        result = _enclose(cells, block, directions)
-        if poles is not None:
-            pole_angles(*poles, cells, block, directions, result, parents=parents)
+        if poles is None:
+            return _enclose(cells, block, directions)
+        result = _ordinary(cells, block, directions, _singular(*poles, block))
+        pole_angles(*poles, cells, block, directions, result, parents=parents)
         return result
 
     boxes = np.array([[low, high]])
@@ -186,14 +200,11 @@ def normal_cones(surface, windows, *, chart=None, direction=None, allow_poles=Fa
             axes = surface.normal(*args, *centers.T)
         else:
             axes = np.broadcast_to(fixed, (len(boxes), 3))
-        with np.errstate(all="ignore"):
-            angles = _enclose(cells, boxes, axes)
         poles = _singular(surface, chart, boxes)
-        if allow_poles:
-            with np.errstate(all="ignore"):
+        with np.errstate(all="ignore"):
+            angles = _ordinary(cells, boxes, axes, poles)
+            if allow_poles:
                 pole_angles(surface, chart, cells, boxes, axes, angles, parents=parents)
-        else:
-            angles[poles] = np.inf
         result.extend(
             NormalCone(
                 chart, tuple(box.tolist()), tuple(axis.tolist()), float(a), contains_pole=bool(pole)
