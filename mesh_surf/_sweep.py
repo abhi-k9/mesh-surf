@@ -8,6 +8,7 @@ import numpy as np
 from ._bounds import Bounds
 from ._fan import CORNERS
 from ._motion import panel_ids, preview
+from ._pole import generators
 from ._spatial import _EPS, SurfaceBox, roots
 from .panel import SplinePanel
 
@@ -24,6 +25,46 @@ def checked_range(query):
             raise ValueError("swept geometry exceeds floating-point range") from exc
 
     return checked
+
+
+class _Section:
+    """Subinterval tangent cones with optional polynomial endpoint nets."""
+
+    def __init__(self, sweep, interval, du, dv):
+        self.source, self.cell = sweep.source, sweep.cell
+        self.du, self.dv = du, dv
+        self._sweep = sweep
+        self._interval = interval
+
+    def _at(self, t):
+        a, b = self._sweep.start, self._sweep.end
+        if a.source.details or b.source.details:
+            return a if t == 0 else b if t == 1 else (a if a.source.details else b)
+        h = (1 - t) * a.nets[0, 0] + t * b.nets[0, 0]
+        return SimpleNamespace(source=self.source, nets={(0, 0): h})
+
+    @cached_property
+    def start(self):
+        return self._at(self._interval[0])
+
+    @cached_property
+    def end(self):
+        return self._at(self._interval[1])
+
+    @cached_property
+    def chord_cone(self):
+        if self.start.source.details or self.end.source.details:
+            return self
+
+        def field(axis, original):
+            rays = [generators(p.nets[0, 0], axis) for p in (self.start, self.end)]
+            if any(r is None for r in rays):
+                return original
+            return Bounds(*(np.vstack(z) for z in zip(*rays)))
+
+        return SimpleNamespace(
+            source=self.source, cell=self.cell, du=field(0, self.du), dv=field(1, self.dv)
+        )
 
 
 class Sweep:
@@ -85,9 +126,7 @@ class Sweep:
             matrix = np.column_stack(((1 - t) * (x / common), t * (y / common)))
             return Bounds(matrix @ g.lo - _EPS, matrix @ g.hi + _EPS)
 
-        return SimpleNamespace(
-            source=self.source, cell=self.cell, du=tangent(self.du, 0), dv=tangent(self.dv, 1)
-        )
+        return _Section(self, interval, tangent(self.du, 0), tangent(self.dv, 1))
 
     @cached_property
     def children(self):
