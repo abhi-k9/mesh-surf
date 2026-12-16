@@ -297,7 +297,22 @@ def check_motion(
         for d in move._owner._in_cell.get((f, k), ())
     )
     overlay = delta if nested else None
-    key = charts, ids, overlay
+    changes = native_cells(
+        delta,
+        charts,
+        delta._origin,
+        second_order=False,
+        panel_ids=ids,
+        overlay=move._owner if nested else None,
+    )
+    # Cache just one source snapshot. A shorter trial can round a
+    # displacement to zero and change the common subdivision.
+    layout = (
+        tuple(roots.tobytes() for chart in charts for roots, _, _ in changes[chart])
+        if nested
+        else None
+    )
+    key = charts, ids, layout
     if key not in source:
         source.clear()
         source[key] = native_cells(
@@ -308,17 +323,7 @@ def check_motion(
             panel_ids=ids,
             overlay=overlay,
         )
-    fields = (
-        source[key],
-        native_cells(
-            delta,
-            charts,
-            delta._origin,
-            second_order=False,
-            panel_ids=ids,
-            overlay=move._owner if nested else None,
-        ),
-    )
+    fields = source[key], changes
     issues = []
     lower, upper = 1.0, 0.0
     checked = len(windows)
