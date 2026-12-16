@@ -336,7 +336,6 @@ def _groups(
     *,
     panel_ids=None,
     overlay=None,
-    sectors=None,
     support=None,
 ):
     """Snapshot the current cell nets, local knots and active handle changes."""
@@ -367,7 +366,7 @@ def _groups(
         for chart in chosen:
             for k, corner in enumerate(CORNERS):
                 key = chart, k
-                if sectors is not None and key not in sectors:
+                if support is not None and key not in support.sectors:
                     continue
                 cells, nets, changes = mesh_pieces(surface, key, orders, overlay, support=support)
                 ids = set(surface._cells[key][0])
@@ -394,7 +393,7 @@ def roots(
     frame=0.0,
     overlay=None,
     panel_ids=None,
-    sectors=None,
+    support=None,
 ):
     """Enclose all cells relative to a fixed world origin for the query."""
     batch = []
@@ -406,7 +405,7 @@ def roots(
         return _pieces(sources, cells, nets, 0, derivative_widths=derivative_widths)
 
     for source, cells, nets in _groups(
-        surface, charts, second_order, frame, overlay=overlay, panel_ids=panel_ids, sectors=sectors
+        surface, charts, second_order, frame, overlay=overlay, panel_ids=panel_ids, support=support
     ):
         if batch and (
             source.details

@@ -153,3 +153,26 @@ class SupportTests(unittest.TestCase):
             check = m.check_motion(allow_poles=True, split_profiles=True)
         self.assertTrue(check.clear)
         self.assertCountEqual(extracted, m.affected_windows() * 2)
+
+    def test_swept_contact_retains_stationary_geometry_and_detects_fixture(self):
+        from mesh_surf import SplinePanel
+        from mesh_surf._sweep import sweeps
+
+        s = nested(4)
+        m = plan_control_moves(s, {8: [0, 0, 0.2]}, relative=True)
+        active = list(sweeps(m, s._origin, moving_only=True))
+        all_parts = list(sweeps(m, s._origin))
+        self.assertGreater(len(all_parts), len(active))
+        self.assertCountEqual([(p.source.chart, p.cell) for p in active], m.affected_windows())
+        self.assertCountEqual(
+            [(p.source.chart, p.cell) for p in all_parts if p.start is not p.end],
+            m.affected_windows(),
+        )
+        site = (4, 1, 1)
+        a = s.point(*site)
+        p = a + 0.5 * m.offset_at(*site)
+        self.assertGreater(p[2], a[2])
+        fixture = SplinePanel(
+            [[p + [x, y, 0] for x in (-0.01, 0.01)] for y in (-0.01, 0.01)], degree=(1, 1)
+        )
+        self.assertFalse(m.check_collisions(against=fixture, affected_only=True).clear)
