@@ -28,3 +28,10 @@ depth of zero keeps a first screen inexpensive.
 `max_probes` enables numerical witnesses in ambiguous pairs. Each `CollisionWitness` stores a drag fraction and a measured `Contact`. A witness blocks the edit. It need not be the first touch. A failed probe never excludes a pair. By default only bounds are computed.
 
 Each probe adjusts four UV coordinates and one common time using a damped least-squares step in normalized coordinates. Inward derivatives keep each probe on its own side of creases. Only a measured distance at or below the tolerance is accepted.
+
+`limited = move.limit_collisions(steps=8, max_depth=1)` checks the full
+motion, then the initial configuration and shorter drags if needed.
+`limited.apply()` requires a clear check even at zero. A pre-existing
+contact may prevent any clearance claim. A rejected fraction may reflect
+loose bounds. Bisection selects a confirmed prefix without guaranteeing
+that it is the longest one.

@@ -132,3 +132,16 @@ class SweepTests(unittest.TestCase):
         q.apply(collision_guard=guard)
         self.assertFalse(guard.covers(q))
         self.assertTrue(p.stale)
+
+    def test_checked_prefix(self):
+        p = plates()
+        r = p.limit_collisions(steps=6)
+        self.assertEqual((r.fraction, r.rejected_fraction), (31 / 64, 0.5))
+        self.assertTrue(r.check.covers(r.move))
+        r.apply()
+        self.assertTrue(p.stale)
+        self.assertEqual(plates(0.1).limit_collisions().trials, 1)
+        blocked = plates(gap=0).limit_collisions()
+        self.assertEqual(blocked.rejected_fraction, 0)
+        with self.assertRaises(RefinementError):
+            blocked.apply()
