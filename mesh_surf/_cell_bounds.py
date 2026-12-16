@@ -33,10 +33,12 @@ def _panel_group(group):
     return roots, nets, _Context(scales)
 
 
-def native_cells(surface, charts, frame, *, second_order=True):
+def native_cells(surface, charts, frame, *, second_order=True, panel_ids=None):
     """Collect derivative nets in native units. Panel charts use the key -1."""
     cells = defaultdict(list)
-    for source, boxes, fields in cell_groups(surface, charts, second_order, frame):
+    for source, boxes, fields in cell_groups(
+        surface, charts, second_order, frame, panel_ids=panel_ids
+    ):
         chart = -1 if source.chart is None else source.chart
         # A group shares its degree, local frame, compact edits and weight floor.
         context = _Context(

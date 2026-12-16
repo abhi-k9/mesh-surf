@@ -216,10 +216,20 @@ def check_motion(
     for chart, box in windows:
         groups.setdefault(-1 if chart is None else chart, []).append(box)
     charts = None if -1 in groups else tuple(groups)
-    if not groups.keys() <= source.keys():
-        source.update(native_cells(move._owner, charts, move._owner._origin, second_order=False))
+    ids = None
+    if charts is None:
+        ids = tuple(move._owner._layout.cell_ids[c] for c in groups[-1])
+    key = charts, ids
+    if key not in source:
+        source.clear()
+        source[key] = native_cells(
+            move._owner, charts, move._owner._origin, second_order=False, panel_ids=ids
+        )
     delta = displacement(move)
-    fields = (source, native_cells(delta, charts, delta._origin, second_order=False))
+    fields = (
+        source[key],
+        native_cells(delta, charts, delta._origin, second_order=False, panel_ids=ids),
+    )
     issues = []
     lower, upper = 1.0, 0.0
     checked = len(windows)

@@ -86,3 +86,12 @@ class ControlMoveTests(unittest.TestCase):
         for f in s.control_charts(h):
             d = p.offset_derivatives(f, u, v).point
             self.assertLessEqual(np.linalg.norm(d, axis=2).max(), bound)
+
+    def test_local_panel_check_materializes_one_cell(self):
+        x, y = np.mgrid[:12, :12]
+        s = SplinePanel(np.stack([x, y, 0 * x], axis=2), degree=2)
+        p = plan_control_moves(s, {0: [0, 0, 0.01]}, relative=True)
+        self.assertEqual(len(s._cells), 0)
+        self.assertTrue(p.check_motion().clear)
+        self.assertEqual(len(s._cells), 1)
+        self.assertEqual(len(s.cells), 100)

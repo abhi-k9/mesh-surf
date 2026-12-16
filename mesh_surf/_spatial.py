@@ -244,12 +244,14 @@ def cage_bounds(surface, frame=0.0):
     )
 
 
-def _groups(surface, charts, second_order, frame):
+def _groups(surface, charts, second_order, frame, *, panel_ids=None):
     """Snapshot the current cell nets, local knots and active handle changes."""
     origin = surface._origin - frame
     orders = _ORDERS if second_order else _ORDERS[:3]
     if isinstance(surface, SplinePanel):
-        for i, box in enumerate(surface.cells):
+        ids = range(len(surface.cells)) if panel_ids is None else panel_ids
+        for i in ids:
+            box = surface.cells[i]
             cell = surface._cell(i)
             p, q = surface.degree
             nets = {
