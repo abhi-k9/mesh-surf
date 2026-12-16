@@ -220,3 +220,18 @@ class PoleTests(unittest.TestCase):
         self.assertGreater(r.area_lower, 0.0)
         r = p.check_motion(allow_poles=True, max_depth=7, max_boxes=3)
         self.assertTrue(r.budget_exhausted and not r.clear)
+
+    def test_uniform_scaling_retains_normal(self):
+        from mesh_surf._motion import displacement
+        from mesh_surf._pole_normals import relative_bound
+
+        s = cage()
+        for scale in (0.5, 2.0, -1.0):
+            p = plan_control_moves(s, {i: x * scale for i, x in s.control_points.items()})
+            k = (4, 2)
+            lower, turn = relative_bound(s._net(k)[0, 0], displacement(p)._net(k)[0, 0], (1, 1))
+            if scale < 0:
+                self.assertLessEqual(lower, 0)
+            else:
+                self.assertAlmostEqual(lower, min(scale**2, 1.0), places=5)
+                self.assertLess(turn, 1e-5)
