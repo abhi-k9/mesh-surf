@@ -1,6 +1,6 @@
 """Continuous spatial bounds for straight, fixed-weight cage edits."""
 
-from functools import cached_property
+from functools import cached_property, wraps
 from types import SimpleNamespace
 
 import numpy as np
@@ -10,6 +10,20 @@ from ._fan import CORNERS
 from ._motion import panel_ids, preview
 from ._spatial import _EPS, SurfaceBox, roots
 from .panel import SplinePanel
+
+
+def checked_range(query):
+    """Prevent invalid interval arithmetic from excluding a candidate."""
+
+    @wraps(query)
+    def checked(*args, **kwargs):
+        try:
+            with np.errstate(over="raise", invalid="raise", divide="raise"):
+                return query(*args, **kwargs)
+        except (FloatingPointError, OverflowError) as exc:
+            raise ValueError("swept geometry exceeds floating-point range") from exc
+
+    return checked
 
 
 class Sweep:

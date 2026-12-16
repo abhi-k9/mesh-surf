@@ -585,3 +585,18 @@ class SweepTests(unittest.TestCase):
                 p.check_collisions(tolerance=x)
             with self.assertRaisesRegex(ValueError, "max_gap"):
                 p.clearance(max_gap=x)
+
+    def test_fail_closed_on_overflow(self):
+        from mesh_surf import SplinePanel
+
+        def plane(z):
+            return SplinePanel([[[i, j, z] for j in range(2)] for i in range(2)], degree=1)
+
+        p = translate(plane(1e308), 0.0)
+        with np.errstate(all="ignore"):
+            with self.assertRaisesRegex(ValueError, "range"):
+                p.check_collisions(against=plane(-1e308))
+            with self.assertRaisesRegex(ValueError, "range"):
+                p.clearance(plane(-1e308))
+            self.assertEqual(np.geterr()["over"], "ignore")
+        self.assertFalse(p.stale)
