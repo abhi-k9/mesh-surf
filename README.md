@@ -125,6 +125,8 @@ For a connected cage call `mesh.basis_derivatives(chart, u, v, side="++")`. The 
 
 Use `normal_jacobian(surface, *site)` to estimate how moving each control will turn the normal at a regular site. See [local control sensitivities](research/connected-cages/basis.md) for the matrix convention and limits.
 
+Use [JetEditor](research/connected-cages/jet_editor.md) to pin positions, tangents and second partials together, or give them independent targets.
+
 ### Evaluate a point, tangents and normal together
 
 Call `frame(chart, u, v)` on a connected mesh or `frame(u, v)` on a panel. Trimmed views accept the same arguments as their source. The returned `SurfaceFrame` holds four XYZ arrays with the broadcast shape of the parameters.
