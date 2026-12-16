@@ -657,3 +657,23 @@ class SweepTests(unittest.TestCase):
         self.assertFalse(p.stale or q.stale)
         combined.apply()
         self.assertTrue(p.stale and q.stale)
+
+    def test_combined_search_keeps_owners_separate(self):
+        from unittest.mock import patch
+
+        from mesh_surf._cell_bounds import native_cells
+
+        a, b = square(), square()
+        translate(b, 2).apply()
+        p = translate(a, 0.5)
+        q = plan_control_moves(
+            b, {i: [-2 * x, 0, -0.5] for i, (x, y, z) in b.control_points.items()}, relative=True
+        )
+        with patch("mesh_surf._motion_bounds.native_cells", wraps=native_cells) as calls:
+            r = p.limit_pair(
+                q, steps=5, first_motion_limits={}, second_motion_limits={"min_area_ratio": 0.5}
+            )
+        for source in (a, b):
+            self.assertEqual(sum(c.args[0] is source for c in calls.call_args_list), 1)
+        self.assertEqual(r.motion, r.move.check_motion())
+        self.assertEqual(r.partner_motion, r.partner.check_motion(min_area_ratio=0.5))
