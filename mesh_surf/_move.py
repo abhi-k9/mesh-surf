@@ -183,10 +183,23 @@ class PointMove:
         max_boxes=4096,
         max_probes=0,
         allow_poles=False,
+        split_profiles=False,
     ):
-        """Enclose the normal turn and projected area on all affected windows."""
+        """Enclose normal turn and projected area on affected windows.
+
+        Set split_profiles to start at active compact knot spans when
+        they fit max_boxes. Adaptive depth then counts further splits.
+        """
         return check_motion(
-            self, {}, max_angle, min_area_ratio, max_depth, max_boxes, max_probes, allow_poles
+            self,
+            {},
+            max_angle,
+            min_area_ratio,
+            max_depth,
+            max_boxes,
+            max_probes,
+            allow_poles,
+            split_profiles,
         )
 
     def limit_motion(self, *, steps=8, **options):

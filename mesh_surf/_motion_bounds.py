@@ -1,6 +1,7 @@
 """Numerical enclosures for the whole straight path of a fixed-weight edit."""
 
 from dataclasses import dataclass, field
+from itertools import islice
 
 import numpy as np
 
@@ -175,6 +176,23 @@ def _motion_spans(fields, chart, box):
             yield from profile_cells(inner, *contexts)
 
 
+def _seed_profiles(fields, chart, boxes, room):
+    """Replace a whole window only when all of its children fit."""
+    seeded = []
+    skipped = False
+    for box in boxes:
+        spans = list(islice(_motion_spans(fields, chart, box), room + 2))
+        if len(spans) > room + 1:
+            seeded.append(box)
+            skipped = True
+        elif spans:
+            seeded.extend(spans)
+            room -= len(spans) - 1
+        else:
+            seeded.append(box)
+    return seeded, skipped
+
+
 def _cubic_box(group, box):
     cells, nets, context = group
     for i, cell in enumerate(cells):
@@ -275,7 +293,10 @@ def check_motion(
     max_boxes=4096,
     max_probes=0,
     allow_poles=False,
+    split_profiles=False,
 ):
+    if not isinstance(split_profiles, (bool, np.bool_)):
+        raise TypeError("split_profiles must be boolean")
     if not isinstance(allow_poles, (bool, np.bool_)):
         raise TypeError("allow_poles must be boolean")
     probes = count(max_probes, "max_probes")
@@ -344,6 +365,11 @@ def check_motion(
     limited = False
     with np.errstate(all="ignore"):
         for chart, boxes in groups.items():
+            if split_profiles and chart >= 0:
+                seeds, skipped = _seed_profiles(fields, chart, boxes, budget - checked)
+                checked += len(seeds) - len(boxes)
+                limited |= skipped
+                boxes = seeds
             rect = np.asarray(boxes)
             a, b = _enclose(fields, chart, rect, angle)
             for level in range(depth + 1):

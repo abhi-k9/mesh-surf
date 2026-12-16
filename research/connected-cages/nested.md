@@ -17,3 +17,12 @@ The reproduction in PR #301 had 40 inconclusive boxes at depth nine.
 With matching roots and local scaling, the same shift clears in 108
 boxes. Moving all controls to their negatives plus a common translation
 still fails because the path collapses midway.
+
+### Starting at the profile knots
+
+Pass `split_profiles=True` to `move.check_motion` to start at the
+polynomial spans of each active compact detail. A replacement cover
+must fit the remaining `max_boxes` in full. Otherwise, the original
+rectangle stays in the queue and `budget_exhausted` is set. Every
+initial span counts as one box and `max_depth` counts further adaptive
+subdivision. The separate `allow_poles` choice still defaults to false.

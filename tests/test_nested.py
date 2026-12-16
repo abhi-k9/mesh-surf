@@ -106,3 +106,16 @@ class NestedTests(unittest.TestCase):
         for span in spans:
             a, b = [_cubic_box(data[4][2], span) for data in fields]
             np.testing.assert_array_equal(a[..., 3], b[..., 3])
+
+    def test_split_profiles_at_depth_zero(self):
+        m = translation(nested(3))
+        self.assertFalse(m.check_motion(allow_poles=True).clear)
+        self.assertFalse(m.check_motion(split_profiles=True).clear)
+        r = m.check_motion(allow_poles=True, split_profiles=True)
+        self.assertTrue(r.clear and not r.budget_exhausted)
+        self.assertLess(r.angle_upper, 2e-5)
+        less = m.check_motion(allow_poles=True, split_profiles=True, max_boxes=30)
+        self.assertTrue(less.budget_exhausted and not less.clear)
+        self.assertLessEqual(less.boxes_checked, 30)
+        with self.assertRaises(TypeError):
+            m.check_motion(split_profiles=1)
