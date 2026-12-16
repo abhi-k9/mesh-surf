@@ -31,6 +31,7 @@ from ._mesh import Revision
 from ._patch import unit_normal
 from ._quad_grid import control_grid
 from ._regions import check_panel
+from ._support import panel_windows
 
 
 def _integer(x, name):
@@ -214,6 +215,10 @@ class SplinePanel:
     def control_knots(self, control):
         """Local u and v knot vectors of an active basis function."""
         return self._key(control)
+
+    def control_windows(self, control):
+        """Snapshot of incident native cells as MoveWindows with chart=None."""
+        return panel_windows(self, (self._key(control),))
 
     def control_support(self, control):
         u, v = self._key(control)

@@ -2,9 +2,17 @@
 
 from bisect import bisect_left
 from collections import defaultdict
+from typing import NamedTuple
 
 from ._fan import CORNERS
 from ._lr import Cell
+
+
+class MoveWindow(NamedTuple):
+    """One closed native rectangle in a conservative cover of a control edit."""
+
+    chart: int | None
+    bounds: Cell
 
 
 def sector(chart, cell):
@@ -138,3 +146,54 @@ def uncovered(box, previous):
         if not pieces:
             break
     return pieces
+
+
+def panel_ids(surface, controls):
+    return sorted({i for key in controls for i in surface._layout.incident(key)})
+
+
+def panel_windows(surface, controls):
+    return tuple(MoveWindow(None, surface.cells[i]) for i in panel_ids(surface, controls))
+
+
+def mesh_windows(surface, controls):
+    """Conservative support for active control IDs, without evaluating geometry."""
+    sectors = set()
+    local = {}
+    compact = {}
+    for i in controls:
+        for f, k in surface._incident[i]:
+            lr = surface._chart_basis(f)
+            if lr is None or i not in lr._by_id:
+                entry = compact_level(surface, (f, k), i)
+                if entry is None:
+                    sectors.add((f, k))
+                else:
+                    window, level, count = entry
+                    compact.setdefault((f, k, window.anchor), (window, count, []))[2].append(level)
+            else:
+                local.setdefault(f, set()).add(i)
+    cover = []
+    for f, k in sorted(sectors):
+        box = Cell(*(z for v in CORNERS[k] for z in (0.5 * v, 0.5 * v + 0.5)))
+        cover.append(MoveWindow(f, box))
+    mapped = {}
+    for (f, k, _), (window, count, levels) in sorted(compact.items()):
+        if (f, k) not in sectors:
+            cells = compact_cells(window, count, levels, CORNERS[k], surface._regular.get((f, k)))
+            if (f, k) in surface._regular:
+                previous = mapped.setdefault((f, k), [])
+                cells = [part for box in cells for part in uncovered(box, previous)]
+                previous.extend(cells)
+            cover.extend(MoveWindow(f, box) for box in cells)
+    for f, handles in sorted(local.items()):
+        lr = surface._chart_basis(f)
+        indices = {j for i in handles for j in lr.layout.incident(lr._by_id[i])}
+        for j in sorted(indices):
+            cell = lr.layout.mesh.cells[j]
+            key = sector(f, cell)
+            if key not in sectors:
+                # Native LR cells have disjoint interiors. Clip only
+                # against smooth covers enlarged by the corner shear.
+                cover.extend(MoveWindow(f, b) for b in uncovered(cell, mapped.get(key, ())))
+    return tuple(cover)
