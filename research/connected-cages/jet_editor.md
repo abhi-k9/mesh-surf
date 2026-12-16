@@ -23,3 +23,16 @@ For order 2, `editor.plan_curvature([[a, b], [b, c]])` sets the signed curvature
 `editor.plan_principal(k1, k2, direction=d)` puts the first signed curvature along the tangent projection of the XYZ direction `d`. Omit it to use the first chart tangent. Equal curvatures are independent of direction. The query `principal_curvatures` always reports the two values in ascending order.
 
 Pass extra `JetConstraint` objects as `pins` to `SiteEditor` to preserve positions or derivatives at other sites. Each planner automatically fixes those rows, including the general `plan` method. Residuals list the chosen site's point and partials first, then the supplied pins.
+
+## What changes between constraints
+
+Run `OPENBLAS_NUM_THREADS=1 PYTHONPATH=. python research/connected-cages/jet_editor.py --audit`. The target is a 0.001 normal offset on a triangle chart next to a quad, with 26 available compact handles. The optional pin is at (0.61, 0.39) on the same chart.
+
+| Constraints | Normal turn in radians | Largest change in a shape operator entry | Neighbor drift | Upper position bound |
+| --- | ---: | ---: | ---: | ---: |
+| Position | 0.01636 | 3.250 | 5.23e-8 | 0.001325 |
+| Position and tangents | < 1e-12 | 2.755 | 1.27e-7 | 0.001299 |
+| Complete second order | < 1e-12 | < 1e-10 | 2.37e-6 | 0.001272 |
+| Second order and pin | < 1e-12 | < 1e-10 | < 1e-13 | 0.001272 |
+
+Fixing the tangent plane alone leaves curvature free. Locking all derivatives through second order increases drift at this nearby site. Adding a pin suppresses that drift while keeping a comparable global position bound. This is one weighted example. A denser set of pins may exhaust independent degrees of freedom.
