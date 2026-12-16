@@ -564,3 +564,16 @@ class SweepTests(unittest.TestCase):
         self.assertTrue(empty.empty)
         self.assertEqual(empty.gap, 0.0)
         self.assertIsNone(empty.witness)
+
+    def test_large_common_travel_retains_midpoint_gap(self):
+        from mesh_surf._collision_witness import closest
+        from mesh_surf._sweep import sweeps
+
+        a, b = square(), square()
+        translate(b, 1).apply()
+        (x,) = sweeps(translate(a, 2.0**54), a._origin)
+        (y,) = sweeps(translate(b, 2.0**54), a._origin)
+        # The rounded controls coincide only at the endpoint.
+        sample = closest(x, y, (0.5, 0.5))
+        self.assertEqual(sample.contact.distance, 0.5)
+        self.assertEqual(closest(x, y).fraction, 1.0)
