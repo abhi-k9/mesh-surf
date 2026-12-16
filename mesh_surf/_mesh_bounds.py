@@ -72,7 +72,7 @@ def _pieces(root, lr, changes):
     return boxes
 
 
-def mesh_layout(mesh, key):
+def mesh_layout(mesh, key, overlay=None):
     """Share the actual knot spans and edited profile scales with sampling."""
     corner = CORNERS[key[1]]
     root = Cell(*(z for v in corner for z in (v * 0.5, v * 0.5 + 0.5)))
@@ -84,12 +84,19 @@ def mesh_layout(mesh, key):
             continue
         changes.extend(detail.changes(key, mesh._values))
     lr = lr_detail.lr if lr_detail else None
-    return root, _pieces(root, lr, changes), lr_detail, changes
+    splits = list(changes)
+    # A nested handle may be dormant at only one endpoint of a drag.
+    if overlay is not None:
+        for detail in overlay._in_cell.get(key, ()):
+            if detail.lr is None:
+                splits.extend(detail.changes(key, overlay._values))
+        splits.sort(key=lambda change: change[0].anchor)
+    return root, _pieces(root, lr, splits), lr_detail, changes
 
 
-def mesh_pieces(mesh, key, orders):
+def mesh_pieces(mesh, key, orders, overlay=None):
     """Start with the actual half-cell and knot spans. Keep chart derivatives."""
-    root, boxes, lr_detail, changes = mesh_layout(mesh, key)
+    root, boxes, lr_detail, changes = mesh_layout(mesh, key, overlay)
     base = mesh._net(key)
     cells = []
     nets = {ij: [] for ij in orders}
