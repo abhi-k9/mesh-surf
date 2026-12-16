@@ -2,27 +2,38 @@
 
 import numpy as np
 
+from ._basis_jet import tangent_components
 from ._bezier import Derivatives
 from ._patch import unit_normal
 from ._trim import TrimmedSurface
 from .panel import SplinePanel
 
 
-def normal_jacobian(surface, *site, side="++"):
+def normal_jacobian(surface, *site, side="++", allow_poles=False):
     """Map control IDs to 3 by 3 matrices d(unit normal)/d(control position).
 
-    Matrices multiply XYZ column increments. A limiting normal alone is
-    insufficient because this differential needs a regular tangent frame.
+    Matrices multiply XYZ column increments. Set allow_poles to
+    differentiate the oriented spoke normal at a cubic pole.
     """
+    if not isinstance(allow_poles, (bool, np.bool_)):
+        raise TypeError("allow_poles must be boolean")
     rows = surface.basis_derivatives(*site, side=side)
-    _, a, b, _ = surface.frame(*site, side=side)
+    source = surface.surface if isinstance(surface, TrimmedSurface) else surface
+    if allow_poles:
+        _, a, b, _, _ = surface.tangent_frame(*site, side=side)
+    else:
+        _, a, b, _ = surface.frame(*site, side=side)
     n = unit_normal(a, b)
+    (fa, sa), (fb, sb) = tangent_components(source, site)
     x, y = abs(a).max(), abs(b).max()
     u, v = a / x, b / y
     det = np.hypot.reduce(np.cross(u, v))
     dual_u = np.cross(v, n) / det / x
     dual_v = np.cross(n, u) / det / y
-    return {i: -np.outer(r.du * dual_u + r.dv * dual_v, n) for i, r in rows.items()}
+    return {
+        i: -np.outer(sa * getattr(r, fa) * dual_u + sb * getattr(r, fb) * dual_v, n)
+        for i, r in rows.items()
+    }
 
 
 def weight_derivatives(surface, *site, side="++"):
