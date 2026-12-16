@@ -107,13 +107,13 @@ def relative_bound(h, d, corner):
     return lower, angle
 
 
-def normal_angle(h, axis, corner=None):
+def normal_hull(h, corner=None):
     """Angle bound for a rational polynomial cell, optionally with a known pole."""
     if h.shape != (4, 4, 4) or np.min(h[..., 3]) <= 0:
-        return np.inf
+        return None
     radius = abs(h[..., :3]).max()
     if not radius > 0:
-        return np.inf
+        return None
     net = normal_net(h / np.array([radius, radius, radius, h[..., 3].max()]))
     live = np.ones(net.shape[:2], bool)
     if corner is not None:
@@ -121,18 +121,32 @@ def normal_angle(h, axis, corner=None):
         ix = slice(None, None, -1 if u else 1), slice(None, None, -1 if v else 1)
         block = h[ix][:2, :2]
         if not np.all(block == block[0, 0]):
-            return np.inf
+            return None
         live[ix][:3, 0] = False
         live[ix][0, :3] = False
-    vectors = net[live]
-    pad = 32768 * np.finfo(float).eps
+    return np.concatenate((net, live[..., None].astype(float)), axis=2)
+
+
+def normal_angle(h, axis, corner=None):
+    return hull_angle(normal_hull(h, corner), axis)
+
+
+def hull_angle(hull, axis):
+    if hull is None:
+        return np.inf
+    live = hull[..., 3] > 0
+    vectors = hull[live, :3]
+    if not len(vectors):
+        return np.inf
+    slack = 32768 * np.finfo(float).eps
+    pad = slack * hull[live, 3]
 
     def forward(n):
         axial = vectors @ n
         if not np.all(axial > pad):
             return np.inf
         lateral = np.hypot.reduce(np.cross(vectors, n), axis=1)
-        angle = np.arctan2(lateral + pad, axial - pad).max() + pad
+        angle = np.arctan2(lateral + pad, axial - pad).max() + slack
         return float(angle) if angle < np.pi / 2 else np.inf
 
     direct = forward(axis)
@@ -149,4 +163,4 @@ def normal_angle(h, axis, corner=None):
     if not np.isfinite(aperture):
         return np.inf
     offset = np.arctan2(np.hypot.reduce(np.cross(center, axis)), center @ axis)
-    return min(float(offset + aperture + pad), np.pi)
+    return min(float(offset + aperture + slack), np.pi)
