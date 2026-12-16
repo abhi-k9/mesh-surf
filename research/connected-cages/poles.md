@@ -13,3 +13,9 @@ Require at least one nonzero coefficient on each parallel boundary.
 The positive interior Bernstein functions then cover every interior line.
 Reject unexplained zero sums and directions too small for the numerical
 padding. This is a sufficient floating-point test.
+
+A control move with fixed weights makes each tangent affine in time.
+A separating functional positive on every live generator at both ends
+has a positive integral on each nontrivial monotone chord throughout the
+drag. This condition tests injectivity independently of differential
+regularity. It does not assign an ordinary Jacobian at a singular pole.

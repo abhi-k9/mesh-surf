@@ -68,3 +68,17 @@ class PoleTests(unittest.TestCase):
         s = SplinePanel([[[i * j, j, 0] for j in (0, 1)] for i in (0, 1)], degree=1)
         p = next(roots(s))
         self.assertFalse(shared_boundary(p, p))
+
+    def test_moving_pole_regression(self):
+        for rule in ("cubic", "regular", "g2"):
+            move = shift(cage(rule))
+            report = move.check_collisions(
+                include_neighbors=True, affected_only=True, max_depth=3, max_pairs=5000
+            )
+            self.assertTrue(report.clear, rule)
+            move.apply(collision_guard=report)
+
+    def test_collapsed_motion_not_excluded(self):
+        s = cage()
+        p = plan_control_moves(s, {i: -x for i, x in s.control_points.items()})
+        self.assertFalse(p.check_collisions(include_neighbors=True).clear)
