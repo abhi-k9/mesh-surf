@@ -66,6 +66,21 @@ class CollisionCheck:
         )
 
     @property
+    def earliest_witness(self):
+        """Earliest measured sample. Earlier undetected contact is possible."""
+        return min(self.witnesses, key=lambda w: w.fraction, default=None)
+
+    @property
+    def first_possible(self):
+        """Lower bound on first possible contact, or None after full separation."""
+        if self.truncated:
+            return 0.0
+        return min(
+            (item.interval[0] for group in (self.unresolved, self.witnesses) for item in group),
+            default=None,
+        )
+
+    @property
     def clear(self):
         """True if all included paths have been separated."""
         return not self.truncated and not self.unresolved and not self.witnesses
