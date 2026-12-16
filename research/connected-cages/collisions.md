@@ -12,3 +12,10 @@ Intersect the six linear inequalities allowing the requested distance and
 roundoff padding. An empty interval excludes the pair. Otherwise the
 reported interval encloses possible contact times. Its endpoints need
 not be actual contacts. All checks use numerical floating-point bounds.
+
+For skew cells the coordinate slabs can overlap. The same inequalities
+hold along any fixed unit direction. Try endpoint normals and in-plane
+directions perpendicular to the local tangent estimates. Project the
+coefficient boxes relative to a shared origin at both endpoints. A normal
+can change during the drag, so interpolating gaps measured along two
+different endpoint normals would be unsafe.
