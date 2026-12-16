@@ -6,6 +6,7 @@ from ._bezier import SurfaceFrame
 from ._bounded_projection import BoundedProjection, project_trimmed_bounded
 from ._centroid import CentroidBounds
 from ._chart_edit import ChartEditPlan
+from ._clearance import ClearanceBounds
 from ._coincidence import CoincidentRegion
 from ._collision_limit import CollisionLimit
 from ._collision_witness import CollisionWitness
@@ -86,6 +87,7 @@ __all__ = [
     "BoundedProjection",
     "CentroidBounds",
     "ChartEditPlan",
+    "ClearanceBounds",
     "CoincidentRegion",
     "CollisionCheck",
     "CollisionIndex",

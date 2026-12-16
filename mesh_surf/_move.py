@@ -6,6 +6,7 @@ import numpy as np
 
 from ._blocks import matrix_blocks
 from ._chart_coarsen import compact_motion_bound
+from ._clearance import clearance
 from ._collision_limit import limit_collisions
 from ._collisions import CollisionCheck, check_collisions
 from ._curvature import principal_curvatures, shape_operator
@@ -132,6 +133,12 @@ class PointMove:
             include_neighbors=include_neighbors,
             time_depth=time_depth,
         )
+
+    def clearance(self, against, *, max_pairs=2000):
+        """Bracket closest approach to a fixed surface or another straight drag."""
+        if isinstance(against, PointMove):
+            return clearance(self, against._owner, against, max_pairs)
+        return clearance(self, against, None, max_pairs)
 
     def check_pair(self, other, *, tolerance=1e-8, max_pairs=20000, max_depth=0, max_probes=0):
         """Screen two distinct moving surfaces at synchronized drag fractions."""
