@@ -11,9 +11,9 @@ import numpy as np
 from ._adjacency import shared_boundary
 from ._collision_witness import CollisionWitness, closest
 from ._intersect import _candidates, _Tree
-from ._lr import Cell
 from ._motion import bind_check, preview
 from ._spatial import SurfaceBox, cage_bounds, common_frame, count, roots, selection
+from ._support import WindowIndex
 from ._sweep import Sweep, checked_range, sweeps
 from ._sweep_time import clip, times, witness_support
 
@@ -107,16 +107,11 @@ def _split(a, b, depth):
 
 
 def _partition(move, parts):
-    windows = set(move.affected_windows())
+    windows = WindowIndex(move._owner, move.affected_windows())
     changed, fixed = [], []
     for p in parts:
         f, c = p.start.source.chart, p.start.cell
-        u, v = float(c.u0 >= 0.5) * 0.5, float(c.v0 >= 0.5) * 0.5
-        sector = Cell(u, u + 0.5, v, v + 0.5)
-        # Panel and LR windows use exact cells. Other handles cover the
-        # entire half-chart sector, including nested detail splits.
-        active = (f, c) in windows or (f is not None and (f, sector) in windows)
-        (changed if active else fixed).append(p)
+        (changed if windows.touches(f, c) else fixed).append(p)
     return changed, fixed
 
 
