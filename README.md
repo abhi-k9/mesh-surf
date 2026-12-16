@@ -156,6 +156,8 @@ For direct cage edits, `plan_control_moves(surface, {control_id: xyz, ...})` pre
 
 `move.swept_bounds()` returns world-space `SurfaceBox` records for every native region over the full straight control drag. Fixed weights make each point affine in drag fraction. The boxes combine both endpoints on a common partition, including newly active nested details.
 
+`move.check_collisions()` screens for self-contact throughout the drag. By default this compares disjoint native regions, including stationary parts. It excludes a region against itself and cells sharing a parameter or seam site. A clear result concerns only these nonlocal pairs. Inspect `unresolved` and `truncated` for possible contact and exhausted work budgets.
+
 ### Evaluate a point, tangents and normal together
 
 Call `frame(chart, u, v)` on a connected mesh or `frame(u, v)` on a panel. Trimmed views accept the same arguments as their source. The returned `SurfaceFrame` holds four XYZ arrays with the broadcast shape of the parameters.

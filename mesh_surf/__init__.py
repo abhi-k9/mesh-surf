@@ -7,6 +7,7 @@ from ._bounded_projection import BoundedProjection, project_trimmed_bounded
 from ._centroid import CentroidBounds
 from ._chart_edit import ChartEditPlan
 from ._coincidence import CoincidentRegion
+from ._collisions import CollisionCheck, CollisionIssue
 from ._diagnostics import SurfaceDiagnostics
 from ._fit_properties import PropertyMesh, PropertyPass, tessellate_to_properties
 from ._graph import (
@@ -84,6 +85,8 @@ __all__ = [
     "CentroidBounds",
     "ChartEditPlan",
     "CoincidentRegion",
+    "CollisionCheck",
+    "CollisionIssue",
     "Contact",
     "ControlConstraint",
     "EdgeEnd",

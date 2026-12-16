@@ -6,6 +6,7 @@ import numpy as np
 
 from ._blocks import matrix_blocks
 from ._chart_coarsen import compact_motion_bound
+from ._collisions import check_collisions
 from ._curvature import principal_curvatures, shape_operator
 from ._lr import RefinementError
 from ._motion import displacement, fold_sample, panel_motion_bound, preview, windows
@@ -105,6 +106,10 @@ class PointMove:
         """World boxes covering each native region throughout a straight drag."""
         frame = self._owner._origin
         return tuple(p.box(frame) for p in sweeps(self, frame))
+
+    def check_collisions(self, *, tolerance=1e-8, max_pairs=20000):
+        """Screen disjoint native regions for self-contact over the full drag."""
+        return check_collisions(self, tolerance, max_pairs)
 
     def check_motion(
         self, *, max_angle=np.pi / 2, min_area_ratio=0.0, max_depth=0, max_boxes=4096, max_probes=0
