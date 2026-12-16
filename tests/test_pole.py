@@ -678,3 +678,17 @@ class PoleTests(unittest.TestCase):
         check = pole_subnet(damaged, root, child)
         np.testing.assert_array_equal(check, _subnet(damaged, root, child))
         self.assertFalse((check[-2:, -2:] == damaged[-1, -1]).all())
+
+    def test_local_scale_after_nested_edits(self):
+        from mesh_surf import normal_cone
+
+        s = cage()
+        for level in range(2):
+            h = s.insert_face_point(1)
+            s.set_control_point(h, s.control_points[h] + [0, 0, 0.0001 * 16**-level])
+        c = normal_cone(s, (0.99, 1, 0.99, 1), chart=4, allow_poles=True)
+        self.assertLess(c.half_angle, 0.002)
+        self.assertFalse(c.regular)
+        grid = np.linspace(0.99, 1, 13)
+        actual = s.normal(4, grid[:, None], grid)
+        self.assertLessEqual(np.arccos(np.clip(actual @ c.axis, -1, 1)).max(), c.half_angle)

@@ -121,10 +121,18 @@ def normal_hull(h, corner=None):
     """Angle bound for a rational polynomial cell, optionally with a known pole."""
     if h.shape != (4, 4, 4) or np.min(h[..., 3]) <= 0:
         return None
-    radius = abs(h[..., :3]).max()
+    # Normal direction is invariant under translation. A narrow span
+    # may be far from the origin compared with its own diameter.
+    anchor = h.reshape(-1, 4)[h[..., 3].argmax()]
+    local = h.copy()
+    local[..., :3] -= (h[..., 3:] / anchor[3]) * anchor[:3]
+    radius = abs(local[..., :3]).max()
     if not radius > 0:
         return None
-    net = normal_net(h / np.array([radius, radius, radius, h[..., 3].max()]))
+    amplification = 1 + abs(h[..., :3]).max() / radius
+    if not amplification < 1e9:
+        return None
+    net = normal_net(local / np.array([radius, radius, radius, anchor[3]]))
     live = np.ones(net.shape[:2], bool)
     if corner is not None:
         u, v = corner
@@ -134,7 +142,7 @@ def normal_hull(h, corner=None):
             return None
         live[ix][:3, 0] = False
         live[ix][0, :3] = False
-    return np.concatenate((net, live[..., None].astype(float)), axis=2)
+    return np.concatenate((net, live[..., None] * amplification), axis=2)
 
 
 def normal_angle(h, axis, corner=None):
