@@ -55,3 +55,10 @@ quadratic lower envelope in time recovers a minimum area ratio of one half
 for a planar quarter turn along straight control segments.
 
 At the pole itself, `move.fold_sample(chart, u, v, allow_poles=True)` uses the oriented second partials of the two spokes. The reported ratio concerns the leading frame of an interior approach. Along a boundary, the leading projected area ratio can differ. The whole-region check includes all approaches.
+
+## Normal variation
+
+Pass `allow_poles=True` to `normal_cone` or `normal_cones` for limiting
+normal bounds. Check `bounded` for a finite half-angle and `regular` when
+a nonsingular native parametrization is required. `contains_pole` marks
+a known cubic singularity independently of the requested policy.

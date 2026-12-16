@@ -151,12 +151,14 @@ def normal_cone(
     )
 
 
-def normal_cones(surface, windows, *, chart=None, direction=None):
+def normal_cones(surface, windows, *, chart=None, direction=None, allow_poles=False):
     """Single-pass cones for an ordered (N,4) array of native windows.
 
     All rows share a chart and an optional reference direction. Use
     normal_cone to subdivide individual inconclusive rows.
     """
+    if not isinstance(allow_poles, (bool, np.bool_)):
+        raise TypeError("allow_poles must be boolean")
     selected, domain = _window(surface, None, chart)
     if np.iscomplexobj(windows):
         raise ValueError("windows must be real")
@@ -183,9 +185,16 @@ def normal_cones(surface, windows, *, chart=None, direction=None):
             axes = np.broadcast_to(fixed, (len(boxes), 3))
         with np.errstate(all="ignore"):
             angles = _enclose(cells, boxes, axes)
-        angles[_singular(surface, chart, boxes)] = np.inf
+        poles = _singular(surface, chart, boxes)
+        if allow_poles and poles.any():
+            with np.errstate(all="ignore"):
+                pole_angles(surface, chart, cells, boxes, axes, angles)
+        else:
+            angles[poles] = np.inf
         result.extend(
-            NormalCone(chart, tuple(box.tolist()), tuple(axis.tolist()), float(a))
-            for box, axis, a in zip(rects[rows], axes, angles, strict=True)
+            NormalCone(
+                chart, tuple(box.tolist()), tuple(axis.tolist()), float(a), contains_pole=bool(pole)
+            )
+            for box, axis, a, pole in zip(rects[rows], axes, angles, poles, strict=True)
         )
     return tuple(result)

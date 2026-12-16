@@ -297,3 +297,16 @@ class PoleTests(unittest.TestCase):
         u, v = np.mgrid[0:1:25j, 0:1:25j]
         actual = np.arccos(np.clip(s.normal(4, u, v) @ c.axis, -1, 1))
         self.assertLessEqual(actual.max(), c.half_angle)
+
+    def test_batch_pole_cones(self):
+        from mesh_surf import normal_cone, normal_cones
+
+        s = cage()
+        windows = [(0.2, 0.3, 0.3, 0.4), (0.5, 1, 0.5, 1), (0, 1, 0, 1)]
+        for opt in [False, True]:
+            batch = normal_cones(s, windows, chart=4, allow_poles=opt)
+            self.assertEqual([c.contains_pole for c in batch], [False, True, True])
+            for c in batch:
+                ref = normal_cone(s, c.bounds, chart=4, allow_poles=opt)
+                self.assertEqual(c.bounded, ref.bounded)
+                self.assertAlmostEqual(c.half_angle, ref.half_angle)
