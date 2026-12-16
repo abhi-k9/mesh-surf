@@ -11,7 +11,7 @@ from ._adjacency import shared_boundary
 from ._collision_witness import CollisionWitness, probe
 from ._intersect import _candidates, _Tree
 from ._lr import Cell
-from ._motion import preview
+from ._motion import bind_check, preview
 from ._spatial import SurfaceBox, cage_bounds, common_frame, count, roots, selection
 from ._sweep import Sweep, sweeps
 from ._sweep_time import times
@@ -40,7 +40,7 @@ class CollisionCheck:
     affected_only: bool
     include_neighbors: bool
     obstacle_charts: tuple[int, ...] | None
-    _plan: object = field(repr=False, compare=False)
+    _plan: object = field(init=False, default=None, repr=False, compare=False)
 
     _obstacle: object = field(repr=False, compare=False)
     _revision: object = field(repr=False, compare=False)
@@ -63,7 +63,8 @@ class CollisionCheck:
         elif other is not None:
             return False
         return (
-            self._plan() is move
+            self._plan is not None
+            and self._plan() is move
             and not move.stale
             and (
                 self.self_query
@@ -235,20 +236,22 @@ def check_collisions(
     checked = 0
 
     def result(truncated):
-        return CollisionCheck(
-            tuple(issues),
-            checked,
-            truncated,
-            tol,
-            tuple(witnesses),
-            probes,
-            affected_only,
-            include_neighbors,
-            index.charts if index is not None else None,
-            ref(move),
-            ref(against) if against is not None else None,
-            getattr(against, "_revision", None),
-            ref(partner) if partner is not None else None,
+        return bind_check(
+            move,
+            CollisionCheck(
+                tuple(issues),
+                checked,
+                truncated,
+                tol,
+                tuple(witnesses),
+                probes,
+                affected_only,
+                include_neighbors,
+                index.charts if index is not None else None,
+                ref(against) if against is not None else None,
+                getattr(against, "_revision", None),
+                ref(partner) if partner is not None else None,
+            ),
         )
 
     for a, b in _pairs(move, frame, tol, affected_only, against, partner, index):

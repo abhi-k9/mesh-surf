@@ -4,12 +4,19 @@ from collections import ChainMap
 from collections.abc import Mapping
 from copy import copy
 from typing import NamedTuple
+from weakref import ref
 
 import numpy as np
 
 from ._fan import CORNERS
 from ._lr import Cell
 from .panel import SplinePanel
+
+
+def bind_check(move, report):
+    """Only a computed result may guard a move. Replacements lose this field."""
+    object.__setattr__(report, "_plan", ref(move))
+    return report
 
 
 def _geometry(surface, values):
