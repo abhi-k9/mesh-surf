@@ -113,6 +113,9 @@ class MotionCheck:
     budget_exhausted: bool = False
     witness: MotionWitness | None = None
     allow_poles: bool = False
+    split_profiles: bool = False
+    profile_boxes_added: int = 0
+    profile_windows_skipped: int = 0
     _plan: object = field(init=False, default=None, repr=False, compare=False)
 
     def covers(self, move):
@@ -180,12 +183,12 @@ def _motion_spans(fields, chart, box):
 def _seed_profiles(fields, chart, boxes, room):
     """Replace a whole window only when all of its children fit."""
     seeded = []
-    skipped = False
+    skipped = 0
     for box in boxes:
         spans = list(islice(_motion_spans(fields, chart, box), min(maxsize, room + 2)))
         if len(spans) > room + 1:
             seeded.append(box)
-            skipped = True
+            skipped += 1
         elif spans:
             seeded.extend(spans)
             room -= len(spans) - 1
@@ -321,12 +324,27 @@ def check_motion(
     area = _limit(min_area_ratio, "min_area_ratio", 1, False)
     windows = move.affected_windows()
     if not windows:
-        return bind_check(move, MotionCheck(1.0, 0.0, 0, angle, area, allow_poles=allow_poles))
+        return bind_check(
+            move,
+            MotionCheck(
+                1.0, 0.0, 0, angle, area, allow_poles=allow_poles, split_profiles=split_profiles
+            ),
+        )
     if len(windows) > budget:
         issues = tuple(MotionIssue(w.chart, w.bounds, -np.inf, np.inf) for w in windows)
         return bind_check(
             move,
-            MotionCheck(-np.inf, np.inf, 0, angle, area, issues, True, allow_poles=allow_poles),
+            MotionCheck(
+                -np.inf,
+                np.inf,
+                0,
+                angle,
+                area,
+                issues,
+                True,
+                allow_poles=allow_poles,
+                split_profiles=split_profiles,
+            ),
         )
     groups = {}
     for chart, box in windows:
@@ -381,13 +399,16 @@ def check_motion(
     issues = []
     lower, upper = 1.0, 0.0
     checked = len(windows)
+    profile_added = profile_skipped = 0
     limited = False
     with np.errstate(all="ignore"):
         for chart, boxes in groups.items():
             if split_profiles and chart >= 0:
                 seeds, skipped = _seed_profiles(fields, chart, boxes, budget - checked)
                 checked += len(seeds) - len(boxes)
-                limited |= skipped
+                profile_added += len(seeds) - len(boxes)
+                profile_skipped += skipped
+                limited |= bool(skipped)
                 boxes = seeds
             rect = np.asarray(boxes)
             a, b = _enclose(fields, chart, rect, angle)
@@ -436,7 +457,18 @@ def check_motion(
     return bind_check(
         move,
         MotionCheck(
-            lower, upper, checked, angle, area, tuple(issues), limited, witness, allow_poles
+            lower,
+            upper,
+            checked,
+            angle,
+            area,
+            tuple(issues),
+            limited,
+            witness,
+            allow_poles,
+            split_profiles,
+            profile_added,
+            profile_skipped,
         ),
     )
 
