@@ -392,3 +392,16 @@ class SweepTests(unittest.TestCase):
         self.assertTrue(index.stale)
         with self.assertRaisesRegex(ValueError, "stale"):
             p.check_collisions(against=index)
+
+    def test_local_obstacle_only_extracts_incident_panel_cell(self):
+        from mesh_surf import SplinePanel
+        from mesh_surf._sweep import sweeps
+
+        x, y = np.mgrid[:12, :12]
+        s = SplinePanel(np.stack([x, y, 0 * x], axis=2), degree=2)
+        p = plan_control_moves(s, {0: [0, 0, 0.1]}, relative=True)
+        r = p.check_collisions(against=square(), affected_only=True)
+        self.assertFalse(r.clear)
+        self.assertEqual(len(s._cells), 1)
+        parts = list(sweeps(p, s._origin))
+        self.assertEqual(sum(a.start is a.end for a in parts), 99)

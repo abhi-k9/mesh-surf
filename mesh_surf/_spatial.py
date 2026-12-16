@@ -293,7 +293,14 @@ def _groups(surface, charts, second_order, frame, *, panel_ids=None, overlay=Non
 
 
 def roots(
-    surface, charts=None, *, second_order=False, derivative_widths=False, frame=0.0, overlay=None
+    surface,
+    charts=None,
+    *,
+    second_order=False,
+    derivative_widths=False,
+    frame=0.0,
+    overlay=None,
+    panel_ids=None,
 ):
     """Enclose all cells relative to a fixed world origin for the query."""
     batch = []
@@ -304,7 +311,9 @@ def roots(
         nets = {k: np.concatenate([g[k] for _, _, g in batch]) for k in batch[0][2]}
         return _pieces(sources, cells, nets, 0, derivative_widths=derivative_widths)
 
-    for source, cells, nets in _groups(surface, charts, second_order, frame, overlay=overlay):
+    for source, cells, nets in _groups(
+        surface, charts, second_order, frame, overlay=overlay, panel_ids=panel_ids
+    ):
         if batch and (
             source.details
             or len(batch) >= 256
