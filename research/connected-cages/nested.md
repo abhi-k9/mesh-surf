@@ -38,10 +38,19 @@ The minimum area ratio requested is 0.95. The maximum turn is 0.05 radians.
 
 | Handles | Motion boxes | Largest sampled turn | Upper bound | With `tighten=True` | Affected pairs |
 | ---: | ---: | ---: | ---: | ---: | ---: |
-| 1 | 75 | 0.000377 | 0.038321 | 0.000417 | 23 |
-| 2 | 102 | 0.000419 | 0.024477 | 0.000473 | 190 |
-| 5 | 237 | 0.000505 | 0.039047 | 0.000561 | 753 |
-| 8 | 372 | 0.000510 | 0.040927 | 0.000562 | 1638 |
+| 1 | 48 | 0.000377 | 0.038321 | 0.000417 | 23 |
+| 2 | 48 | 0.000419 | 0.024477 | 0.000473 | 27 |
+| 5 | 48 | 0.000505 | 0.039047 | 0.000561 | 43 |
+| 8 | 48 | 0.000510 | 0.040927 | 0.000562 | 61 |
+
+The innermost handle has three incident charts. In each chart its
+support has side length `4**(-level)` and splits into 4 × 4 spans.
+That gives 48 initial motion boxes at each tested depth. With full
+quadrant covers the eight-handle check used 372 boxes and visited
+1,638 contact pairs. Restricting the covers leaves the angular bounds
+unchanged in this experiment. These are work counts for this edit.
+Other motions can require adaptive subdivision, and self-contact checks
+still compare the moving part with stationary geometry.
 
 The upper bounds in the table are rounded upward. By default, the
 motion check can accept a cell as soon as the requested design limits
