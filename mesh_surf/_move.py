@@ -8,7 +8,7 @@ from ._blocks import matrix_blocks
 from ._chart_coarsen import compact_motion_bound
 from ._curvature import principal_curvatures, shape_operator
 from ._lr import RefinementError
-from ._motion import displacement, fold_sample, preview, windows
+from ._motion import displacement, fold_sample, panel_motion_bound, preview, windows
 from ._motion_bounds import MotionCheck, check_motion, limit_motion
 from .panel import SplinePanel
 from .spline_mesh import SplineMesh
@@ -110,12 +110,12 @@ class PointMove:
         return limit_motion(self, steps, **options)
 
     def position_bound(self):
-        """Tighten the global movement bound for compact chart handles."""
+        """Tighten control travel using local displacement coefficients."""
         if self.stale:
             raise ValueError("stale point move")
         if isinstance(self._owner, SplineMesh):
             return compact_motion_bound(self._owner, self._updates, self.deviation_bound)
-        return self.deviation_bound
+        return panel_motion_bound(self._owner, self._updates, self.deviation_bound)
 
     def apply(self, *, max_motion=None, max_residual=None, max_deviation=None, guard=None):
         """Commit the checked homogeneous rows and return moved control IDs."""

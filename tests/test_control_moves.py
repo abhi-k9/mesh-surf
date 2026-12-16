@@ -9,6 +9,7 @@ from mesh_surf import (
     JetConstraint,
     JetEditor,
     RefinementError,
+    SplinePanel,
     plan_control_moves,
 )
 
@@ -61,3 +62,15 @@ class ControlMoveTests(unittest.TestCase):
         np.testing.assert_allclose(s.frame(*site), old, atol=1e-13)
         with self.assertRaises(ValueError):
             JetEditor(s, [ControlConstraint(-1)])
+
+    def test_extracted_panel_bound(self):
+        x, y = np.mgrid[:7, :7]
+        s = SplinePanel(np.stack([x, y, 0 * x], axis=2), weights=1 + 0.03 * x)
+        p = plan_control_moves(s, {24: [0, 0, 0.1]}, relative=True)
+        bound = p.position_bound()
+        self.assertLess(bound, 0.06)
+        u, v = np.mgrid[0:1:65j, 0:1:65j]
+        peak = abs(p.frame(u, v).point[..., 2]).max()
+        self.assertLessEqual(peak, bound + 1e-14)
+        self.assertGreater(peak, 0.04)
+        p.apply(max_deviation=bound)
