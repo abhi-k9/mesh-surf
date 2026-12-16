@@ -68,3 +68,14 @@ class SweepTests(unittest.TestCase):
         self.assertGreater(report.pairs_checked, 0)
         self.assertTrue(report.clear)
         self.assertFalse(plates(1).check_collisions(tolerance=0).clear)
+
+    def test_tilted_parallel_planes(self):
+        s = SplineMesh(
+            [(x, y, x + z) for z in (0, 0.05) for x, y in [(0, 0), (1, 0), (1, 1), (0, 1)]],
+            [(0, 1, 2, 3), (4, 5, 6, 7)],
+        )
+        p = plan_control_moves(s, {i: [0.1, 0, 0.1] for i in range(4)}, relative=True)
+        report = p.check_collisions()
+        self.assertGreater(report.pairs_checked, 0)
+        self.assertTrue(report.clear)
+        self.assertFalse(p.check_collisions(tolerance=0.05).clear)
