@@ -262,7 +262,9 @@ class SplineMesh:
     def _evaluate(self, chart, u, v, side, order, *, local=False, output="jet"):
         origin = 0.0 if local else self._origin
         chart, u, v, shape, quadrant = self._locate(chart, u, v, side)
-        count = {"jet": (1, 3, 6)[order], "frame": 4, "tangent": 4, "normal": 1}[output]
+        count = {"jet": (1, 3, 6)[order], "frame": 4, "tangent": 4, "orientation": 2, "normal": 1}[
+            output
+        ]
         if output == "tangent":
             poles = np.empty(len(u), bool)
         result = np.empty((count, len(u), 3))
@@ -292,6 +294,10 @@ class SplineMesh:
                     # come from the second derivatives, oriented into the chart.
                     du[center] = (1 - 2 * a) * jet[3][center]
                     dv[center] = (1 - 2 * b) * jet[5][center]
+                if output == "orientation":
+                    # Motion increments may be zero. No unit normal needed.
+                    result[:, rows] = du, dv
+                    continue
                 if output == "tangent":
                     result[:3, rows] = jet[:3]
                     poles[rows] = center

@@ -527,3 +527,17 @@ class PoleTests(unittest.TestCase):
             for old in (view, m):
                 with self.assertRaisesRegex(ValueError, "stale"):
                     old.tangent_frame(*site)
+
+    def test_motion_uses_local_spokes(self):
+        from unittest.mock import patch
+
+        import mesh_surf.spline_mesh as module
+        from mesh_surf._motion import orientation_vectors
+
+        s = cage()
+        with patch.object(module, "fields_for", wraps=module.fields_for) as fields:
+            args = (4, [0.2, 1], [0.1, 1])
+            vectors = orientation_vectors(s, args, "++", True)
+            self.assertEqual([call.args[-1] for call in fields.call_args_list], [1, 2])
+        for a, b in zip(vectors, s.tangent_frame(*args)[1:3], strict=True):
+            np.testing.assert_array_equal(a, b)
