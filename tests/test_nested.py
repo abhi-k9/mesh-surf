@@ -207,3 +207,17 @@ class NestedTests(unittest.TestCase):
         self.assertLess(r.angle_upper, 0.001)
         p = plan_control_moves(s, {k: -x for k, x in s.control_points.items()})
         self.assertFalse(p.check_motion(**limits).clear)
+
+    def test_spatial_direction_snapshot(self):
+        from mesh_surf._adjacency import shared_boundary
+        from mesh_surf._spatial import roots
+
+        s = nested(6)
+        p = next(q for q in roots(s, [4]) if q.cell.u1 == q.cell.v1 == 1)
+        old = s.point(4, 1, 1)
+        s.set_control_point(2, [1, 1, 1])
+        p = p.children[3].children[3]
+        np.testing.assert_array_equal(p.direction_net[-1, -1, :3], 0)
+        q = p.polynomial[-1, -1]
+        np.testing.assert_allclose(q[:3] / q[3] + s._origin, old)
+        self.assertTrue(shared_boundary(p, p))
