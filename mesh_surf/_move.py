@@ -6,6 +6,7 @@ import numpy as np
 
 from ._blocks import matrix_blocks
 from ._chart_coarsen import compact_motion_bound
+from ._collision_limit import limit_collisions
 from ._collisions import CollisionCheck, check_collisions
 from ._curvature import principal_curvatures, shape_operator
 from ._lr import RefinementError
@@ -110,6 +111,10 @@ class PointMove:
     def check_collisions(self, *, tolerance=1e-8, max_pairs=20000, max_depth=0, max_probes=0):
         """Screen disjoint native regions for self-contact over the full drag."""
         return check_collisions(self, tolerance, max_pairs, max_depth, max_probes)
+
+    def limit_collisions(self, *, steps=8, **options):
+        """Bisect until a checked prefix is found or the step budget runs out."""
+        return limit_collisions(self, steps, **options)
 
     def check_motion(
         self, *, max_angle=np.pi / 2, min_area_ratio=0.0, max_depth=0, max_boxes=4096, max_probes=0
