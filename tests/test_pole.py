@@ -571,3 +571,22 @@ class PoleTests(unittest.TestCase):
             pos = s.normal(*site)
             s.set_weight(k, w * np.exp(-1e-5))
             np.testing.assert_allclose((pos - s.normal(*site)) / 2e-5, jac[k], atol=1e-9)
+
+    def test_oriented_constraints_at_pole(self):
+        from mesh_surf import JetConstraint, JetEditor, RefinementError
+
+        s = cage()
+        site = (4, 1, 1)
+        specs = [JetConstraint(site, c) for c in ("point", "tangent_u", "tangent_v")]
+        editor = JetEditor(s, specs)
+        self.assertEqual(editor.rank, 3)
+        current = np.array(s.tangent_frame(*site)[:3])
+        delta = np.eye(3) * 0.001
+        for move in (editor.plan(current + delta), editor.plan(delta, relative=True)):
+            np.testing.assert_allclose(move.tangent_frame(*site)[:3], current + delta, atol=1e-12)
+            np.testing.assert_array_equal(move.frame(*site).du, 0)
+        # Increasing u and the pure second derivative have opposite signs here.
+        with self.assertRaisesRegex(RefinementError, "incompatible"):
+            JetEditor(s, [specs[1], JetConstraint(site, "duu")]).plan(
+                np.ones((2, 3)), relative=True
+            )
