@@ -183,6 +183,10 @@ class TrimmedSurface:
         """Evaluate position, native tangents and unit normal on the selected regions."""
         return self._eval(self.surface.frame, args, side)
 
+    def tangent_frame(self, *args, side="++"):
+        """Return oriented tangents on the retained regions, including cubic poles."""
+        return self._eval(self.surface.tangent_frame, args, side)
+
     def normal(self, *args, side="++"):
         return self._eval(self.surface.normal, args, side)
 

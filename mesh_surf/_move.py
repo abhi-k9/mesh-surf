@@ -64,6 +64,12 @@ class PointMove:
             raise ValueError("stale point move")
         return preview(self).frame(*args, side=side)
 
+    def tangent_frame(self, *args, side="++"):
+        """Evaluate proposed tangent planes including oriented cubic spokes."""
+        if self.stale:
+            raise ValueError("stale point move")
+        return preview(self).tangent_frame(*args, side=side)
+
     def derivatives(self, *args, side="++"):
         """Evaluate the full proposed jet before committing."""
         if self.stale:
