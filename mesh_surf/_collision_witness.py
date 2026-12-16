@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from ._intersect import Contact, _delta, _eval, _site, _step
+from ._intersect import Contact, _delta, _eval, _site
 
 
 @dataclass(frozen=True)
@@ -25,6 +25,41 @@ def _jet(p, uv, t):
 def probe(a, b, interval, tol):
     sample = closest(a, b, interval, tol)
     return sample if sample.contact.distance <= tol else None
+
+
+def _bounded_step(jac, residual, z):
+    """Box-constrained linearized least squares with active-bound release."""
+    scale = max(np.max(abs(jac)), np.max(abs(residual)))
+    if scale == 0:
+        return np.zeros_like(z)
+    matrix, rhs = jac / scale, residual / scale
+    x = z.copy()
+    side = np.zeros(len(x))
+    for _ in range(24):
+        free = side == 0
+        error = rhs - matrix @ (x - z)
+        direction = np.zeros_like(x)
+        if free.any():
+            direction[free] = np.linalg.lstsq(matrix[:, free], error, rcond=None)[0]
+        # Travel only to the first bound. Clipping an unconstrained step
+        # independently on each axis can lose the descent direction.
+        end = x + direction
+        hit = (end < 0) | (end > 1)
+        if hit.any():
+            boundary = (direction > 0).astype(float)
+            ratio = np.full(len(x), np.inf)
+            ratio[hit] = (boundary[hit] - x[hit]) / direction[hit]
+            k = np.argmin(ratio)
+            x = np.clip(x + ratio[k] * direction, 0.0, 1.0)
+            x[k] = boundary[k]
+            side[k] = 1 if x[k] == 0 else -1
+            continue
+        x = end
+        violation = side * (matrix.T @ (rhs - matrix @ (x - z)))
+        if violation.max() <= 64 * np.finfo(float).eps:
+            break
+        side[np.argmax(violation)] = 0
+    return x - z
 
 
 def closest(a, b, interval=(0.0, 1.0), tol=0.0):
@@ -55,7 +90,7 @@ def closest(a, b, interval=(0.0, 1.0), tol=0.0):
         if not np.isfinite(jac).all():
             break
         try:
-            step = _step(jac, residual, z)
+            step = _bounded_step(jac, residual, z)
         except np.linalg.LinAlgError:
             break
         if not np.isfinite(step).all():

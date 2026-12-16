@@ -600,3 +600,12 @@ class SweepTests(unittest.TestCase):
                 p.clearance(plane(-1e308))
             self.assertEqual(np.geterr()["over"], "ignore")
         self.assertFalse(p.stale)
+
+    def test_release_bounds_after_time_hits_zero(self):
+        a, b = square(), square()
+        plan_control_moves(b, {i: [0.2, 0.3, 1.5] for i in range(4)}, relative=True).apply()
+        p = translate(a, 0.0)
+        q = plan_control_moves(b, {i: [-2, -1.3, 2.1] for i in range(4)}, relative=True)
+        r = p.clearance(q)
+        self.assertAlmostEqual(r.upper, 1.5)
+        self.assertAlmostEqual(r.witness.fraction, 0.0)
