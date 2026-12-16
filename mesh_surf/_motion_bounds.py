@@ -303,6 +303,8 @@ def check_motion(
     max_probes=0,
     allow_poles=False,
     split_profiles=False,
+    *,
+    _remaining=None,
 ):
     if not isinstance(split_profiles, (bool, np.bool_)):
         raise TypeError("split_profiles must be boolean")
@@ -313,6 +315,8 @@ def check_motion(
     budget = count(max_boxes, "max_boxes")
     if budget == 0:
         raise ValueError("max_boxes must be positive")
+    if _remaining is not None:
+        budget = min(budget, _remaining)
     angle = _limit(max_angle, "max_angle", np.pi / 2)
     area = _limit(min_area_ratio, "min_area_ratio", 1, False)
     windows = move.affected_windows()
