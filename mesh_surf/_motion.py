@@ -58,14 +58,7 @@ def orientation_vectors(surface, args, side, allow_poles):
         raise TypeError("allow_poles must be boolean")
     if not allow_poles or isinstance(surface, SplinePanel) or not surface._singular:
         return surface._evaluate(*args, side, 1, local=True)[1:3]
-    chart, u, v = args
-    _, a, b, aa, _, bb = surface._evaluate(*args, side, 2, local=True)
-    for k, (x, y) in enumerate(CORNERS):
-        if (chart, k) in surface._singular:
-            mask = np.asarray((np.asarray(u) == x) & (np.asarray(v) == y))[..., None]
-            a = np.where(mask, (1 - 2 * x) * aa, a)
-            b = np.where(mask, (1 - 2 * y) * bb, b)
-    return a, b
+    return surface._evaluate(*args, side, 1, local=True, output="orientation")
 
 
 def fold_sample(move, args, side, allow_poles=False):
