@@ -95,6 +95,7 @@ class MotionWitness:
     fraction: float
     reason: str
     value: float
+    at_pole: bool = False
 
 
 @dataclass(frozen=True)
@@ -187,36 +188,47 @@ def _pole_bounds(surface, fields, chart, rect, area, angle, failed):
                 angle[i] = min(angle[i], result[1])
 
 
-def _probe(move, issues, area, angle, limit):
+def _probe(move, issues, area, angle, limit, allow_poles):
     for issue in issues:
         prefix = () if issue.chart is None else (issue.chart,)
         a, b, c, d = issue.bounds
-        for u, v, side in (
+        samples = [
             (0.5 * a + 0.5 * b, 0.5 * c + 0.5 * d, "++"),
             (a, c, "++"),
             (a, d, "+-"),
             (b, c, "-+"),
             (b, d, "--"),
-        ):
+        ]
+        poles = set()
+        if allow_poles and issue.chart is not None:
+            poles = {c for k, c in enumerate(CORNERS) if (issue.chart, k) in move._owner._singular}
+            samples.sort(key=lambda p: p[:2] not in poles)
+        for u, v, side in samples:
             if not limit:
                 return None
             limit -= 1
             args = (*prefix, u, v)
             try:
-                fold = move.fold_sample(*args, side=side)
+                fold = move.fold_sample(*args, side=side, allow_poles=allow_poles)
             except ValueError:
                 continue
             if fold.ratio <= area:
                 return MotionWitness(
-                    issue.chart, (u, v), side, float(fold.fraction), "area", float(fold.ratio)
+                    issue.chart,
+                    (u, v),
+                    side,
+                    float(fold.fraction),
+                    "area",
+                    float(fold.ratio),
+                    (u, v) in poles,
                 )
             try:
                 with np.errstate(all="ignore"):
-                    turn, t = peak_turn(move, args, side)
+                    turn, t = peak_turn(move, args, side, allow_poles)
             except (ValueError, np.linalg.LinAlgError):
                 continue
             if turn > angle:
-                return MotionWitness(issue.chart, (u, v), side, t, "angle", turn)
+                return MotionWitness(issue.chart, (u, v), side, t, "angle", turn, (u, v) in poles)
     return None
 
 
@@ -310,7 +322,7 @@ def check_motion(
                 x, y = _enclose(fields, chart, rect, angle)
                 a = np.maximum(x, a[take].repeat(4))
                 b = np.minimum(y, b[take].repeat(4))
-    witness = _probe(move, issues, area, angle, probes)
+    witness = _probe(move, issues, area, angle, probes, allow_poles)
     return bind_check(
         move,
         MotionCheck(

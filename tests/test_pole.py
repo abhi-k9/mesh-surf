@@ -259,3 +259,16 @@ class PoleTests(unittest.TestCase):
         np.testing.assert_allclose(r.ratio, 0, atol=1e-14)
         np.testing.assert_allclose(r.fraction, 0.5)
         self.assertAlmostEqual(shift(s).fold_sample(4, 1, 1, allow_poles=True).ratio, 1.0)
+
+    def test_pole_probe(self):
+        from mesh_surf._lr import Cell
+        from mesh_surf._motion_bounds import MotionIssue, _probe
+
+        s = cage()
+        p = plan_control_moves(s, {i: -x for i, x in s.control_points.items()})
+        issue = MotionIssue(4, Cell(0.5, 1, 0.5, 1), -np.inf, np.inf)
+        w = _probe(p, [issue], 0.1, 0.5, 1, True)
+        self.assertTrue(w.at_pole)
+        self.assertEqual(w.uv, (1, 1))
+        self.assertAlmostEqual(w.fraction, 0.5)
+        self.assertEqual(w.reason, "area")
