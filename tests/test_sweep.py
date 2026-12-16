@@ -433,3 +433,17 @@ class SweepTests(unittest.TestCase):
             CollisionIndex(obstacle, charts=[])
         with self.assertRaises(TypeError):
             CollisionIndex(square(), charts=[0])
+
+    def test_replacing_results_drops_binding(self):
+        from dataclasses import replace
+
+        p = plates()
+        r = replace(p.check_collisions(), unresolved=())
+        self.assertTrue(r.clear)
+        with self.assertRaises(ValueError):
+            p.apply(collision_guard=r)
+        folded = plan_control_moves(square(), {3: [-2, 0, 0]}, relative=True)
+        guard = replace(folded.check_motion(), angle_upper=0, area_lower=1)
+        with self.assertRaises(ValueError):
+            folded.apply(guard=guard)
+        self.assertFalse(p.stale or folded.stale)

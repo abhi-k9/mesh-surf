@@ -1,14 +1,13 @@
 """Numerical enclosures for the whole straight path of a fixed-weight edit."""
 
 from dataclasses import dataclass, field
-from weakref import ref
 
 import numpy as np
 
 from ._bounds import Bounds
 from ._cell_bounds import _PAD, native_cells, overlaps
 from ._lr import Cell
-from ._motion import displacement, peak_turn
+from ._motion import bind_check, displacement, peak_turn
 from ._spatial import count
 
 
@@ -106,7 +105,7 @@ class MotionCheck:
     issues: tuple[MotionIssue, ...] = ()
     budget_exhausted: bool = False
     witness: MotionWitness | None = None
-    _plan: object = field(default=None, repr=False, compare=False)
+    _plan: object = field(init=False, default=None, repr=False, compare=False)
 
     def covers(self, move):
         """True only for the same still-current preview."""
@@ -208,10 +207,10 @@ def check_motion(
     area = _limit(min_area_ratio, "min_area_ratio", 1, False)
     windows = move.affected_windows()
     if not windows:
-        return MotionCheck(1.0, 0.0, 0, angle, area, _plan=ref(move))
+        return bind_check(move, MotionCheck(1.0, 0.0, 0, angle, area))
     if len(windows) > budget:
         issues = tuple(MotionIssue(w.chart, w.bounds, -np.inf, np.inf) for w in windows)
-        return MotionCheck(-np.inf, np.inf, 0, angle, area, issues, True, _plan=ref(move))
+        return bind_check(move, MotionCheck(-np.inf, np.inf, 0, angle, area, issues, True))
     groups = {}
     for chart, box in windows:
         groups.setdefault(-1 if chart is None else chart, []).append(box)
@@ -272,8 +271,8 @@ def check_motion(
                 a = np.maximum(x, a[take].repeat(4))
                 b = np.minimum(y, b[take].repeat(4))
     witness = _probe(move, issues, area, angle, probes)
-    return MotionCheck(
-        lower, upper, checked, angle, area, tuple(issues), limited, witness, ref(move)
+    return bind_check(
+        move, MotionCheck(lower, upper, checked, angle, area, tuple(issues), limited, witness)
     )
 
 
