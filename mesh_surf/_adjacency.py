@@ -74,19 +74,20 @@ def _corner(part, k):
     return None
 
 
-def shared_boundary(a, b):
+def shared_boundary(a, b, *, topology_only=False):
     """True for a proven trivial join, False for an uncertain join, None if disjoint.
 
     Called only for two pieces of the same surface. A common UV point
     is never an intersection witness, even if the tangents collapse.
+    In topology_only mode return False for every intrinsic join.
     """
     if a is b:
-        return _injective((a.du,), (a.dv,))
+        return False if topology_only else _injective((a.du,), (a.dv,))
     if a.source.chart == b.source.chart:
         x, y = a.cell, b.cell
         if x.u1 < y.u0 or y.u1 < x.u0 or x.v1 < y.v0 or y.v1 < x.v0:
             return None
-        return _injective((a.du, b.du), (a.dv, b.dv))
+        return False if topology_only else _injective((a.du, b.du), (a.dv, b.dv))
 
     faces = a.source.surface._topology.faces
     f, g = faces[a.source.chart], faces[b.source.chart]
@@ -103,8 +104,10 @@ def shared_boundary(a, b):
                 du, dv, s, t = left
                 dx, dy, r, q = right
                 if s <= 1 - r and 1 - q <= t:
-                    return _injective((du, -dx), (dv, -dy))
+                    return False if topology_only else _injective((du, -dx), (dv, -dy))
         ra, rb = _corner(a, i), _corner(b, j)
         if ra and rb:
+            if topology_only:
+                return False
             common = _separated((*ra, -rb[0], -rb[1]))
     return common

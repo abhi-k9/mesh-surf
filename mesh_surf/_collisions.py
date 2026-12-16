@@ -196,7 +196,7 @@ def check_collisions(
         if (
             against is None
             and not include_neighbors
-            and (a is b or shared_boundary(a.start, b.start) is not None)
+            and (a is b or shared_boundary(a.start, b.start, topology_only=True) is not None)
         ):
             continue
         pending = [(a, b, (0.0, 1.0), 0)]
