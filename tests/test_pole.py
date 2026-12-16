@@ -556,3 +556,18 @@ class PoleTests(unittest.TestCase):
             np.testing.assert_allclose(jac[2] @ direction, observed, atol=1e-7)
         with self.assertRaises(TypeError):
             normal_jacobian(s, *site, allow_poles=1)
+
+    def test_normal_weight_response(self):
+        from mesh_surf import SplinePanel, normal_weight_derivatives
+
+        i, j = np.mgrid[:4, :4]
+        panel = SplinePanel(np.stack((i, j, i * j), axis=2) + 2.0**38)
+        for s, site in [(panel, (0.4, 0.5)), (cage(), (4, 1, 1)), (cage(), (4, 0.7, 0.9))]:
+            jac = normal_weight_derivatives(s, *site, allow_poles=True)
+            np.testing.assert_allclose(sum(jac.values()), 0, atol=1e-13)
+            k = max(jac, key=lambda k: np.linalg.norm(jac[k]))
+            w = s.weights[k]
+            s.set_weight(k, w * np.exp(1e-5))
+            pos = s.normal(*site)
+            s.set_weight(k, w * np.exp(-1e-5))
+            np.testing.assert_allclose((pos - s.normal(*site)) / 2e-5, jac[k], atol=1e-9)
