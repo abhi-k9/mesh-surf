@@ -8,6 +8,7 @@ from ._adjacency import shared_boundary
 from ._intersect import _candidates, _Tree
 from ._spatial import SurfaceBox, count
 from ._sweep import sweeps
+from ._sweep_time import times
 
 
 @dataclass(frozen=True)
@@ -16,6 +17,7 @@ class CollisionIssue:
 
     first: SurfaceBox
     second: SurfaceBox
+    interval: tuple[float, float]
 
 
 @dataclass(frozen=True)
@@ -53,5 +55,7 @@ def check_collisions(move, tolerance, max_pairs):
         if checked >= budget:
             return CollisionCheck(tuple(issues), checked, True, tol)
         checked += 1
-        issues.append(CollisionIssue(a.box(frame), b.box(frame)))
+        interval = times(a, b, tol)
+        if interval is not None:
+            issues.append(CollisionIssue(a.box(frame), b.box(frame), interval))
     return CollisionCheck(tuple(issues), checked, False, tol)

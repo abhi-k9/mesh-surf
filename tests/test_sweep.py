@@ -57,3 +57,14 @@ class SweepTests(unittest.TestCase):
         for bad in [-1, np.nan, np.inf, [2]]:
             with self.assertRaises(ValueError):
                 p.check_collisions(tolerance=bad)
+
+    def test_synchronized_times(self):
+        report = plates().check_collisions(tolerance=0.02)
+        for issue in report.unresolved:
+            np.testing.assert_allclose(issue.interval, [0.49, 0.51], atol=1e-12)
+        s = plates()._owner
+        same = plan_control_moves(s, {i: [0, 0, 2] for i in range(8)}, relative=True)
+        report = same.check_collisions()
+        self.assertGreater(report.pairs_checked, 0)
+        self.assertTrue(report.clear)
+        self.assertFalse(plates(1).check_collisions(tolerance=0).clear)
