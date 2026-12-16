@@ -168,7 +168,13 @@ def pole_angles(surface, chart, cells, boxes, axes, angles, target=0.0):
                         )
                         cache[parent] = normal_hull(nets[0, 0][index], (i, j) if singular else None)
                     full = cache[parent]
-                    cache[key] = None if full is None else _subnet(full, parent[2], region)
+                    # On a pole edge the first live weight scales as the
+                    # cube of the span. Never discard it through underflow.
+                    span = min((region.u1 - region.u0) / (b - a), (region.v1 - region.v0) / (d - c))
+                    if full is None or span < 1e-90:
+                        cache[key] = full
+                    else:
+                        cache[key] = _subnet(full, parent[2], region)
                 if key not in cache:
                     h = polynomial(
                         _subnet(nets[0, 0][index], Cell(*root), region), region, ctx.details

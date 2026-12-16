@@ -394,3 +394,22 @@ class PoleTests(unittest.TestCase):
             self.assertLess(c.half_angle, 0.1 * w + 1e-7)
             n = s.normal(4, 1, 1)
             self.assertLessEqual(np.linalg.norm(np.cross(c.axis, n)), c.half_angle)
+
+    def test_subnormal_spoke_weights_reuse_parent(self):
+        from mesh_surf import normal_cones
+
+        if __package__:
+            from .test_spline_mesh import cube
+        else:
+            from test_spline_mesh import cube
+        s = cube()
+        cones = normal_cones(
+            s,
+            [(0, d, 0, d) for d in (0.5, 1e-108, 1e-155)],
+            chart=0,
+            direction=s.normal(0, 0, 0),
+            allow_poles=True,
+        )
+        self.assertTrue(cones[0].bounded)
+        for c in cones[1:]:
+            self.assertEqual(c.half_angle, cones[0].half_angle)
