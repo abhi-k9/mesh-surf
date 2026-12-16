@@ -127,3 +127,38 @@ def normal_bounds(cells, groups, uv, xyz, sampled, target):
                 result[ids] = np.maximum(angles, result[ids])
     result.setflags(write=False)
     return result
+
+
+def pole_angles(surface, chart, cells, boxes, axes, angles):
+    """Check each polynomial piece of a box that touches a known cubic pole."""
+    from ._lr import Cell
+    from ._mesh_bounds import _subnet
+    from ._pole import polynomial
+    from ._pole_normals import normal_angle
+
+    if chart is None or chart == -1 or not surface._singular:
+        return
+    for row, box in enumerate(boxes):
+        (u, v), (x, y) = box.min(axis=0), box.max(axis=0)
+        if not any(
+            (chart, k) in surface._singular and (u, x)[i] == i and (v, y)[j] == j
+            for k, (i, j) in enumerate(CORNERS)
+        ):
+            continue
+        worst = 0.0
+        for k, (roots, nets, ctx) in enumerate(cells):
+            for index, root in enumerate(roots):
+                a, b, c, d = root
+                region = Cell(max(a, u), min(b, x), max(c, v), min(d, y))
+                if region.u0 >= region.u1 or region.v0 >= region.v1:
+                    continue
+                h = polynomial(_subnet(nets[0, 0][index], Cell(*root), region), region, ctx.details)
+                i, j = CORNERS[k]
+                singular = (chart, k) in surface._singular and region[i] == i and region[2 + j] == j
+                angle = (
+                    np.inf
+                    if h is None
+                    else normal_angle(h, axes[row], (i, j) if singular else None)
+                )
+                worst = max(worst, angle)
+        angles[row] = worst

@@ -6,7 +6,7 @@ import numpy as np
 
 from ._angles import unit_direction
 from ._cell_bounds import native_cells
-from ._normal_bounds import _enclose, singular_corners
+from ._normal_bounds import _enclose, pole_angles, singular_corners
 from ._spatial import count, selection
 from .panel import SplinePanel
 
@@ -21,10 +21,16 @@ class NormalCone:
     half_angle: float
     boxes_checked: int = 1
     budget_exhausted: bool = False
+    contains_pole: bool = False
 
     @property
     def regular(self):
         """True when the interval check separates every tangent cross product from zero."""
+        return self.bounded and not self.contains_pole
+
+    @property
+    def bounded(self):
+        """A finite bound including any specified limiting normals."""
         return bool(np.isfinite(self.half_angle))
 
 
@@ -56,9 +62,15 @@ def _singular(surface, chart, boxes):
     )
 
 
-def _refine_cone(cells, axis, low, high, depth, budget, target):
+def _refine_cone(cells, axis, low, high, depth, budget, target, poles=None):
+    def enclose(block, directions):
+        result = _enclose(cells, block, directions)
+        if poles is not None:
+            pole_angles(*poles, cells, block, directions, result)
+        return result
+
     boxes = np.array([[low, high]])
-    angles = _enclose(cells, boxes, axis[None])
+    angles = enclose(boxes, axis[None])
     total = 1
     settled = 0.0
     for _ in range(depth):
@@ -81,7 +93,7 @@ def _refine_cone(cells, axis, low, high, depth, budget, target):
         for start in range(0, len(boxes), 512):
             rows = slice(start, start + 512)
             axes = np.broadcast_to(axis, (len(boxes[rows]), 3))
-            parent[rows] = np.minimum(parent[rows], _enclose(cells, boxes[rows], axes))
+            parent[rows] = np.minimum(parent[rows], enclose(boxes[rows], axes))
         angles = parent
     return max(settled, float(angles.max())), total, False
 
@@ -95,6 +107,7 @@ def normal_cone(
     max_depth=0,
     max_boxes=4096,
     target_angle=0.0,
+    allow_poles=False,
 ):
     """Bound oriented normal deviation from direction or the center normal.
 
@@ -113,15 +126,29 @@ def normal_cone(
         args = () if chart is None else (chart,)
         direction = surface.normal(*args, *(low * 0.5 + high * 0.5))
     axis = unit_direction(direction)
-    if _singular(surface, chart, np.array([[low, high]]))[0]:
-        return NormalCone(chart, tuple(rect.tolist()), tuple(axis.tolist()), np.inf)
+    if not isinstance(allow_poles, (bool, np.bool_)):
+        raise TypeError("allow_poles must be boolean")
+    pole = bool(_singular(surface, chart, np.array([[low, high]]))[0])
+    if pole and not allow_poles:
+        return NormalCone(
+            chart, tuple(rect.tolist()), tuple(axis.tolist()), np.inf, contains_pole=True
+        )
     cells = native_cells(surface, selected, surface._origin, second_order=False)
     key = -1 if chart is None else chart
     with np.errstate(all="ignore"):
         angle, total, limited = _refine_cone(
-            cells[key], axis, low, high, depth, budget, float(target_angle)
+            cells[key],
+            axis,
+            low,
+            high,
+            depth,
+            budget,
+            float(target_angle),
+            (surface, chart) if pole else None,
         )
-    return NormalCone(chart, tuple(rect.tolist()), tuple(axis.tolist()), angle, total, limited)
+    return NormalCone(
+        chart, tuple(rect.tolist()), tuple(axis.tolist()), angle, total, limited, pole
+    )
 
 
 def normal_cones(surface, windows, *, chart=None, direction=None):

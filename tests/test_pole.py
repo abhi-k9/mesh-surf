@@ -285,3 +285,15 @@ class PoleTests(unittest.TestCase):
         angle = np.arccos(np.clip(s.normal(4, u, v) @ axis, -1, 1))
         self.assertLessEqual(angle.max(), bound)
         self.assertLess(bound, np.pi / 2)
+
+    def test_normal_cone_marks_singular_window(self):
+        from mesh_surf import normal_cone
+
+        s = cage()
+        c = normal_cone(s, chart=4, allow_poles=True)
+        self.assertTrue(c.bounded and c.contains_pole)
+        self.assertFalse(c.regular)
+        self.assertFalse(normal_cone(s, chart=4).bounded)
+        u, v = np.mgrid[0:1:25j, 0:1:25j]
+        actual = np.arccos(np.clip(s.normal(4, u, v) @ c.axis, -1, 1))
+        self.assertLessEqual(actual.max(), c.half_angle)
