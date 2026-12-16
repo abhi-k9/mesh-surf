@@ -21,3 +21,10 @@ drag. This condition tests injectivity independently of differential
 regularity. It does not assign an ordinary Jacobian at a singular pole.
 
 Run `python research/connected-cages/poles.py --audit` with the package installed to exercise valences 3, 5, 6, 7, 8 and 12. Each weighted fan receives a small central drag and a separate move that collapses midway. With only the directional chord test, the small edit remains undecided on fans of valence 6 and above at depth two.
+
+For a pair sharing an edge, use a path that first reaches the edge,
+then follows the edge, then goes into the second chart. Only derivatives
+on the edge need to qualify for the middle segment. For a pair sharing
+only a vertex, test all rational position rays from that vertex. The
+combined tests resolve the small edits in all six weighted fan cases.
+Neither test allows coincident sites away from the intrinsic join.
