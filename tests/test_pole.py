@@ -122,3 +122,12 @@ class PoleTests(unittest.TestCase):
         data[1, 0, 0] = -1e-300
         data[-1, -1, 2] = 1e300
         self.assertIsNone(generators(data, 0))
+
+    def test_subinterval_spokes(self):
+        s = cage()
+        p = plan_control_moves(s, {i: [-y, x, z] for i, (x, y, z) in s.control_points.items()})
+        self.assertFalse(p.check_collisions(include_neighbors=True).clear)
+        r = p.check_collisions(include_neighbors=True, time_depth=2, max_depth=1)
+        self.assertTrue(r.clear)
+        collapsed = plan_control_moves(s, {i: -x for i, x in s.control_points.items()})
+        self.assertFalse(collapsed.check_collisions(include_neighbors=True, time_depth=2).clear)
