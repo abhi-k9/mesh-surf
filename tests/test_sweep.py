@@ -494,3 +494,18 @@ class SweepTests(unittest.TestCase):
         self.assertIsNone(limited.witness)
         with self.assertRaises(ValueError):
             p.clearance(a)
+
+    def test_refine_clearance(self):
+        from mesh_surf import SplinePanel
+
+        a = SplinePanel([[[x, y, x] for y in (0, 1)] for x in (0, 1)], degree=1)
+        b = SplinePanel([[[x, y, x + 0.8] for y in (0, 1)] for x in (0, 1)], degree=1)
+        p = translate(a, 0.1)
+        coarse = p.clearance(b)
+        fine = p.clearance(b, max_depth=2)
+        self.assertGreater(fine.lower, coarse.lower)
+        self.assertLessEqual(fine.lower, 0.7 / np.sqrt(2))
+        self.assertAlmostEqual(fine.upper, 0.7 / np.sqrt(2))
+        self.assertTrue(p.clearance(b, max_gap=1).converged)
+        with self.assertRaises(ValueError):
+            p.clearance(b, max_gap=-1)

@@ -134,11 +134,11 @@ class PointMove:
             time_depth=time_depth,
         )
 
-    def clearance(self, against, *, max_pairs=2000):
+    def clearance(self, against, *, max_pairs=2000, max_depth=0, max_gap=1e-8):
         """Bracket closest approach to a fixed surface or another straight drag."""
         if isinstance(against, PointMove):
-            return clearance(self, against._owner, against, max_pairs)
-        return clearance(self, against, None, max_pairs)
+            return clearance(self, against._owner, against, max_pairs, max_depth, max_gap)
+        return clearance(self, against, None, max_pairs, max_depth, max_gap)
 
     def check_pair(self, other, *, tolerance=1e-8, max_pairs=20000, max_depth=0, max_probes=0):
         """Screen two distinct moving surfaces at synchronized drag fractions."""
