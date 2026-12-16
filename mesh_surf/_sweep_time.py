@@ -75,7 +75,9 @@ def _minimum_gap(gaps):
 
 
 def path_distance(a, b):
-    return _minimum_gap(_slabs(a, b))
+    slabs = _slabs(a, b)
+    projected, pad = _supports(a, b, slabs, 0.5)
+    return max(_minimum_gap(slabs), _minimum_gap(projected) - pad if len(projected) else 0.0)
 
 
 def times(a, b, tol, interval=(0.0, 1.0)):
@@ -85,21 +87,25 @@ def times(a, b, tol, interval=(0.0, 1.0)):
     interval = clip(interval, gaps, tol)
     if interval is None:
         return None
+    projected, pad = _supports(a, b, gaps, sum(interval) * 0.5 if tol > 0 else None)
+    return clip(interval, projected, tol + pad)
+
+
+def _supports(a, b, gaps, t):
     # A direction must stay fixed between the two endpoint projections.
     origin = a.start.lower
     radius = max(np.max(abs(v - origin)) for p in (a, b) for v in (p.lower, p.upper))
     directions = [*_axes(a.start, b.start), *_axes(a.end, b.end)]
     # A diagonal approach may pass every individual slab test at a common
     # time. Try the direction between closest points of the midpoint boxes.
-    if tol > 0:
-        t = sum(interval) * 0.5
+    if t is not None:
         left, right = np.asarray(gaps).reshape(2, 3, 2) @ np.array([1 - t, t])
         delta = np.maximum(left, 0) - np.maximum(right, 0)
         d = np.hypot.reduce(delta)
         if d > 0:
             directions.append(delta / d)
     if not directions:
-        return interval
+        return (), 0.0
     axes = np.asarray(directions).T
     positive, negative = np.maximum(axes, 0), np.minimum(axes, 0)
     gaps = []
@@ -107,4 +113,4 @@ def times(a, b, tol, interval=(0.0, 1.0)):
         low, high = _project(x, origin, positive, negative)
         bottom, top = _project(y, origin, positive, negative)
         gaps.append(np.concatenate((low - top, bottom - high)))
-    return clip(interval, zip(*gaps), tol + _EPS * radius)
+    return np.asarray(gaps).T, _EPS * radius
