@@ -36,12 +36,18 @@ quadratic in distance near the singularity. It compares the projected
 area and normal bounds against a geometric grid on all three sectors.
 The minimum area ratio requested is 0.95. The maximum turn is 0.05 radians.
 
-| Handles | Motion boxes | Largest sampled turn | Upper bound | Affected pairs |
-| ---: | ---: | ---: | ---: | ---: |
-| 1 | 75 | 0.000377 | 0.038321 | 23 |
-| 2 | 102 | 0.000419 | 0.024477 | 190 |
-| 5 | 237 | 0.000505 | 0.039047 | 753 |
-| 8 | 372 | 0.000510 | 0.040926 | 1638 |
+| Handles | Motion boxes | Largest sampled turn | Upper bound | With `tighten=True` | Affected pairs |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 75 | 0.000377 | 0.038321 | 0.000417 | 23 |
+| 2 | 102 | 0.000419 | 0.024477 | 0.000473 | 190 |
+| 5 | 237 | 0.000505 | 0.039047 | 0.000561 | 753 |
+| 8 | 372 | 0.000510 | 0.040927 | 0.000562 | 1638 |
+
+The upper bounds in the table are rounded upward. By default, the
+motion check can accept a cell as soon as the requested design limits
+are met. With `tighten=True`, additional time and polynomial bounds
+are tried even on accepted cells. Both modes visit the same number
+of boxes in these examples. Tightening increases work per box.
 
 The contact check uses a model-space tolerance of 1e-12 and includes
 neighbors. A positive clearance requirement can exceed the spacing of

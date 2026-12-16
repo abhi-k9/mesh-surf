@@ -307,8 +307,11 @@ def check_motion(
     allow_poles=False,
     split_profiles=False,
     *,
+    tighten=False,
     _remaining=None,
 ):
+    if not isinstance(tighten, (bool, np.bool_)):
+        raise TypeError("tighten must be boolean")
     if not isinstance(split_profiles, (bool, np.bool_)):
         raise TypeError("split_profiles must be boolean")
     if not isinstance(allow_poles, (bool, np.bool_)):
@@ -398,6 +401,7 @@ def check_motion(
     fields = source[key], changes
     issues = []
     lower, upper = 1.0, 0.0
+    target = 0.0 if tighten else angle
     checked = len(windows)
     profile_added = profile_skipped = 0
     limited = False
@@ -411,16 +415,19 @@ def check_motion(
                 limited |= bool(skipped)
                 boxes = seeds
             rect = np.asarray(boxes)
-            a, b = _enclose(fields, chart, rect, angle)
+            a, b = _enclose(fields, chart, rect, target)
             for level in range(depth + 1):
                 failed = (a <= area) | (b > angle)
-                if failed.any():
+                # A loose design limit can otherwise suppress useful
+                # coefficient bounds on already accepted spans.
+                retry = np.ones_like(failed) if tighten else failed
+                if retry.any():
                     if chart >= 0:
                         _cubic_bounds(
-                            move._owner, delta, fields, chart, rect, a, b, failed, allow_poles
+                            move._owner, delta, fields, chart, rect, a, b, retry, allow_poles
                         )
                     elif level == 0 and move._owner.degree == (3, 3):
-                        _panel_bounds(fields, a, b, failed)
+                        _panel_bounds(fields, a, b, retry)
                     failed = (a <= area) | (b > angle)
                 lo, hi = rect[:, ::2], rect[:, 1::2]
                 mid = lo * 0.5 + hi * 0.5
@@ -450,7 +457,7 @@ def check_motion(
                 ends = np.where(pattern, hi[take, None], mid[take, None])
                 rect = np.stack([starts, ends], axis=3).reshape(-1, 4)
                 checked += len(rect)
-                x, y = _enclose(fields, chart, rect, angle)
+                x, y = _enclose(fields, chart, rect, target)
                 a = np.maximum(x, a[take].repeat(4))
                 b = np.minimum(y, b[take].repeat(4))
     witness = _probe(move, issues, area, angle, probes, allow_poles)

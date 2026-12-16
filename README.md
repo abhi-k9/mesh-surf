@@ -119,6 +119,8 @@ For a cubic mesh, `move.check_motion(allow_poles=True)` permits the built-in zer
 
 On a cage with local handles, `split_profiles=True` starts motion checks at active profile knots. The initial spans count toward `max_boxes`. Further subdivision uses `max_depth`. Inspect `profile_boxes_added` for the extra initial work and `profile_windows_skipped` for windows whose replacement covers exceeded the budget. A skipped window still gets checked as a whole. See the [nested edit audit](research/connected-cages/nested.md).
 
+For a tighter estimate on a passing drag, use `move.check_motion(tighten=True)`. This spends more computation per box on analytic bounds even after the design limits are met. Only unconfirmed boxes can trigger further subdivision. The angular limit is still measured in radians.
+
 Pass `guard=check` to `move.apply` to require a clear result for exactly this preview. Use `max_depth` and `max_boxes` in the check to refine uncertain regions, and `max_probes` to seek a reproducible `witness`. A failed guard leaves the cage untouched. Guarding is optional.
 
 `limited = move.limit_motion(max_angle=0.15, min_area_ratio=0.75, max_depth=2, steps=8)` first checks the full drag and then bisects if needed. Inspect `limited.fraction` before `limited.apply()`. Zero leaves the original cage in place. The nearest longer rejected fraction can reflect numerical uncertainty. The search finds a confirmed prefix and makes no optimality claim. The box budget applies per trial.
