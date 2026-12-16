@@ -134,3 +134,22 @@ class SupportTests(unittest.TestCase):
                             if f == chart and overlaps(box, p)
                         ),
                     )
+
+    def test_only_extract_native_roots_in_the_motion_support(self):
+        from unittest.mock import patch
+
+        from mesh_surf._mesh_bounds import mesh_pieces
+
+        s = nested(8)
+        m = plan_control_moves(s, {12: [0, 0, 1e-5 * 16**-7]}, relative=True)
+        extracted = []
+
+        def record(*args, **kwargs):
+            result = mesh_pieces(*args, **kwargs)
+            extracted.extend((args[1][0], c) for c in result[0])
+            return result
+
+        with patch("mesh_surf._spatial.mesh_pieces", side_effect=record):
+            check = m.check_motion(allow_poles=True, split_profiles=True)
+        self.assertTrue(check.clear)
+        self.assertCountEqual(extracted, m.affected_windows() * 2)

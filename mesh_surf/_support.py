@@ -20,12 +20,15 @@ class WindowIndex:
     """Classify native roots against an edit, including partial overlaps."""
 
     def __init__(self, surface, windows):
+        self.sectors = set()
         self.exact = set()
         self.partial = defaultdict(list)
         for chart, box in windows:
             if chart is None:
                 self.exact.add((chart, box))
                 continue
+            key = sector(chart, box)
+            self.sectors.add(key)
             lr = surface._chart_basis(chart)
             # Inside the LR square the native roots coincide with LR cells.
             if (
@@ -38,7 +41,7 @@ class WindowIndex:
             ):
                 self.exact.add((chart, box))
             else:
-                self.partial[sector(chart, box)].append(box)
+                self.partial[key].append(box)
 
     def touches(self, chart, cell):
         if (chart, cell) in self.exact:
