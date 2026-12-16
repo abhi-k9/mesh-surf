@@ -144,7 +144,7 @@ def normal_cone(
             depth,
             budget,
             float(target_angle),
-            (surface, chart) if pole else None,
+            (surface, chart) if allow_poles else None,
         )
     return NormalCone(
         chart, tuple(rect.tolist()), tuple(axis.tolist()), angle, total, limited, pole
@@ -186,7 +186,7 @@ def normal_cones(surface, windows, *, chart=None, direction=None, allow_poles=Fa
         with np.errstate(all="ignore"):
             angles = _enclose(cells, boxes, axes)
         poles = _singular(surface, chart, boxes)
-        if allow_poles and poles.any():
+        if allow_poles:
             with np.errstate(all="ignore"):
                 pole_angles(surface, chart, cells, boxes, axes, angles)
         else:
