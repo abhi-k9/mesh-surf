@@ -218,6 +218,13 @@ def _corner_normals(surface, charts, uv, samples=None):
     return result
 
 
+def check_poles(allow_poles, bound_normals):
+    if not isinstance(allow_poles, (bool, np.bool_)):
+        raise TypeError("allow_poles must be boolean")
+    if allow_poles and not bound_normals:
+        raise ValueError("allow_poles requires bound_normals")
+
+
 def tessellate(
     surface,
     selected,
@@ -233,10 +240,7 @@ def tessellate(
     allow_poles=False,
 ):
     check_options(bounded, normals, conform_creases)
-    if not isinstance(allow_poles, (bool, np.bool_)):
-        raise TypeError("allow_poles must be boolean")
-    if allow_poles and not bound_normals:
-        raise ValueError("allow_poles requires bound_normals")
+    check_poles(allow_poles, bound_normals)
     normal_tolerance = check_angle(normal_tolerance, bound_normals)
     if normal_tolerance is not None:
         conform_creases = normals = True

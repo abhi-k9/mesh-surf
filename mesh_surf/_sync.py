@@ -28,6 +28,7 @@ from ._tessellate import (
     _refine,
     check_angle,
     check_options,
+    check_poles,
 )
 from ._trace import _positive
 from ._triangle_split import TriangleLimit, _edges
@@ -395,6 +396,7 @@ def synchronize_trims(
     conform_creases=False,
     normal_tolerance=None,
     bound_normals=False,
+    allow_poles=False,
 ):
     """Synchronize all graph edges common to two selected trim boundaries.
 
@@ -419,6 +421,7 @@ def synchronize_trims(
     in radians. Screen the paired chords for changes in surface normal
     before fixing their endpoints, then check all triangle samples.
     bound_normals=True also requires full-triangle angular enclosures.
+    allow_poles=True accepts verified limiting angles on both sides.
     Seam gaps are measured before rounding the world vertices. An issue
     of position_precision means a rounded seam or mesh vertex failed a check.
     bound_precision means the numerical allowance prevents a bounded pass.
@@ -438,6 +441,7 @@ def synchronize_trims(
     ) or first.surface is second.surface:
         raise ValueError("use the first and second sides of two distinct surfaces in graph order")
     check_options(bounded, normals, conform_creases)
+    check_poles(allow_poles, bound_normals)
     normal_tolerance = check_angle(normal_tolerance, bound_normals)
     if normal_tolerance is not None:
         conform_creases = normals = True
@@ -491,6 +495,7 @@ def synchronize_trims(
                 conform_creases=conform_creases,
                 normal_tolerance=normal_tolerance,
                 bound_normals=bound_normals,
+                allow_poles=allow_poles,
             )
             if mesh.truncated:
                 raise _mesh_failure(mesh, view._report._side)
