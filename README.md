@@ -154,6 +154,8 @@ Use [JetEditor](research/connected-cages/jet_editor.md) to pin positions, tangen
 
 For direct cage edits, `plan_control_moves(surface, {control_id: xyz, ...})` previews several control positions together with fixed weights. Set `relative=True` for displacements. Other handles remain fixed. The same derivative previews, motion guard and fractional search work before committing this batch.
 
+`move.swept_bounds()` returns world-space `SurfaceBox` records for every native region over the full straight control drag. Fixed weights make each point affine in drag fraction. The boxes combine both endpoints on a common partition, including newly active nested details.
+
 ### Evaluate a point, tangents and normal together
 
 Call `frame(chart, u, v)` on a connected mesh or `frame(u, v)` on a panel. Trimmed views accept the same arguments as their source. The returned `SurfaceFrame` holds four XYZ arrays with the broadcast shape of the parameters.

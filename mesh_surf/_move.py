@@ -11,6 +11,7 @@ from ._lr import RefinementError
 from ._motion import displacement, fold_sample, panel_motion_bound, preview, windows
 from ._motion_bounds import MotionCheck, check_motion, limit_motion
 from ._spatial import roots
+from ._sweep import sweeps
 from .panel import SplinePanel
 from .spline_mesh import SplineMesh
 
@@ -99,6 +100,11 @@ class PointMove:
         if self.stale:
             raise ValueError("stale point move")
         return displacement(self).derivatives(*args, side=side)
+
+    def swept_bounds(self):
+        """World boxes covering each native region throughout a straight drag."""
+        frame = self._owner._origin
+        return tuple(p.box(frame) for p in sweeps(self, frame))
 
     def check_motion(
         self, *, max_angle=np.pi / 2, min_area_ratio=0.0, max_depth=0, max_boxes=4096, max_probes=0
