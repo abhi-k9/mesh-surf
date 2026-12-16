@@ -175,6 +175,40 @@ class PointMove:
         collision_guard=None,
     ):
         """Commit the checked homogeneous rows and return moved control IDs."""
+        self._validate(
+            max_motion=max_motion,
+            max_residual=max_residual,
+            max_deviation=max_deviation,
+            guard=guard,
+            collision_guard=collision_guard,
+        )
+        return self._commit()
+
+    def apply_pair(self, other, *, check, first_limits=None, second_limits=None):
+        """Validate synchronized travel and both sets of limits before either write."""
+        if (
+            not isinstance(check, CollisionCheck)
+            or not check.paired
+            or not check.covers(self, other)
+        ):
+            raise ValueError("expected a current collision check for this pair")
+        if not check.clear:
+            raise RefinementError("paired collision check failed")
+        self._validate(**({} if first_limits is None else first_limits))
+        other._validate(**({} if second_limits is None else second_limits))
+        if not check.covers(self, other):
+            raise ValueError("stale pair of point moves")
+        return self._commit(), other._commit()
+
+    def _validate(
+        self,
+        *,
+        max_motion=None,
+        max_residual=None,
+        max_deviation=None,
+        guard=None,
+        collision_guard=None,
+    ):
         if self.stale:
             raise ValueError("stale point move")
         if guard is not None:
@@ -225,6 +259,8 @@ class PointMove:
                 raise ValueError(f"{name} must be finite and nonnegative")
             if value > limit:
                 raise RefinementError(f"{name} exceeded by point move ({value:.8g} > {limit:g})")
+
+    def _commit(self):
         for key, h in self._updates:
             self._owner._update(key, h)
         return tuple(i for i, _ in self.motions)
