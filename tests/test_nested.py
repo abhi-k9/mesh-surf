@@ -221,3 +221,12 @@ class NestedTests(unittest.TestCase):
         q = p.polynomial[-1, -1]
         np.testing.assert_allclose(q[:3] / q[3] + s._origin, old)
         self.assertTrue(shared_boundary(p, p))
+
+    def test_piecewise_contact_exclusion(self):
+        for level in (1, 3, 5):
+            s = nested(level)
+            check = translation(s).check_collisions(include_neighbors=True, max_depth=0)
+            self.assertTrue(check.clear)
+        s = nested(1)
+        inverse = plan_control_moves(s, {i: -p for i, p in s.control_points.items()})
+        self.assertFalse(inverse.check_collisions(include_neighbors=True).clear)
