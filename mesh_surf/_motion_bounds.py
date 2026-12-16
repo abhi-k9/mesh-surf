@@ -170,17 +170,18 @@ def _pole_box(group, box):
     return None
 
 
-def _pole_bounds(surface, fields, chart, rect, area, angle):
+def _pole_bounds(surface, fields, chart, rect, area, angle, failed):
     for k, (u, v) in enumerate(CORNERS):
         if (chart, k) not in surface._singular:
             continue
-        hits = (rect[:, u] == u) & (rect[:, 2 + v] == v)
+        hits = failed & ((rect[:, 0] >= 0.5) == bool(u)) & ((rect[:, 2] >= 0.5) == bool(v))
         for i in np.flatnonzero(hits):
             box = Cell(*rect[i])
             parts = [_pole_box(f[chart][k], box) for f in fields]
             if any(p is None for p in parts):
                 continue
-            result = relative_bound(*parts, (u, v))
+            pole = (u, v) if box[u] == u and box[2 + v] == v else None
+            result = relative_bound(*parts, pole)
             if result is not None:
                 area[i] = max(area[i], result[0])
                 angle[i] = min(angle[i], result[1])
@@ -276,7 +277,7 @@ def check_motion(
             a, b = _enclose(fields, chart, rect, angle)
             for level in range(depth + 1):
                 if allow_poles and chart >= 0:
-                    _pole_bounds(move._owner, fields, chart, rect, a, b)
+                    _pole_bounds(move._owner, fields, chart, rect, a, b, (a <= area) | (b > angle))
                 failed = (a <= area) | (b > angle)
                 lo, hi = rect[:, ::2], rect[:, 1::2]
                 mid = lo * 0.5 + hi * 0.5

@@ -45,3 +45,5 @@ is at most asin(r). The bound holds anywhere except the singular corner
 and extends to the limiting directions. Native area there is still zero.
 
 Use `move.check_motion(allow_poles=True)` to permit the built-in singular cubic corners during a guard. The default remains strict. The option does not authorize any other Jacobian collapse. A failed coefficient test leaves the ordinary interval checks in force.
+
+On regular children of a pole sector the same coefficient check requires strictly positive support on all rows. In the raised triangular face regression, isolating the cubic profile spans at depth three suffices. Subdivision counts still obey `max_boxes`.
