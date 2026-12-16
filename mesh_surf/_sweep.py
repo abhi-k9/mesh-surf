@@ -52,6 +52,23 @@ class Sweep:
     def dv(self):
         return _generators(self.start.dv, self.end.dv)
 
+    @cached_property
+    def chord_cone(self):
+        """Every intermediate partial is in the positive endpoint cone."""
+        first, last = self.start.chord_cone, self.end.chord_cone
+        if first is self.start and last is self.end:
+            return self
+
+        def combine(a, b):
+            return Bounds(np.vstack((a.lo, b.lo)), np.vstack((a.hi, b.hi)))
+
+        return SimpleNamespace(
+            source=self.source,
+            cell=self.cell,
+            du=combine(first.du, last.du),
+            dv=combine(first.dv, last.dv),
+        )
+
     def cone(self, interval):
         """Tangent generators restricted to a closed fraction interval."""
         if interval == (0.0, 1.0):
