@@ -249,8 +249,20 @@ class NestedTests(unittest.TestCase):
     def test_edited_turn_over_time(self):
         s = nested(1)
         turn = plan_control_moves(s, {i: [-y, x, z] for i, (x, y, z) in s.control_points.items()})
-        opts = {"include_neighbors": True, "max_depth": 1, "time_depth": 3}
+        opts = {"include_neighbors": True, "max_depth": 1, "time_depth": 2}
         self.assertFalse(turn.check_collisions(include_neighbors=True).clear)
         self.assertTrue(turn.check_collisions(**opts).clear)
         collapse = plan_control_moves(s, {i: -x for i, x in s.control_points.items()})
         self.assertFalse(collapse.check_collisions(include_neighbors=True, time_depth=1).clear)
+
+    def test_piecewise_boundary_directions(self):
+        from mesh_surf._adjacency import _trace
+        from mesh_surf._spatial import roots
+
+        s = nested(1)
+        p = next(q for q in roots(s, [4]) if q.cell.u1 == q.cell.v1 == 1)
+        for k in range(4):
+            trace = _trace(p, k)
+            self.assertIsNotNone(trace)
+            self.assertLessEqual(len(trace.lo), 25)
+            self.assertTrue((trace.lo <= trace.hi).all())

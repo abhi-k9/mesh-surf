@@ -158,13 +158,20 @@ def _trace(part, k):
 
     rays = []
     for p in (part.start, part.end) if hasattr(part, "start") else (part,):
-        if p.polynomial is None:
+        if not p.direction_parts:
             return None
-        edge = np.rot90(p.polynomial, -k)[:, :1]
-        r = generators(edge, 0)
-        if r is None:
-            return None
-        rays.append(r)
+        # Wound edges 0..3 lie on v=0, u=1, v=1 and u=0 respectively.
+        boundary = (2, 1, 3, 0)[k]
+        for cell, net in p.direction_parts:
+            if cell[boundary] != part.cell[boundary]:
+                continue
+            edge = np.rot90(net, -k)[:, :1]
+            r = generators(edge, 0)
+            if r is None:
+                return None
+            rays.append(r)
+    if not rays:
+        return None
     return Bounds(*(np.vstack(fields) for fields in zip(*rays)))
 
 
