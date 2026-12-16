@@ -266,3 +266,12 @@ class SweepTests(unittest.TestCase):
                 self.assertIsNone(r.earliest_witness)
         self.assertEqual(p.check_collisions(max_pairs=1).first_possible, 0)
         self.assertIsNone(plates(0.5).check_collisions().first_possible)
+
+    def test_contact_seed_rechecks_both_sides(self):
+        p = plates(3)
+        r = p.limit_collisions(steps=14)
+        self.assertEqual(r.trials, 4)
+        self.assertLess(r.fraction, 1 / 3)
+        self.assertGreater(r.rejected_fraction, 1 / 3)
+        self.assertTrue(r.check.clear and r.check.covers(r.move))
+        self.assertFalse(p.scaled(r.rejected_fraction).check_collisions().clear)
