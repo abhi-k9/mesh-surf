@@ -44,12 +44,11 @@ class CollisionCheck:
 
     _obstacle: object = field(repr=False, compare=False)
     _revision: object = field(repr=False, compare=False)
+    _partner: object = field(repr=False, compare=False)
 
     @property
     def self_query(self):
         return self._obstacle is None
-
-    _partner: object = field(repr=False, compare=False)
 
     @property
     def paired(self):
@@ -191,6 +190,36 @@ def _pairs(move, frame, tol, affected_only, against, partner, index):
             yield from _candidates(tree, _Tree(fixed), tol)
 
 
+def distance_option(value, name):
+    message = f"{name} must be a finite nonnegative distance"
+    if np.ndim(value) or np.iscomplexobj(value):
+        raise ValueError(message)
+    try:
+        number = float(value)
+    except (ValueError, TypeError, OverflowError) as exc:
+        raise ValueError(message) from exc
+    if number < 0 or not np.isfinite(number):
+        raise ValueError(message)
+    return number
+
+
+def resolve_target(move, against):
+    if move.stale:
+        raise ValueError("stale point move")
+    if against is None:
+        return None, None, move._owner._origin
+    index = against if isinstance(against, CollisionIndex) else None
+    if index is not None:
+        if index.stale:
+            raise ValueError("stale collision index")
+        against = index._surface
+    selection(against, None)
+    if against is move._owner:
+        raise ValueError("omit against for a self query")
+    frame = index._frame if index is not None else common_frame(move._owner, against)
+    return against, index, frame
+
+
 def check_collisions(
     move,
     tolerance,
@@ -203,27 +232,10 @@ def check_collisions(
     include_neighbors=False,
     time_depth=0,
 ):
-    if (
-        np.ndim(tolerance)
-        or np.iscomplexobj(tolerance)
-        or not np.isfinite(float(tolerance))
-        or float(tolerance) < 0
-    ):
-        raise ValueError("tolerance must be a finite nonnegative distance")
-    tol = float(tolerance)
+    tol = distance_option(tolerance, "tolerance")
     budget = count(max_pairs, "max_pairs")
     depth = count(max_depth, "max_depth")
-    index = against if isinstance(against, CollisionIndex) else None
-    if index is not None:
-        if index.stale:
-            raise ValueError("stale collision index")
-        against = index._surface
-    frame = move._owner._origin
-    if against is not None:
-        selection(against, None)
-        if against is move._owner:
-            raise ValueError("omit against for a self query")
-        frame = index._frame if index is not None else common_frame(move._owner, against)
+    against, index, frame = resolve_target(move, against)
     if not isinstance(affected_only, (bool, np.bool_)):
         raise TypeError("affected_only must be boolean")
     if not isinstance(include_neighbors, (bool, np.bool_)):

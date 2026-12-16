@@ -577,3 +577,11 @@ class SweepTests(unittest.TestCase):
         sample = closest(x, y, (0.5, 0.5))
         self.assertEqual(sample.contact.distance, 0.5)
         self.assertEqual(closest(x, y).fraction, 1.0)
+
+    def test_consistent_distance_validation(self):
+        p = plates()
+        for x in [None, 1j, np.array([0.1]), float("inf"), 10**400]:
+            with self.assertRaisesRegex(ValueError, "tolerance"):
+                p.check_collisions(tolerance=x)
+            with self.assertRaisesRegex(ValueError, "max_gap"):
+                p.clearance(max_gap=x)

@@ -3,13 +3,13 @@
 from dataclasses import dataclass
 from heapq import heappop, heappush
 from itertools import count as sequence
-from math import inf, isfinite
+from math import inf
 
 from ._adjacency import shared_boundary
 from ._collision_witness import CollisionWitness, closest
-from ._collisions import CollisionIndex, _split
+from ._collisions import _split, distance_option, resolve_target
 from ._intersect import _Tree
-from ._spatial import common_frame, count, roots, selection
+from ._spatial import count, roots
 from ._sweep import Sweep, sweeps
 from ._sweep_time import box_distance, path_distance
 
@@ -43,25 +43,10 @@ class ClearanceBounds:
 
 def clearance(move, other, partner, max_pairs, max_depth, max_gap):
     depth = count(max_depth, "max_depth")
-    target = float(max_gap)
-    if not isfinite(target) or target < 0:
-        raise ValueError("max_gap must be finite and nonnegative")
-    index = other if isinstance(other, CollisionIndex) else None
-    if index is not None:
-        if index.stale:
-            raise ValueError("stale collision index")
-        other = index._surface
+    target = distance_option(max_gap, "max_gap")
+    other, index, frame = resolve_target(move, other)
     self_query = other is None
-    if not self_query:
-        selection(other, None)
-    if move._owner is other:
-        raise ValueError("expected two distinct surfaces")
     budget = count(max_pairs, "max_pairs")
-    frame = (
-        move._owner._origin
-        if self_query
-        else (index._frame if index is not None else common_frame(move._owner, other))
-    )
     first = _Tree(list(sweeps(move, frame)))
     cache = {}
     if self_query:
