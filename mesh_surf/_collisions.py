@@ -10,7 +10,8 @@ from ._adjacency import shared_boundary
 from ._collision_witness import CollisionWitness, probe
 from ._intersect import _candidates, _Tree
 from ._lr import Cell
-from ._spatial import SurfaceBox, common_frame, count, roots, selection
+from ._motion import preview
+from ._spatial import SurfaceBox, cage_bounds, common_frame, count, roots, selection
 from ._sweep import Sweep, sweeps
 from ._sweep_time import times
 
@@ -117,6 +118,25 @@ def _partition(move, parts):
 
 
 def _pairs(move, frame, tol, affected_only, against, partner):
+    if against is not None:
+        if move.stale or (partner is not None and partner.stale):
+            raise ValueError("stale point move")
+
+        # The positive basis keeps every site inside the control hull,
+        # including all intermediate fixed-weight positions.
+        def envelope(plan):
+            x = cage_bounds(plan._owner, frame)
+            y = cage_bounds(preview(plan), frame)
+            return np.minimum(x.lo, y.lo), np.maximum(x.hi, y.hi)
+
+        low, high = envelope(move)
+        if partner is None:
+            bounds = cage_bounds(against, frame)
+            bottom, top = bounds.lo, bounds.hi
+        else:
+            bottom, top = envelope(partner)
+        if np.any(low - top > tol) or np.any(bottom - high > tol):
+            return
     parts = list(sweeps(move, frame))
     changed, fixed = _partition(move, parts) if affected_only else (parts, [])
     if changed:
