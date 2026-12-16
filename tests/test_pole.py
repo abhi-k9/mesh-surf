@@ -272,3 +272,16 @@ class PoleTests(unittest.TestCase):
         self.assertEqual(w.uv, (1, 1))
         self.assertAlmostEqual(w.fraction, 0.5)
         self.assertEqual(w.reason, "area")
+
+    def test_forward_normal_angle(self):
+        from mesh_surf._pole_normals import normal_angle
+
+        s = cage()
+        h = s._net((4, 2))[0, 0]
+        axis = s.normal(4, 1.0, 1.0)
+        bound = normal_angle(h, axis, (1, 1))
+        self.assertTrue(np.isinf(normal_angle(h, axis)))
+        u, v = np.mgrid[0.5:1:23j, 0.5:1:23j]
+        angle = np.arccos(np.clip(s.normal(4, u, v) @ axis, -1, 1))
+        self.assertLessEqual(angle.max(), bound)
+        self.assertLess(bound, np.pi / 2)
