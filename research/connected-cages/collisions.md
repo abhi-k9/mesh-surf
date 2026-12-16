@@ -97,3 +97,13 @@ For a mesh fixture, `CollisionIndex(obstacle, charts=[2, 3])` indexes just those
 Clearance uses Euclidean distance. For example, if the swept boxes are separated by 0.08 along each of two axes, their minimum distance already exceeds 0.1 even though neither single-axis gap does.
 
 During a glancing pass the closest box corners can change with time. A candidate direction between the two boxes at the midpoint of the feasible interval yields another pair of whole-trajectory projection bounds. The midpoint distance alone cannot demonstrate separation.
+
+## Closest approach
+
+`move.clearance(other)` brackets the minimum distance to another surface
+or synchronized move over the entire drag. A priority queue explores
+swept box pairs by increasing distance lower bound. `upper` is the best
+measured distance. `witness` gives its sites and time, which need not be
+unique. `gap` measures remaining uncertainty. If `max_pairs` stops the
+search, queued lower bounds still count. With no measurement the upper
+bound is infinite. Use a collision guard separately to enforce a clearance.

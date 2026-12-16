@@ -477,3 +477,20 @@ class SweepTests(unittest.TestCase):
         self.assertAlmostEqual(best.contact.distance, 1.0)
         self.assertAlmostEqual(best.fraction, 1.0)
         self.assertIsNone(probe(x, y, (0.0, 1.0), 0.9))
+
+    def test_clearance(self):
+        a, b = square(), square()
+        translate(b, 2).apply()
+        p = translate(a, 0.5)
+        for other, expected in [(b, 1.5), (translate(b, -0.5), 1.0), (translate(b, -3), 0.0)]:
+            r = p.clearance(other)
+            self.assertLessEqual(r.lower, expected)
+            self.assertAlmostEqual(r.upper, expected)
+            self.assertAlmostEqual(r.gap, 0.0)
+            self.assertEqual(r.witness.contact.distance, r.upper)
+        limited = p.clearance(b, max_pairs=0)
+        self.assertTrue(limited.truncated)
+        self.assertEqual(limited.upper, np.inf)
+        self.assertIsNone(limited.witness)
+        with self.assertRaises(ValueError):
+            p.clearance(a)
