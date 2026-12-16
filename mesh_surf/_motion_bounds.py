@@ -287,16 +287,37 @@ def check_motion(
     ids = None
     if charts is None:
         ids = tuple(move._owner._layout.cell_ids[c] for c in groups[-1])
-    key = charts, ids
+    delta = displacement(move)
+    # A compact handle can be dormant in just one of the two fields.
+    # Use the same dyadic restriction order for both weight components.
+    nested = charts is not None and any(
+        len(d.handles) > 1
+        for f in charts
+        for k in range(4)
+        for d in move._owner._in_cell.get((f, k), ())
+    )
+    overlay = delta if nested else None
+    key = charts, ids, overlay
     if key not in source:
         source.clear()
         source[key] = native_cells(
-            move._owner, charts, move._owner._origin, second_order=False, panel_ids=ids
+            move._owner,
+            charts,
+            move._owner._origin,
+            second_order=False,
+            panel_ids=ids,
+            overlay=overlay,
         )
-    delta = displacement(move)
     fields = (
         source[key],
-        native_cells(delta, charts, delta._origin, second_order=False, panel_ids=ids),
+        native_cells(
+            delta,
+            charts,
+            delta._origin,
+            second_order=False,
+            panel_ids=ids,
+            overlay=move._owner if nested else None,
+        ),
     )
     issues = []
     lower, upper = 1.0, 0.0
