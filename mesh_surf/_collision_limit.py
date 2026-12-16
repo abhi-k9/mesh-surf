@@ -1,6 +1,6 @@
 """Select a checked prefix of a fixed-weight edit."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from math import floor
 
 from ._collisions import CollisionCheck
@@ -21,25 +21,44 @@ class CollisionLimit:
     partner: object = None
     budget_exhausted: bool = False
     motion: MotionCheck | None = None
+    partner_motion: MotionCheck | None = None
 
     @property
     def clear(self):
-        return self.check.clear and (self.motion is None or self.motion.clear)
+        return self.check.clear and self._orientation_clear()
+
+    def _orientation_clear(self):
+        return all(x is None or x.clear for x in (self.motion, self.partner_motion))
 
     def apply(self, **limits):
-        """Commit only if the selected move has a clear, current check."""
-        if self.partner is not None:
-            return self.move.apply_pair(self.partner, check=self.check, **limits)
-        if self.motion is not None:
-            if "guard" in limits:
+        """Commit only the checked plans, keeping every selected motion guard."""
+
+        def guarded(options, report):
+            if report is None:
+                return options
+            supplied = {} if options is None else dict(options)
+            if "guard" in supplied:
                 raise ValueError("motion guard already supplied by search")
-            limits["guard"] = self.motion
-        return self.move.apply(collision_guard=self.check, **limits)
+            return {**supplied, "guard": report}
+
+        if self.partner is not None:
+            limits["first_limits"] = guarded(limits.get("first_limits"), self.motion)
+            limits["second_limits"] = guarded(limits.get("second_limits"), self.partner_motion)
+            return self.move.apply_pair(self.partner, check=self.check, **limits)
+        return self.move.apply(collision_guard=self.check, **guarded(limits, self.motion))
 
 
-def limit_collisions(move, steps, partner=None, total_pairs=None, motion_limits=None, **options):
-    if partner is not None and motion_limits is not None:
-        raise ValueError("motion_limits applies to single moves")
+def limit_collisions(
+    move,
+    steps,
+    partner=None,
+    total_pairs=None,
+    motion_limits=None,
+    partner_motion_limits=None,
+    **options,
+):
+    if partner is None and partner_motion_limits is not None:
+        raise ValueError("partner motion limits require a paired search")
     steps = count(steps, "steps")
 
     total = 0
@@ -47,36 +66,45 @@ def limit_collisions(move, steps, partner=None, total_pairs=None, motion_limits=
     if total_pairs is not None:
         total_pairs = count(total_pairs, "total_pairs")
 
+    trials = 0
+
     def test(scale):
+        nonlocal trials, total
         if total_pairs is not None:
             options["max_pairs"] = min(per_trial, total_pairs - total)
         first = move.scaled(scale)
-        if partner is not None:
-            second = partner.scaled(scale)
-            return first, second, first.check_pair(second, **options), None
+        second = partner.scaled(scale) if partner is not None else None
+        if second is not None:
+            check = first.check_pair(second, **options)
+        else:
+            check = first.check_collisions(**options)
         local = first.check_motion(**motion_limits) if motion_limits is not None else None
-        return first, None, first.check_collisions(**options), local
-
-    _, _, full, initial = test(1.0)
-    total = full.pairs_checked
-    if full.clear and (initial is None or initial.clear):
-        return CollisionLimit(move, full, 1.0, None, 1, total, partner, motion=initial)
-    best, other, check, motion = test(0.0)
-    total += check.pairs_checked
-    exhausted = total_pairs is not None and total == total_pairs
-    if not check.clear or (motion is not None and not motion.clear):
-        return CollisionLimit(
-            best, check, 0.0, 0.0, 2, total, other, exhausted and check.truncated, motion
+        remote = (
+            second.check_motion(**partner_motion_limits)
+            if partner_motion_limits is not None
+            else None
         )
+        trials += 1
+        total += check.pairs_checked
+        return CollisionLimit(
+            first, check, scale, None, trials, total, second, motion=local, partner_motion=remote
+        )
+
+    full = test(1.0)
+    if full.clear:
+        return full
+    best = test(0.0)
+    if not best.clear:
+        stopped = total == total_pairs and best.check.truncated
+        return replace(best, rejected_fraction=0.0, budget_exhausted=stopped)
     lo, hi = 0.0, 1.0
-    trials = 2
     stopped = False
     # Probe the dyadic bracket suggested by the full traversal. It is only
     # a hint because a scaled plan rounds the control coordinates anew.
     hints = []
-    if steps >= 4 and (initial is None or initial.clear) and full.first_possible > 0:
+    if steps >= 4 and full._orientation_clear() and full.check.first_possible > 0:
         scale = 1 << min(steps, 52)
-        k = floor(full.first_possible * scale)
+        k = floor(full.check.first_possible * scale)
         if 0 < k < scale:
             hints = [k / scale, (k + 1) / scale]
     for _ in range(steps):
@@ -89,13 +117,13 @@ def limit_collisions(move, steps, partner=None, total_pairs=None, motion_limits=
             mid = (lo + hi) * 0.5
         if not lo < mid < hi:
             break
-        trial, second, r, local = test(mid)
-        total += r.pairs_checked
-        trials += 1
-        if r.clear and (local is None or local.clear):
-            lo, best, other, check, motion = mid, trial, second, r, local
+        trial = test(mid)
+        if trial.clear:
+            lo, best = mid, trial
         else:
             hi = mid
         if hi - lo <= 2.0 ** -min(steps, 1075):
             break
-    return CollisionLimit(best, check, lo, hi, trials, total, other, stopped, motion)
+    return replace(
+        best, rejected_fraction=hi, trials=trials, pairs_checked=total, budget_exhausted=stopped
+    )
