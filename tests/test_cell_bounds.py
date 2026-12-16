@@ -63,6 +63,21 @@ class RestrictionTests(unittest.TestCase):
 
 
 class OverlapTests(unittest.TestCase):
+    def test_weighted_tangent_intervals(self):
+        rng = np.random.default_rng(38)
+        w = rng.uniform(0.6, 2.4, (4, 4))
+        s = SplinePanel(rng.normal(size=(4, 4, 3)), weights=w)
+        cells = native_cells(s, None, s._origin)[-1]
+        lo, hi = np.array([[0.25, 0.4]]), np.array([[0.62, 0.65]])
+        ((_, _, _, fields),) = overlaps(cells, lo, hi, weighted=True)
+        self.assertEqual(len(fields), 3)
+        uv = rng.uniform(lo, hi, size=(64, 2))
+        denom = np.einsum("ni,ij,nj->n", basis(3, uv[:, 0]), w, basis(3, uv[:, 1]))
+        frame = s.frame(*uv.T)
+        for enclosure, t in zip(fields[1:], (frame.du, frame.dv)):
+            self.assertTrue(np.all(enclosure.lo <= t * denom[:, None] + 1e-13))
+            self.assertTrue(np.all(enclosure.hi >= t * denom[:, None] - 1e-13))
+
     def test_many_cells_and_both_sides_of_constant_knots(self):
         roots = np.array([[i, i + 1, 0, 1] for i in range(257)])
         low = np.array([[0.0, 0.0]] * 9 + [[128.0, 0.0], [257.0, 1.0], [15.0, 0.0]])

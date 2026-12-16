@@ -120,7 +120,7 @@ class MotionCheck:
 def _tangents(cells, lo, hi):
     lower = np.full((2, len(lo), 3), np.inf)
     upper = -lower
-    for rows, _, _, fields in overlaps(cells, lo, hi):
+    for rows, _, _, fields in overlaps(cells, lo, hi, weighted=True):
         for j, values in enumerate(fields[1:3]):
             np.minimum.at(lower[j], rows, values.lo)
             np.maximum.at(upper[j], rows, values.hi)
