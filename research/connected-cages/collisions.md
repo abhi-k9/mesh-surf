@@ -49,3 +49,5 @@ for obstacle in obstacles:
     checks.append(move.check_collisions(against=obstacle))
 move.apply(guard=move.check_motion(), collision_guard=checks)
 ```
+
+`first.check_pair(second)` compares two moves on distinct surfaces at equal drag fractions. A clear result for synchronized travel cannot authorize a single edit. Use `report.covers(first, second)` in the original order to check validity. This query covers cross-surface contact only.
