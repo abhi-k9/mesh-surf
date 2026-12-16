@@ -82,4 +82,21 @@ def relative_bound(h, d, corner):
     ratio = float(np.max((change + pad) / projection))
     if not np.isfinite(ratio):
         return None
-    return 1 - ratio, float(np.arcsin(ratio)) if ratio < 1 else np.inf
+    lower = 1 - ratio
+    angle = float(np.arcsin(ratio)) if ratio < 1 else np.inf
+
+    # Factor a uniform component out of each time ordinate. Only the
+    # residual can turn the normal, even for a large area change.
+    aligned = 1.0
+    transverse = 0.0
+    for delta in (a[live], b[live]):
+        scalar = float(np.median(np.sum(n * delta, axis=1) / lengths**2))
+        residual = np.hypot.reduce(delta - scalar * n, axis=1)
+        r = float(np.max((residual + pad * (1 + abs(scalar))) / projection))
+        aligned = min(aligned, 1 + scalar - r)
+        transverse = max(transverse, r)
+    if np.isfinite(aligned) and np.isfinite(transverse):
+        lower = max(lower, aligned)
+        if lower > 0:
+            angle = min(angle, float(np.arctan2(transverse, lower)))
+    return lower, angle
