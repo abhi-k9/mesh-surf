@@ -371,3 +371,14 @@ class PoleTests(unittest.TestCase):
         )
         self.assertTrue(r.converged and r.check.passed)
         self.assertLessEqual(r.mesh.normal_bound, 1.0)
+
+    def test_reuse_repeated_pole_windows(self):
+        from unittest.mock import patch
+
+        import mesh_surf._pole_normals as normals
+        from mesh_surf import normal_cones
+
+        with patch.object(normals, "normal_net", wraps=normals.normal_net) as spy:
+            batch = normal_cones(cage(), [(0.5, 1, 0.5, 1)] * 8, chart=4, allow_poles=True)
+        self.assertEqual(spy.call_count, 1)
+        self.assertTrue(all(c.bounded for c in batch))
