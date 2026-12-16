@@ -56,11 +56,17 @@ def relative_bound(h, d, corner):
             local = z[:: (-1 if i else 1), :: (-1 if j else 1)]
             if not np.all(local[:2, :2] == local[0, 0]):
                 return None
-    size = max(abs(h[..., :3]).max(), abs(d[..., :3]).max())
+    # Subtract a common translation from the displacement field only.
+    # With fixed weights this has no effect on either tangent. Anchor
+    # at the largest weight to keep every multiplier bounded by one.
+    anchor = d.reshape(-1, 4)[d[..., 3].argmax()]
+    local = d.copy()
+    local[..., :3] -= (d[..., 3:] / anchor[3]) * anchor[:3]
+    size = max(abs(h[..., :3]).max(), abs(local[..., :3]).max())
     if not size > 0:
         return None
     scale = np.array([size, size, size, h[..., 3].max()])
-    n, a, b = normal_path(h / scale, d / scale)
+    n, a, b = normal_path(h / scale, local / scale)
     live = np.ones(n.shape[:2], bool)
     if corner is not None:
         oriented = live[:: (-1 if i else 1), :: (-1 if j else 1)]
@@ -68,6 +74,10 @@ def relative_bound(h, d, corner):
         oriented[0, :3] = False
     n = n[live]
     pad = 32768 * np.finfo(float).eps
+    # The displacement error includes subtraction at the original
+    # scale. Propagate it through both orders of the cross product.
+    err = pad * (abs(d[..., :3]).max() / size)
+    change_pad = err * (1 + abs(local[..., :3]).max() / size + err)
     lengths = np.hypot.reduce(n, axis=1)
     if not np.all(lengths > pad):
         return None
@@ -79,7 +89,7 @@ def relative_bound(h, d, corner):
     if not np.all(projection > 0):
         return None
     change = np.maximum(np.hypot.reduce(a[live], axis=1), np.hypot.reduce(b[live], axis=1))
-    ratio = float(np.max((change + pad) / projection))
+    ratio = float(np.max((change + change_pad) / projection))
     if not np.isfinite(ratio):
         return None
     lower = 1 - ratio
@@ -92,7 +102,7 @@ def relative_bound(h, d, corner):
     for delta in (a[live], b[live]):
         scalar = float(np.median(np.sum(n * delta, axis=1) / lengths**2))
         residual = np.hypot.reduce(delta - scalar * n, axis=1)
-        r = float(np.max((residual + pad * (1 + abs(scalar))) / projection))
+        r = float(np.max((residual + change_pad + pad * abs(scalar)) / projection))
         ordinates.append(scalar - r)
         transverse = max(transverse, r)
     # Minimize the quadratic minorant including its interior extremum.
