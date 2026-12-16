@@ -176,3 +176,20 @@ class SweepTests(unittest.TestCase):
             q.apply(collision_guard=guard)
         with self.assertRaises(ValueError):
             p.check_collisions(against=p._owner)
+
+    def test_compose_guards(self):
+        p = translate(square(), 2)
+        obstacle = square()
+        translate(obstacle, 1).apply()
+        good = p.check_collisions()
+        bad = p.check_collisions(against=obstacle)
+        with self.assertRaises(RefinementError):
+            p.apply(collision_guard=[good, bad])
+        with self.assertRaises(ValueError):
+            p.apply(collision_guard=[])
+        self.assertFalse(p.stale)
+        translate(obstacle, 3).apply()
+        p.apply(
+            guard=p.check_motion(), collision_guard=(good, p.check_collisions(against=obstacle))
+        )
+        self.assertTrue(p.stale)

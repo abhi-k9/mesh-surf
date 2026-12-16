@@ -39,3 +39,13 @@ that it is the longest one.
 With `affected_only=True`, a pair must contain at least one cell covered by the edit. A separate tree represents the untouched cells so stationary pairs are never compared. Use this option only if existing stationary contacts are acceptable or already excluded.
 
 Set `against=obstacle` to compare with a separate stationary panel or mesh. This compares all cross-surface pairs, including coincident UVs. It skips the self query. The guard expires if either surface changes or the obstacle is released.
+
+To check the cage itself and several obstacles, pass a nonempty tuple
+or list of checks. Every report is validated before writes.
+
+```python
+checks = [move.check_collisions()]
+for obstacle in obstacles:
+    checks.append(move.check_collisions(against=obstacle))
+move.apply(guard=move.check_motion(), collision_guard=checks)
+```

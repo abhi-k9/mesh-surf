@@ -176,11 +176,19 @@ class PointMove:
                 reason = guard.witness.reason if guard.witness else "unconfirmed"
                 raise RefinementError(f"motion check failed ({reason})")
         if collision_guard is not None:
-            if not isinstance(collision_guard, CollisionCheck) or not collision_guard.covers(self):
-                raise ValueError("expected a collision check for this preview")
-            if not collision_guard.clear:
-                reason = "contact" if collision_guard.witnesses else "unconfirmed"
-                raise RefinementError(f"collision check failed ({reason})")
+            checks = (
+                collision_guard
+                if isinstance(collision_guard, (tuple, list))
+                else (collision_guard,)
+            )
+            if not checks:
+                raise ValueError("expected at least one collision check")
+            for check in checks:
+                if not isinstance(check, CollisionCheck) or not check.covers(self):
+                    raise ValueError("expected a collision check for this preview")
+                if not check.clear:
+                    reason = "contact" if check.witnesses else "unconfirmed"
+                    raise RefinementError(f"collision check failed ({reason})")
         if max_residual is not None and np.ndim(max_residual):
             limits = np.asarray(max_residual, dtype=float)
             if (
