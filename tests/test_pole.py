@@ -541,3 +541,18 @@ class PoleTests(unittest.TestCase):
             self.assertEqual([call.args[-1] for call in fields.call_args_list], [1, 2])
         for a, b in zip(vectors, s.tangent_frame(*args)[1:3], strict=True):
             np.testing.assert_array_equal(a, b)
+
+    def test_pole_normal_jacobian(self):
+        from mesh_surf import normal_jacobian
+
+        s = cage()
+        (pole,) = s.poles
+        direction = np.array([0.1, -0.3, 0.2])
+        move = plan_control_moves(s, {2: 1e-6 * direction}, relative=True)
+        for site in pole.sites:
+            jac = normal_jacobian(s, *site, allow_poles=True)
+            np.testing.assert_allclose(sum(jac.values()), 0, atol=1e-13)
+            observed = (move.frame(*site).normal - s.normal(*site)) / 1e-6
+            np.testing.assert_allclose(jac[2] @ direction, observed, atol=1e-7)
+        with self.assertRaises(TypeError):
+            normal_jacobian(s, *site, allow_poles=1)

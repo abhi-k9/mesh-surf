@@ -22,6 +22,15 @@ class BasisDerivatives(NamedTuple):
     dvv: float
 
 
+def tangent_components(surface, site):
+    """Fields and orientations of a validated scalar tangent-frame site."""
+    if len(site) == 3:
+        chart, x, y = site
+        if (x, y) in CORNERS and (chart, CORNERS.index((x, y))) in surface._singular:
+            return (("duu", 1 - 2 * float(x)), ("dvv", 1 - 2 * float(y)))
+    return (("du", 1.0), ("dv", 1.0))
+
+
 def _project(ids, weights, raw):
     controls = tuple(ids)
     values = np.asarray(raw) * np.asarray(weights)
