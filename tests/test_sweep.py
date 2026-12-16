@@ -682,3 +682,19 @@ class SweepTests(unittest.TestCase):
         self.assertEqual(p.limit_pair(q).boxes_checked, 0)
         single = q.limit_collisions(against=a, steps=5, motion_limits={"min_area_ratio": 0.5})
         self.assertEqual(single.boxes_checked, single.trials - 1)
+
+    def test_combined_motion_budget(self):
+        a, b = square(), square()
+        translate(b, 2).apply()
+        p, q = translate(a, 0.1), translate(b, -0.1)
+        for budget in (1, 2):
+            r = p.limit_pair(q, first_motion_limits={}, second_motion_limits={}, total_boxes=budget)
+            self.assertTrue(r.clear)
+            self.assertEqual(r.boxes_checked, budget)
+            self.assertEqual(r.budget_exhausted, budget == 1)
+            self.assertEqual(r.fraction, float(budget == 2))
+            self.assertTrue(r.partner_motion.covers(r.partner))
+        with self.assertRaises(ValueError):
+            p.limit_collisions(total_boxes=2)
+        with self.assertRaises(ValueError):
+            p.limit_collisions(total_boxes=0, motion_limits={})
