@@ -28,3 +28,18 @@ on the edge need to qualify for the middle segment. For a pair sharing
 only a vertex, test all rational position rays from that vertex. The
 combined tests resolve the small edits in all six weighted fan cases.
 Neither test allows coincident sites away from the intrinsic join.
+
+## Motion across a singular cubic corner
+
+The weighted Jacobian N is the cross product of the weighted tangent
+nets. On a cubic cell its bidegree is (10,10). The five coefficients
+at (0,0), (1,0), (2,0), (0,1) and (0,2) vanish in coordinates measured
+from a pole with a repeated two-by-two block. All other coefficients
+must project strictly positively on one axis for this test.
+
+With weights fixed, the change in N is quadratic in the drag fraction.
+Compare the magnitude of each Bernstein control of this change to the
+corresponding projected initial coefficient. If the largest ratio r is
+below one, the projected area ratio is at least 1−r and normal rotation
+is at most asin(r). The bound holds anywhere except the singular corner
+and extends to the limiting directions. Native area there is still zero.

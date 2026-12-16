@@ -180,3 +180,19 @@ class PoleTests(unittest.TestCase):
         np.testing.assert_allclose(
             got, np.cross(frame.du, frame.dv) * (0.25 * w**4)[:, None], atol=1e-14
         )
+
+    def test_relative_bound(self):
+        from mesh_surf._motion import displacement
+        from mesh_surf._pole_normals import relative_bound
+
+        s = cage()
+        key = (4, 2)
+        h = s._net(key)[0, 0]
+        p = plan_control_moves(s, {1: [0.01, 0.01, 0.01]}, relative=True)
+        low, angle = relative_bound(h, displacement(p)._net(key)[0, 0], (1, 1))
+        self.assertGreater(low, 0.97)
+        self.assertLess(angle, 0.03)
+        x = 1 - np.geomspace(1.0e-6, 0.5, 42)
+        self.assertGreaterEqual(p.fold_sample(4, x, x).ratio.min(), low)
+        self.assertLessEqual(p.normal_rotation(4, x, x).max(), angle)
+        self.assertIsNone(relative_bound(h, h, (0, 0)))

@@ -36,3 +36,48 @@ def cross_net(x, y):
 def normal_net(h):
     """Oriented Jacobian multiplied by the positive factor W to the fourth."""
     return cross_net(tangent_net(h, 0), tangent_net(h, 1))
+
+
+def normal_path(h, d):
+    """Initial Jacobian net and two Bernstein controls of its change."""
+    u, v = tangent_net(h, 0), tangent_net(h, 1)
+    a, b = tangent_net(d, 0), tangent_net(d, 1)
+    linear = cross_net(a, v) + cross_net(u, b)
+    return cross_net(u, v), 0.5 * linear, linear + cross_net(a, b)
+
+
+def relative_bound(h, d, corner):
+    """Bound orientation on the punctured cell, including all approach paths."""
+    if h.shape != (4, 4, 4) or not np.array_equal(h[..., 3], d[..., 3]) or np.min(h[..., 3]) <= 0:
+        return None
+    i, j = corner
+    for z in (h, d):
+        local = z[:: (-1 if i else 1), :: (-1 if j else 1)]
+        if not np.all(local[:2, :2] == local[0, 0]):
+            return None
+    size = max(abs(h[..., :3]).max(), abs(d[..., :3]).max())
+    if not size > 0:
+        return None
+    scale = np.array([size, size, size, h[..., 3].max()])
+    n, a, b = normal_path(h / scale, d / scale)
+    live = np.ones(n.shape[:2], bool)
+    oriented = live[:: (-1 if i else 1), :: (-1 if j else 1)]
+    oriented[:3, 0] = False
+    oriented[0, :3] = False
+    n = n[live]
+    pad = 32768 * np.finfo(float).eps
+    lengths = np.hypot.reduce(n, axis=1)
+    if not np.all(lengths > pad):
+        return None
+    axis = (n / lengths[:, None]).mean(axis=0)
+    norm = np.hypot.reduce(axis)
+    if not norm > 0:
+        return None
+    projection = n @ (axis / norm) - pad
+    if not np.all(projection > 0):
+        return None
+    change = np.maximum(np.hypot.reduce(a[live], axis=1), np.hypot.reduce(b[live], axis=1))
+    ratio = float(np.max((change + pad) / projection))
+    if not np.isfinite(ratio):
+        return None
+    return 1 - ratio, float(np.arcsin(ratio)) if ratio < 1 else np.inf
