@@ -151,11 +151,11 @@ def _eval(p, x, order=1):
 
 def _step(jacobian, residual, x, fixed=None):
     """Minimum-norm linearized correction on the free coordinates."""
-    free = np.ones(4, dtype=bool)
+    free = np.ones(len(x), dtype=bool)
     if fixed is not None:
         free[fixed[0]] = False
-    step = np.zeros(4)
-    for _ in range(4):
+    step = np.zeros(len(x))
+    for _ in range(len(x)):
         step[free] = np.linalg.lstsq(jacobian[:, free], residual, rcond=None)[0]
         blocked = ((x == 0) & (step < 0)) | ((x == 1) & (step > 0))
         if not np.any(blocked):

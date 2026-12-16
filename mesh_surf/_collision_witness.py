@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from ._intersect import Contact, _delta, _eval, _site
+from ._intersect import Contact, _delta, _eval, _site, _step
 
 
 @dataclass(frozen=True)
@@ -22,19 +22,50 @@ def _jet(p, uv, t):
 
 
 def probe(a, b, interval, tol):
-    t = sum(interval) * 0.5
-    u, v = (np.mean(np.reshape(p.start.cell, (2, 2)), axis=1) for p in (a, b))
+    """Damped least squares in a pair of unit squares and one shared time."""
+    low, high = np.array([*a.start.cell, *b.start.cell, *interval]).reshape(5, 2).T
+    span = high - low
     first, second = a.start.source, b.start.source
-    x = _jet(a, u, t)[0]
-    y = _jet(b, v, t)[0]
-    distance = np.hypot.reduce(_delta(first.surface, second.surface, x, y))
-    if distance <= tol:
-        return CollisionWitness(
-            t,
-            Contact(
-                _site(first.surface, first.chart, u, x),
-                _site(second.surface, second.chart, v, y),
-                float(distance),
-            ),
-        )
+
+    def evaluate(z):
+        values = np.clip(np.where(z == 1, high, low + z * span), low, high)
+        u, v, t = values[:2], values[2:4], float(values[-1])
+        x, du, dv, dx = _jet(a, u, t)
+        y, ds, dr, dy = _jet(b, v, t)
+        residual = _delta(second.surface, first.surface, y, x)
+        jac = np.column_stack((du, dv, -ds, -dr, dx - dy)) * span
+        return np.hypot.reduce(residual), jac, residual, u, v, t, x, y
+
+    z = np.full(5, 0.5)
+    state = evaluate(z)
+    for _ in range(24):
+        distance, jac, residual, u, v, t, x, y = state
+        if distance <= tol:
+            return CollisionWitness(
+                t,
+                Contact(
+                    _site(first.surface, first.chart, u, x),
+                    _site(second.surface, second.chart, v, y),
+                    float(distance),
+                ),
+            )
+        if not np.isfinite(jac).all():
+            break
+        try:
+            step = _step(jac, residual, z)
+        except np.linalg.LinAlgError:
+            break
+        if not np.isfinite(step).all():
+            break
+        for _ in range(6):
+            trial = np.clip(z + step, 0, 1)
+            if np.array_equal(trial, z):
+                return None
+            new = evaluate(trial)
+            if new[0] < distance:
+                z, state = trial, new
+                break
+            step *= 0.5
+        else:
+            break
     return None
