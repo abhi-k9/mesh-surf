@@ -7,7 +7,7 @@ from operator import index
 import numpy as np
 
 from ._basis_jet import mesh_jet
-from ._bezier import Derivatives, SurfaceFrame, bernstein, rational_jet
+from ._bezier import Derivatives, SurfaceFrame, TangentFrame, bernstein, rational_jet
 from ._chart import ChartBasis
 from ._chart_coarsen import chart_error, fit_center, fit_chart
 from ._chart_edit import ChartEditPlan
@@ -262,7 +262,9 @@ class SplineMesh:
     def _evaluate(self, chart, u, v, side, order, *, local=False, output="jet"):
         origin = 0.0 if local else self._origin
         chart, u, v, shape, quadrant = self._locate(chart, u, v, side)
-        count = {"jet": (1, 3, 6)[order], "frame": 4, "normal": 1}[output]
+        count = {"jet": (1, 3, 6)[order], "frame": 4, "tangent": 4, "normal": 1}[output]
+        if output == "tangent":
+            poles = np.empty(len(u), bool)
         result = np.empty((count, len(u), 3))
         for k, (a, b) in enumerate(CORNERS):
             rows = np.flatnonzero(quadrant == k)
@@ -290,12 +292,16 @@ class SplineMesh:
                     # come from the second derivatives, oriented into the chart.
                     du[center] = (1 - 2 * a) * jet[3][center]
                     dv[center] = (1 - 2 * b) * jet[5][center]
+                if output == "tangent":
+                    result[:3, rows] = jet[:3]
+                    poles[rows] = center
                 if key in self._singular and not self._in_cell.get(key):
                     _edge_directions(self._net(key), fields[0, 0], (a, b), x, y, du, dv)
                 result[-1, rows] = unit_normal(du, dv)
             else:
                 result[:, rows] = jet
-        return tuple(t.reshape(shape) for t in result)
+        values = tuple(t.reshape(shape) for t in result)
+        return (*values, poles.reshape(shape[:-1])) if output == "tangent" else values
 
     def point(self, chart, u, v, *, side="++"):
         return self._evaluate(chart, u, v, side, 0)[0]
@@ -310,6 +316,10 @@ class SplineMesh:
         the same limiting normal as normal(). Undefined normals raise ValueError.
         """
         return SurfaceFrame(*self._evaluate(chart, u, v, side, 1, output="frame"))
+
+    def tangent_frame(self, chart, u, v, *, side="++"):
+        """Evaluate the tangent plane including oriented spokes at cubic poles."""
+        return TangentFrame(*self._evaluate(chart, u, v, side, 1, output="tangent"))
 
     def derivatives(self, chart, u, v, *, side="++"):
         """Return position and five partials in the selected unit chart."""

@@ -22,6 +22,20 @@ class SurfaceFrame(NamedTuple):
     normal: np.ndarray
 
 
+class TangentFrame(NamedTuple):
+    """Chart tangents with oriented leading vectors at cubic singularities.
+
+    At a pole the vectors are the pure second partials signed to follow
+    increasing chart coordinates. They are not native first derivatives.
+    """
+
+    point: np.ndarray
+    tangent_u: np.ndarray
+    tangent_v: np.ndarray
+    normal: np.ndarray
+    at_pole: np.ndarray
+
+
 class Derivatives(NamedTuple):
     point: np.ndarray
     du: np.ndarray

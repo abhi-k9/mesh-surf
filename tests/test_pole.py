@@ -484,3 +484,28 @@ class PoleTests(unittest.TestCase):
             self.assertEqual((p.kind, p.valence), ("vertex", 3))
             for site in p.sites:
                 np.testing.assert_allclose(s.point(*site), s.point(*p.sites[0]), atol=1e-14)
+
+    def test_leading_tangent_frame(self):
+        from mesh_surf import TangentFrame
+
+        if __package__:
+            from .test_spline_mesh import cube
+        else:
+            from test_spline_mesh import cube
+        s = cube()
+        x, y = np.array([0, 1, 1, 0, 0.2]), np.array([0, 0, 1, 1, 0.7])
+        f = s.tangent_frame(0, x, y)
+        self.assertIsInstance(f, TangentFrame)
+        np.testing.assert_array_equal(f.at_pole, [True] * 4 + [False])
+        jet = s.derivatives(0, x, y)
+        for field, t, d, dd in [
+            (f.tangent_u, x, jet.du, jet.duu),
+            (f.tangent_v, y, jet.dv, jet.dvv),
+        ]:
+            np.testing.assert_allclose(
+                field, np.where(f.at_pole[:, None], (1 - 2 * t[:, None]) * dd, d)
+            )
+        n = np.cross(f.tangent_u, f.tangent_v)
+        np.testing.assert_allclose(n / np.linalg.norm(n, axis=1, keepdims=True), f.normal)
+        self.assertEqual(s.tangent_frame(0, [], 0).at_pole.shape, (0,))
+        self.assertFalse(cage("regular").tangent_frame(4, 1, 1).at_pole)
