@@ -134,8 +134,8 @@ class PointMove:
             time_depth=time_depth,
         )
 
-    def clearance(self, against, *, max_pairs=2000, max_depth=0, max_gap=1e-8):
-        """Bracket closest approach to a fixed surface or another straight drag."""
+    def clearance(self, against=None, *, max_pairs=2000, max_depth=0, max_gap=1e-8):
+        """Bracket nonlocal self-clearance or closest approach to another spline."""
         if isinstance(against, PointMove):
             return clearance(self, against._owner, against, max_pairs, max_depth, max_gap)
         return clearance(self, against, None, max_pairs, max_depth, max_gap)
