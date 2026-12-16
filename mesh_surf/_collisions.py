@@ -39,6 +39,7 @@ class CollisionCheck:
     probes: int
     affected_only: bool
     include_neighbors: bool
+    obstacle_charts: tuple[int, ...] | None
     _plan: object = field(repr=False, compare=False)
 
     _obstacle: object = field(repr=False, compare=False)
@@ -121,13 +122,17 @@ def _partition(move, parts):
 class CollisionIndex:
     """Reusable stationary obstacle bounds tied to one surface revision."""
 
-    def __init__(self, surface):
-        selection(surface, None)
+    def __init__(self, surface, *, charts=None):
+        chosen = selection(surface, charts)
+        self._charts = None if chosen is None else tuple(chosen)
         self._surface = surface
         self._revision = surface._revision
         self._frame = surface._origin
-        self._bounds = cage_bounds(surface, self._frame)
-        self._tree = _Tree([Sweep(p, p) for p in roots(surface, frame=self._frame)])
+        self._tree = _Tree([Sweep(p, p) for p in roots(surface, self._charts, frame=self._frame)])
+
+    @property
+    def charts(self):
+        return self._charts
 
     @property
     def stale(self):
@@ -147,8 +152,10 @@ def _pairs(move, frame, tol, affected_only, against, partner, index):
             return np.minimum(x.lo, y.lo), np.maximum(x.hi, y.hi)
 
         low, high = envelope(move)
-        if partner is None:
-            bounds = index._bounds if index is not None else cage_bounds(against, frame)
+        if index is not None:
+            bottom, top = index._tree.lower, index._tree.upper
+        elif partner is None:
+            bounds = cage_bounds(against, frame)
             bottom, top = bounds.lo, bounds.hi
         else:
             bottom, top = envelope(partner)
@@ -237,6 +244,7 @@ def check_collisions(
             probes,
             affected_only,
             include_neighbors,
+            index.charts if index is not None else None,
             ref(move),
             ref(against) if against is not None else None,
             getattr(against, "_revision", None),

@@ -417,3 +417,19 @@ class SweepTests(unittest.TestCase):
         all_parts = list(sweeps(p, s._origin))
         self.assertEqual(sum(a.start is not a.end for a in all_parts), len(active))
         self.assertGreater(len(all_parts), len(active))
+
+    def test_index_specific_charts(self):
+        from mesh_surf import CollisionIndex
+
+        obstacle = plates()._owner
+        p = translate(square(), 0.25)
+        first = CollisionIndex(obstacle, charts=[0, 0])
+        second = CollisionIndex(obstacle, charts=[1])
+        self.assertFalse(p.check_collisions(against=first).clear)
+        r = p.check_collisions(against=second)
+        self.assertEqual(r.obstacle_charts, (1,))
+        self.assertTrue(r.clear)
+        with self.assertRaises(ValueError):
+            CollisionIndex(obstacle, charts=[])
+        with self.assertRaises(TypeError):
+            CollisionIndex(square(), charts=[0])
