@@ -10,7 +10,7 @@ import numpy as np
 
 from ._fan import CORNERS
 from ._lr import Cell
-from ._support import compact_cells, compact_level
+from ._support import compact_cells, compact_level, sector, uncovered
 from .panel import SplinePanel
 
 
@@ -117,18 +117,25 @@ def windows(surface, updates):
     for f, k in sorted(sectors):
         box = Cell(*(z for v in CORNERS[k] for z in (0.5 * v, 0.5 * v + 0.5)))
         cover.append(MoveWindow(f, box))
+    mapped = {}
     for (f, k, _), (window, count, levels) in sorted(compact.items()):
         if (f, k) not in sectors:
             cells = compact_cells(window, count, levels, CORNERS[k], surface._regular.get((f, k)))
+            if (f, k) in surface._regular:
+                previous = mapped.setdefault((f, k), [])
+                cells = [part for box in cells for part in uncovered(box, previous)]
+                previous.extend(cells)
             cover.extend(MoveWindow(f, box) for box in cells)
     for f, handles in sorted(local.items()):
         lr = surface._chart_basis(f)
         indices = {j for i in handles for j in lr.layout.incident(lr._by_id[i])}
         for j in sorted(indices):
             cell = lr.layout.mesh.cells[j]
-            corner = CORNERS.index((int(cell.u0 >= 0.5), int(cell.v0 >= 0.5)))
-            if (f, corner) not in sectors:
-                cover.append(MoveWindow(f, cell))
+            key = sector(f, cell)
+            if key not in sectors:
+                # Native LR cells have disjoint interiors. Clip only
+                # against smooth covers enlarged by the corner shear.
+                cover.extend(MoveWindow(f, b) for b in uncovered(cell, mapped.get(key, ())))
     return tuple(cover)
 
 
