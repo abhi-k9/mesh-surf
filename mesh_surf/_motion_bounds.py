@@ -6,8 +6,10 @@ import numpy as np
 
 from ._bounds import Bounds
 from ._cell_bounds import _PAD, native_cells, overlaps
+from ._fan import CORNERS
 from ._lr import Cell
 from ._motion import bind_check, displacement, peak_turn
+from ._pole_normals import relative_bound
 from ._spatial import count
 
 
@@ -105,6 +107,7 @@ class MotionCheck:
     issues: tuple[MotionIssue, ...] = ()
     budget_exhausted: bool = False
     witness: MotionWitness | None = None
+    allow_poles: bool = False
     _plan: object = field(init=False, default=None, repr=False, compare=False)
 
     def covers(self, move):
@@ -197,7 +200,10 @@ def check_motion(
     max_depth=0,
     max_boxes=4096,
     max_probes=0,
+    allow_poles=False,
 ):
+    if not isinstance(allow_poles, (bool, np.bool_)):
+        raise TypeError("allow_poles must be boolean")
     probes = count(max_probes, "max_probes")
     depth = count(max_depth, "max_depth")
     budget = count(max_boxes, "max_boxes")
@@ -207,10 +213,13 @@ def check_motion(
     area = _limit(min_area_ratio, "min_area_ratio", 1, False)
     windows = move.affected_windows()
     if not windows:
-        return bind_check(move, MotionCheck(1.0, 0.0, 0, angle, area))
+        return bind_check(move, MotionCheck(1.0, 0.0, 0, angle, area, allow_poles=allow_poles))
     if len(windows) > budget:
         issues = tuple(MotionIssue(w.chart, w.bounds, -np.inf, np.inf) for w in windows)
-        return bind_check(move, MotionCheck(-np.inf, np.inf, 0, angle, area, issues, True))
+        return bind_check(
+            move,
+            MotionCheck(-np.inf, np.inf, 0, angle, area, issues, True, allow_poles=allow_poles),
+        )
     groups = {}
     for chart, box in windows:
         groups.setdefault(-1 if chart is None else chart, []).append(box)
@@ -237,6 +246,21 @@ def check_motion(
         for chart, boxes in groups.items():
             rect = np.asarray(boxes)
             a, b = _enclose(fields, chart, rect, angle)
+            if allow_poles and chart >= 0:
+                for row, box in enumerate(boxes):
+                    k = CORNERS.index((int(box.u0 >= 0.5), int(box.v0 >= 0.5)))
+                    if (chart, k) not in move._owner._singular:
+                        continue
+                    parts = [f[chart][k] for f in fields]
+                    if any(
+                        len(c) != 1 or ctx.details or not np.array_equal(c[0], box)
+                        for c, n, ctx in parts
+                    ):
+                        continue
+                    result = relative_bound(*(n[0, 0][0] for c, n, ctx in parts), CORNERS[k])
+                    if result is not None:
+                        a[row] = max(a[row], result[0])
+                        b[row] = min(b[row], result[1])
             for level in range(depth + 1):
                 failed = (a <= area) | (b > angle)
                 lo, hi = rect[:, ::2], rect[:, 1::2]
@@ -272,7 +296,10 @@ def check_motion(
                 b = np.minimum(y, b[take].repeat(4))
     witness = _probe(move, issues, area, angle, probes)
     return bind_check(
-        move, MotionCheck(lower, upper, checked, angle, area, tuple(issues), limited, witness)
+        move,
+        MotionCheck(
+            lower, upper, checked, angle, area, tuple(issues), limited, witness, allow_poles
+        ),
     )
 
 

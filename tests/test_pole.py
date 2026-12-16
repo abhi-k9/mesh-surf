@@ -196,3 +196,15 @@ class PoleTests(unittest.TestCase):
         self.assertGreaterEqual(p.fold_sample(4, x, x).ratio.min(), low)
         self.assertLessEqual(p.normal_rotation(4, x, x).max(), angle)
         self.assertIsNone(relative_bound(h, h, (0, 0)))
+
+    def test_opt_in_motion(self):
+        p = shift(cage())
+        self.assertFalse(p.check_motion().clear)
+        report = p.check_motion(allow_poles=True, min_area_ratio=0.999, max_angle=0.001)
+        self.assertTrue(report.allow_poles and report.clear)
+        with self.assertRaises(TypeError):
+            p.check_motion(allow_poles=1)
+        p.apply(guard=report, collision_guard=p.check_collisions(include_neighbors=True))
+        s = cage()
+        fold = plan_control_moves(s, {i: -x for i, x in s.control_points.items()})
+        self.assertFalse(fold.check_motion(allow_poles=True).clear)
