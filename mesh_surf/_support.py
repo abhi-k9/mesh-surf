@@ -44,3 +44,23 @@ class WindowIndex:
         return chart is not None and any(
             overlaps(cell, b) for b in self.partial.get(sector(chart, cell), ())
         )
+
+
+def compact_box(surface, key, control):
+    """Outer support of a smooth control in unwarped chart coordinates."""
+    from ._lr import Cell
+
+    if control < surface._base.size or key in surface._regular:
+        return None
+    for detail in surface._in_cell.get(key, ()):
+        if detail.lr is not None or control not in detail.handles:
+            continue
+        window = detail.windows[key]
+        if window.sharp_axis is not None:
+            return None
+        level = detail.handles.index(control)
+        bounds = []
+        for anchor, scale in zip(window.anchor, window.scales, strict=True):
+            bounds.extend(sorted((anchor, anchor + 4.0 ** (-level) / scale)))
+        return window.anchor, level, Cell(*bounds)
+    return None
