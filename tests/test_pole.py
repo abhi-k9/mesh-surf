@@ -56,3 +56,15 @@ class PoleTests(unittest.TestCase):
         tiny = h.copy()
         tiny[-2, -1, 1] += 1.0e-15
         self.assertIsNone(generators(tiny, 0))
+
+    def test_static_chords(self):
+        from mesh_surf._adjacency import shared_boundary
+        from mesh_surf._spatial import roots
+
+        p = list(roots(cage()))[18]
+        self.assertTrue(shared_boundary(p, p))
+        from mesh_surf import SplinePanel
+
+        s = SplinePanel([[[i * j, j, 0] for j in (0, 1)] for i in (0, 1)], degree=1)
+        p = next(roots(s))
+        self.assertFalse(shared_boundary(p, p))
