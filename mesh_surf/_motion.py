@@ -160,10 +160,10 @@ def displacement(move):
     return field
 
 
-def peak_turn(move, args, side):
+def peak_turn(move, args, side, allow_poles=False):
     """Seek interior extrema when the projected area stays positive."""
-    _, u, v = move._owner._evaluate(*args, side, 1, local=True)
-    _, a, b = displacement(move)._evaluate(*args, side, 1, local=True)
+    u, v = orientation_vectors(move._owner, args, side, allow_poles)
+    a, b = orientation_vectors(displacement(move), args, side, allow_poles)
     x, y = abs(u).max(), abs(v).max()
     u, v, du, dv = u / x, v / y, a / x, b / y
     n = np.cross(u, v)
