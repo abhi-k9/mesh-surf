@@ -464,3 +464,16 @@ class SweepTests(unittest.TestCase):
         self.assertEqual(r.pairs_checked, 1)
         r = p.check_collisions(against=b, tolerance=0.12, max_probes=1)
         self.assertTrue(r.witnesses)
+
+    def test_nearest_sample_is_not_a_contact(self):
+        from mesh_surf._collision_witness import closest, probe
+        from mesh_surf._sweep import sweeps
+
+        a, b = square(), square()
+        translate(b, 2).apply()
+        (x,) = sweeps(translate(a, 0.5), a._origin)
+        (y,) = sweeps(translate(b, -0.5), a._origin)
+        best = closest(x, y)
+        self.assertAlmostEqual(best.contact.distance, 1.0)
+        self.assertAlmostEqual(best.fraction, 1.0)
+        self.assertIsNone(probe(x, y, (0.0, 1.0), 0.9))

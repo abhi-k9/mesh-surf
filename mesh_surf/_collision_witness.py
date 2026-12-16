@@ -23,6 +23,11 @@ def _jet(p, uv, t):
 
 
 def probe(a, b, interval, tol):
+    sample = closest(a, b, interval, tol)
+    return sample if sample.contact.distance <= tol else None
+
+
+def closest(a, b, interval=(0.0, 1.0), tol=0.0):
     """Damped least squares in a pair of unit squares and one shared time."""
     low, high = np.array([*a.start.cell, *b.start.cell, *interval]).reshape(5, 2).T
     span = high - low
@@ -42,15 +47,7 @@ def probe(a, b, interval, tol):
     for _ in range(24):
         distance, jac, residual, u, v, t, x, y = state
         if distance <= tol:
-            return CollisionWitness(
-                t,
-                Contact(
-                    _site(first.surface, first.chart, u, x),
-                    _site(second.surface, second.chart, v, y),
-                    float(distance),
-                ),
-                interval,
-            )
+            break
         if not np.isfinite(jac).all():
             break
         try:
@@ -59,15 +56,27 @@ def probe(a, b, interval, tol):
             break
         if not np.isfinite(step).all():
             break
+        before = state
         for _ in range(6):
             trial = np.clip(z + step, 0, 1)
             if np.array_equal(trial, z):
-                return None
+                break
             new = evaluate(trial)
             if new[0] < distance:
                 z, state = trial, new
                 break
             step *= 0.5
-        else:
+        if state is before:
             break
-    return None
+    distance, _, _, u, v, t, x, y = state
+    if not np.isfinite(distance):
+        raise ValueError("distance exceeds floating-point range")
+    return CollisionWitness(
+        t,
+        Contact(
+            _site(first.surface, first.chart, u, x),
+            _site(second.surface, second.chart, v, y),
+            float(distance),
+        ),
+        interval,
+    )
