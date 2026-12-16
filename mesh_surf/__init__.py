@@ -1,6 +1,7 @@
 """Editable mesh and locally refined spline surfaces."""
 
 from ._area import AreaBounds, surface_area, surface_centroid, surface_inertia
+from ._basis_jet import BasisDerivatives
 from ._bezier import SurfaceFrame
 from ._bounded_projection import BoundedProjection, project_trimmed_bounded
 from ._centroid import CentroidBounds
@@ -68,6 +69,7 @@ from .surface import MeshSurface
 
 __all__ = [
     "AreaBounds",
+    "BasisDerivatives",
     "BoundaryLoop",
     "BoundarySpan",
     "BoundedProjection",

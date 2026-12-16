@@ -145,19 +145,19 @@ def evaluate(cells, indices, u, v, order):
 
 
 def rational_jet(field, order, origin=0.0):
-    """Project homogeneous position and derivatives in the selected chart."""
+    """Project arbitrary channels using the final homogeneous weight."""
     h = field(0, 0)
-    w = h[:, 3:]
-    p = h[:, :3] / w
+    w = h[:, -1:]
+    p = h[:, :-1] / w
     point = p + origin
     if order == 0:
         return (point,)
     hu, hv = field(1, 0), field(0, 1)
-    du, dv = (hu[:, :3] - p * hu[:, 3:]) / w, (hv[:, :3] - p * hv[:, 3:]) / w
+    du, dv = (hu[:, :-1] - p * hu[:, -1:]) / w, (hv[:, :-1] - p * hv[:, -1:]) / w
     if order == 1:
         return point, du, dv
     huu, huv, hvv = field(2, 0), field(1, 1), field(0, 2)
-    duu = (huu[:, :3] - p * huu[:, 3:] - 2 * du * hu[:, 3:]) / w
-    duv = (huv[:, :3] - p * huv[:, 3:] - du * hv[:, 3:] - dv * hu[:, 3:]) / w
-    dvv = (hvv[:, :3] - p * hvv[:, 3:] - 2 * dv * hv[:, 3:]) / w
+    duu = (huu[:, :-1] - p * huu[:, -1:] - 2 * du * hu[:, -1:]) / w
+    duv = (huv[:, :-1] - p * huv[:, -1:] - du * hv[:, -1:] - dv * hu[:, -1:]) / w
+    dvv = (hvv[:, :-1] - p * hvv[:, -1:] - 2 * dv * hv[:, -1:]) / w
     return point, du, dv, duu, duv, dvv
