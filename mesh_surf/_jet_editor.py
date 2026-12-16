@@ -5,6 +5,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from ._angles import unit_direction
+from ._basis_jet import tangent_components
 from ._bezier import Derivatives
 from ._move import _key, _LinearEditor
 from ._patch import unit_normal
@@ -22,8 +23,10 @@ class JetConstraint:
 
     def __post_init__(self):
         object.__setattr__(self, "site", tuple(self.site))
-        if self.component not in Derivatives._fields:
-            raise ValueError("component must be point, du, dv, duu, duv or dvv")
+        if self.component not in (*Derivatives._fields, "tangent_u", "tangent_v"):
+            raise ValueError(
+                "component must be point, du, dv, duu, duv, dvv, tangent_u or tangent_v"
+            )
         if self.side not in ("++", "+-", "-+", "--"):
             raise ValueError("invalid derivative side")
 
@@ -33,6 +36,13 @@ class ControlConstraint:
     """XYZ target for one active control in a mixed editing system."""
 
     control: int
+
+
+def _component(surface, constraint):
+    name = constraint.component
+    if name in ("tangent_u", "tangent_v"):
+        return tangent_components(surface, constraint.site)[int(name == "tangent_v")]
+    return name, 1.0
 
 
 class JetEditor(_LinearEditor):
@@ -57,8 +67,11 @@ class JetEditor(_LinearEditor):
             key = c.site, c.side
             if key not in cache:
                 cache[key] = surface.basis_derivatives(*c.site, side=c.side)
-            field = "value" if c.component == "point" else c.component
-            rows.append({i: v for i, r in cache[key].items() if (v := getattr(r, field)) != 0.0})
+            name, sign = _component(surface, c)
+            field = "value" if name == "point" else name
+            rows.append(
+                {i: sign * v for i, r in cache[key].items() if (v := getattr(r, field)) != 0.0}
+            )
         self._constraints = specs
         super().__init__(surface, rows, controls, stiffness)
 
@@ -77,7 +90,8 @@ class JetEditor(_LinearEditor):
             key = c.site, c.side
             if key not in cache:
                 cache[key] = self._surface.derivatives(*c.site, side=c.side)
-            targets.append(getattr(cache[key], c.component))
+            name, sign = _component(self._surface, c)
+            targets.append(sign * getattr(cache[key], name))
         return np.asarray(targets)
 
 
