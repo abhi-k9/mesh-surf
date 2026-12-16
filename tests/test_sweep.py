@@ -405,3 +405,15 @@ class SweepTests(unittest.TestCase):
         self.assertEqual(len(s._cells), 1)
         parts = list(sweeps(p, s._origin))
         self.assertEqual(sum(a.start is a.end for a in parts), 99)
+
+    def test_mesh_stationary_sectors(self):
+        from mesh_surf._sweep import sweeps
+
+        s = mixed()
+        h = s.insert_segment(4, "u", 0.47).created[0]
+        p = plan_control_moves(s, {h: [0, 0, 0.03]}, relative=True)
+        active = list(sweeps(p, s._origin, moving_only=True))
+        self.assertEqual({a.source.chart for a in active}, {4})
+        all_parts = list(sweeps(p, s._origin))
+        self.assertEqual(sum(a.start is not a.end for a in all_parts), len(active))
+        self.assertGreater(len(all_parts), len(active))

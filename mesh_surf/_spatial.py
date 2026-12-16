@@ -248,7 +248,7 @@ def cage_bounds(surface, frame=0.0):
     )
 
 
-def _groups(surface, charts, second_order, frame, *, panel_ids=None, overlay=None):
+def _groups(surface, charts, second_order, frame, *, panel_ids=None, overlay=None, sectors=None):
     """Snapshot the current cell nets, local knots and active handle changes."""
     origin = surface._origin - frame
     orders = _ORDERS if second_order else _ORDERS[:3]
@@ -277,6 +277,8 @@ def _groups(surface, charts, second_order, frame, *, panel_ids=None, overlay=Non
         for chart in chosen:
             for k, corner in enumerate(CORNERS):
                 key = chart, k
+                if sectors is not None and key not in sectors:
+                    continue
                 cells, nets, changes = mesh_pieces(surface, key, orders, overlay)
                 ids = set(surface._cells[key][0])
                 for detail in surface._in_cell.get(key, ()):
@@ -301,6 +303,7 @@ def roots(
     frame=0.0,
     overlay=None,
     panel_ids=None,
+    sectors=None,
 ):
     """Enclose all cells relative to a fixed world origin for the query."""
     batch = []
@@ -312,7 +315,7 @@ def roots(
         return _pieces(sources, cells, nets, 0, derivative_widths=derivative_widths)
 
     for source, cells, nets in _groups(
-        surface, charts, second_order, frame, overlay=overlay, panel_ids=panel_ids
+        surface, charts, second_order, frame, overlay=overlay, panel_ids=panel_ids, sectors=sectors
     ):
         if batch and (
             source.details

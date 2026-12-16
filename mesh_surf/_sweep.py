@@ -6,6 +6,7 @@ from types import SimpleNamespace
 import numpy as np
 
 from ._bounds import Bounds
+from ._fan import CORNERS
 from ._motion import panel_ids, preview
 from ._spatial import _EPS, SurfaceBox, roots
 from .panel import SplinePanel
@@ -89,11 +90,24 @@ def sweeps(move, frame, *, moving_only=False):
         for p in roots(a, frame=frame, panel_ids=ids if moving_only else None):
             yield Sweep(p, next(it) if p.cell in changed else p)
         return
-    old = roots(a, frame=frame, overlay=b)
-    new = roots(b, frame=frame, overlay=a)
+
+    def sector(chart, c):
+        return chart, CORNERS.index((int(c.u0 >= 0.5), int(c.v0 >= 0.5)))
+
+    sectors = {sector(w.chart, w.bounds) for w in move.affected_windows()}
+    selected = sorted({f for f, k in sectors})
+    old = roots(
+        a,
+        selected if moving_only else None,
+        frame=frame,
+        overlay=b,
+        sectors=sectors if moving_only else None,
+    )
+    new = roots(b, selected, frame=frame, overlay=a, sectors=sectors)
     # Nested profiles can be activated in opposite orders at the two ends.
     by_region = {(p.source.chart, p.cell): p for p in new}
     for p in old:
-        yield Sweep(p, by_region.pop((p.source.chart, p.cell)))
+        active = sector(p.source.chart, p.cell) in sectors
+        yield Sweep(p, by_region.pop((p.source.chart, p.cell)) if active else p)
     if by_region:
         raise ValueError("unmatched motion cells")
