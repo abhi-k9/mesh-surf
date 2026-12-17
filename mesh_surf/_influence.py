@@ -5,7 +5,8 @@ from typing import NamedTuple
 
 import numpy as np
 
-from ._motion import _geometry
+from ._motion import _geometry, orientation_vectors
+from ._patch import unit_normal
 from ._spatial import selection
 from ._support import mesh_windows, panel_windows
 from .panel import SplinePanel
@@ -80,7 +81,24 @@ class InfluenceField:
         return InfluenceDerivatives(*(x[..., 0] for x in jet))
 
     def windows(self):
-        """Combined native cover, including fixed cores and shared seams as applicable."""
+        """Conservative combined cover of the selection across shared seams."""
         self._check()
         cover = panel_windows if isinstance(self._surface, SplinePanel) else mesh_windows
         return cover(self._surface, self._keys)
+
+    def _response(self, args, side):
+        self._check()
+        a, b = orientation_vectors(self._surface, args, side, False)
+        da, db = orientation_vectors(self._field, args, side, False)
+        n = unit_normal(a, b)
+        x, y = abs(a).max(axis=-1, keepdims=True), abs(b).max(axis=-1, keepdims=True)
+        u, v = a / x, b / y
+        det = np.hypot.reduce(np.cross(u, v), axis=-1, keepdims=True)
+        # Dual tangents solve grad.a = da and grad.b = db without
+        # subtracting nearly equal Gram determinant terms.
+        gradient = ((da[..., :1] / x) * np.cross(v, n) + (db[..., :1] / y) * np.cross(n, u)) / det
+        return gradient, n
+
+    def gradient(self, *args, side="++"):
+        """Model-space gradient tangent to the surface, in inverse length units."""
+        return self._response(args, side)[0]

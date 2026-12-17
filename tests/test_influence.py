@@ -63,3 +63,13 @@ class DragIndexTests(unittest.TestCase):
         for method in (field.value, field.derivatives, field.windows):
             with self.assertRaisesRegex(ValueError, "stale"):
                 method()
+
+    def test_tangent_gradient(self):
+        s = nested()
+        field = InfluenceField(s, [2, 5])
+        sites = (4, np.linspace(0.51, 0.98, 14), 0.9)
+        a = s.frame(*sites)
+        r = field.derivatives(*sites)
+        g = field.gradient(*sites)
+        for x, b in ((a.du, r.du), (a.dv, r.dv), (a.normal, 0)):
+            np.testing.assert_allclose(np.sum(g * x, axis=-1), b, atol=1e-12)
