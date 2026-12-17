@@ -5,7 +5,7 @@ import numpy as np
 
 def affine_path(L, error, pad):
     """Return length bounds for x + t (L x + e) with |x|=1 and |e|≤error."""
-    if not np.isfinite(error) or not np.isfinite(L).all():
+    if not np.isfinite(error) or not np.isfinite(L).all() or error < 0:
         return 0.0, np.inf
     try:
         largest = np.linalg.norm(np.eye(3) + L, ord=2)
@@ -19,4 +19,45 @@ def affine_path(L, error, pad):
     # below by the minimum eigenvalue of the symmetric part of L.
     low = max(0.0, min(1.0, 1 + slow - error - slack))
     high = max(1.0, largest + error + slack)
+    try:
+        floor, _ = time_bounds(L, error, pad)
+    except np.linalg.LinAlgError:
+        return low, high
+    if np.isfinite(floor).all():
+        low = max(low, min(1.0, float(floor.min())))
+    return low, high
+
+
+def _metric_controls(L, spans):
+    """Three Bernstein ordinates of (I+tL)ᵀ(I+tL) in each time span."""
+    times = np.linspace(0.0, 1.0, spans + 1)
+    frames = np.eye(3) + times[:, None, None] * L
+    grams = frames.swapaxes(1, 2) @ frames
+    cross = frames[:-1].swapaxes(1, 2) @ frames[1:]
+    mixed = 0.5 * cross + 0.5 * cross.swapaxes(1, 2)
+    return times, grams, mixed
+
+
+def _spectrum(L, spans):
+    times, grams, mixed = _metric_controls(L, spans)
+    values = np.linalg.eigvalsh(np.concatenate((grams, mixed)))
+    start, end = values[:spans], values[1 : spans + 1]
+    lo = np.minimum(start[:, 0], end[:, 0])
+    # Eigenvalue concavity bounds the metric from below. Convexity
+    # of the norm bounds expansion using only the endpoint matrices.
+    mixed_lower = values[spans + 1 :, 0]
+    # The linear interpolant differs from the true metric by at
+    # most h² ||L||² / 4. This can beat a negative middle ordinate.
+    sag = np.sum(L * L) * (0.25 / spans**2)
+    lo = np.maximum(np.minimum(lo, mixed_lower), lo - sag)
+    hi = np.maximum(start[:, 2], end[:, 2])
+    return times, lo, hi
+
+
+def time_bounds(L, error, pad, spans=16):
+    """Enclose stretches under an unknown error in the fitted derivative."""
+    t, lo, hi = _spectrum(L, spans)
+    slack = pad * (1 + np.sum(L * L))
+    low = np.maximum(0.0, np.sqrt(np.maximum(0.0, lo - slack)) - t[1:] * error)
+    high = np.sqrt(np.maximum(0.0, hi + slack)) + t[1:] * error
     return low, high

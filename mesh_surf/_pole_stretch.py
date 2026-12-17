@@ -76,8 +76,32 @@ def affine(matrices, base, projection, scale):
     prior = np.eye(3) * scale
     residual = matrices - scale * base
     try:
-        fit = np.linalg.lstsq(rows(base), rows(residual), rcond=1.0e-8)[0].T
+        fit, _, rank, _ = np.linalg.lstsq(rows(base), rows(residual), rcond=1.0e-8)
     except np.linalg.LinAlgError:
         return None
-    result = prior + fit
+    result = prior + fit.T
+    if rank == 2:
+        result = _complete(result, base)
     return result if np.isfinite(result).all() else None
+
+
+def _complete(L, base):
+    """Choose an oriented image normal for a planar endpoint.
+
+    This is only a candidate extension. We always re-evaluate its residual
+    on every coefficient, including deviations from planarity.
+    """
+    # A nonzero row pair of this skew matrix spans the starting plane.
+    B = base[np.argmax(np.sum(base * base, axis=(1, 2)))]
+    normal = np.array([B[1, 2], B[2, 0], B[0, 1]])
+    normal /= np.linalg.norm(normal)
+    x = np.cross(normal, np.eye(3)[np.argmin(abs(normal))])
+    x /= np.linalg.norm(x)
+    y = np.cross(normal, x)
+    F = np.eye(3) + L
+    image = np.cross(F @ x, F @ y)
+    size = np.linalg.norm(image)
+    if not size > 0 or not np.isfinite(size):
+        return L
+    # Choose the geometric mean stretch so similarities remain similarities.
+    return L + np.outer(image / np.sqrt(size) - F @ normal, normal)
