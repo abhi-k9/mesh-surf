@@ -26,3 +26,10 @@ class Checks(unittest.TestCase):
             m.apply()
             with self.assertRaisesRegex(ValueError, "stale"):
                 f.plan_translation(d)
+
+    def test_empty(self):
+        f = InfluenceField(grid(), [])
+        with self.assertRaises(AttributeError):
+            f.controls = (1,)
+        with self.assertRaisesRegex(ValueError, "empty"):
+            f.plan_translation([0, 0, 0])

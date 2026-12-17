@@ -69,7 +69,7 @@ class InfluenceField:
         key = surface._key if isinstance(surface, SplinePanel) else surface._control
         selected = {key(i): int(i) for i in controls}
         keys = selected.keys()
-        self.controls = tuple(selected.values())
+        self._controls = tuple(selected.values())
         self._surface = surface
         self._revision = surface._revision
         self._keys = frozenset(keys)
@@ -84,11 +84,18 @@ class InfluenceField:
         if self.stale:
             raise ValueError("stale influence field")
 
+    @property
+    def controls(self):
+        """Selected IDs in first occurrence order."""
+        return self._controls
+
     def plan_translation(self, translation):
         """Plan the rounded control changes for a common XYZ translation."""
         from ._move import plan_control_moves
 
         self._check()
+        if not self.controls:
+            raise ValueError("cannot move an empty selection")
         d = _translation(translation)
         return plan_control_moves(self._surface, dict.fromkeys(self.controls, d), relative=True)
 
