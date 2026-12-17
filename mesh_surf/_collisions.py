@@ -314,6 +314,9 @@ def check_collisions(
             ),
         )
 
+    if affected_only and not move._updates:
+        return result(False)
+
     for a, b in _pairs(move, frame, tol, affected_only, against, partner, index, self_index):
         if (
             against is None

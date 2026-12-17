@@ -70,3 +70,15 @@ class DragIndexTests(unittest.TestCase):
         s.insert_face_point(1)
         with self.assertRaisesRegex(ValueError, "stale"):
             drag(s).check_collisions(affected_only=True, self_index=c)
+
+    def test_empty_drag(self):
+        from unittest.mock import patch
+
+        s = nested()
+        c = CollisionIndex(s)
+        with patch("mesh_surf._collisions.sweeps", side_effect=AssertionError):
+            for index in (None, c):
+                m = drag(s, dz=0)
+                r = m.check_collisions(affected_only=True, self_index=index, max_pairs=0)
+                self.assertTrue(r.clear and r.covers(m))
+                self.assertEqual(r.pairs_checked, 0)
