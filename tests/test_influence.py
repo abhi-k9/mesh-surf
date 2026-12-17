@@ -84,3 +84,16 @@ class DragIndexTests(unittest.TestCase):
         for x, j in zip(t, matrices, strict=True):
             expected = normal_jacobian(s, 4, x, 0.97)
             np.testing.assert_allclose(j, sum(expected.get(i, 0) for i in h), atol=1e-11)
+
+    def test_pole_sensitivity(self):
+        from mesh_surf import normal_jacobian
+
+        s = nested()
+        h = 2
+        field = InfluenceField(s, [h])
+        with self.assertRaises(ValueError):
+            field.gradient(4, 1, 1)
+        for f in (4, 5, 6):
+            matrix = field.normal_jacobian(f, 1, 1, allow_poles=True)
+            expected = normal_jacobian(s, f, 1, 1, allow_poles=True)
+            np.testing.assert_allclose(matrix, expected[h], atol=1e-12)

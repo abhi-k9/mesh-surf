@@ -86,10 +86,10 @@ class InfluenceField:
         cover = panel_windows if isinstance(self._surface, SplinePanel) else mesh_windows
         return cover(self._surface, self._keys)
 
-    def _response(self, args, side):
+    def _response(self, args, side, allow_poles):
         self._check()
-        a, b = orientation_vectors(self._surface, args, side, False)
-        da, db = orientation_vectors(self._field, args, side, False)
+        a, b = orientation_vectors(self._surface, args, side, allow_poles)
+        da, db = orientation_vectors(self._field, args, side, allow_poles)
         n = unit_normal(a, b)
         x, y = abs(a).max(axis=-1, keepdims=True), abs(b).max(axis=-1, keepdims=True)
         u, v = a / x, b / y
@@ -99,11 +99,11 @@ class InfluenceField:
         gradient = ((da[..., :1] / x) * np.cross(v, n) + (db[..., :1] / y) * np.cross(n, u)) / det
         return gradient, n
 
-    def gradient(self, *args, side="++"):
+    def gradient(self, *args, side="++", allow_poles=False):
         """Model-space gradient tangent to the surface, in inverse length units."""
-        return self._response(args, side)[0]
+        return self._response(args, side, allow_poles)[0]
 
-    def normal_jacobian(self, *args, side="++"):
+    def normal_jacobian(self, *args, side="++", allow_poles=False):
         """Map one shared XYZ increment to first-order unit-normal change."""
-        g, n = self._response(args, side)
+        g, n = self._response(args, side, allow_poles)
         return -g[..., :, None] * n[..., None, :]
