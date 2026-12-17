@@ -186,3 +186,18 @@ class DragIndexTests(unittest.TestCase):
         m = drag(s, 0, 2)
         index = CollisionIndex._fixture(t, common_frame(s, t))
         self.assertEqual(m.check_collisions(against=t), m.check_collisions(against=index))
+
+    def test_fixture_search(self):
+        from unittest.mock import patch
+
+        s = grid(2)
+        t = SplinePanel([[[i, j, 1] for j in range(2)] for i in range(2)], degree=1)
+        m = plan_control_moves(s, {i: [0, 0, 2] for i in s.control_points}, relative=True)
+        with patch.object(CollisionIndex, "_fixture", wraps=CollisionIndex._fixture) as builds:
+            result = m.limit_collisions(against=t)
+        self.assertEqual(builds.call_count, 1)
+        self.assertTrue(result.clear)
+        self.assertLess(result.fraction, 0.5)
+        self.assertGreater(result.fraction, 0.49)
+        drag(t).apply()
+        self.assertFalse(result.check.covers(result.move))
