@@ -52,3 +52,14 @@ class Checks(unittest.TestCase):
         self.assertEqual(limited.coefficient_boxes_skipped, r.coefficient_boxes)
         self.assertEqual(limited.boxes_checked, r.boxes_checked)
         self.assertEqual(m.check_motion(**opts, max_coefficient_boxes=r.coefficient_boxes), r)
+
+    def test_adaptive(self):
+        m = drag(grid(2))
+        r = m.check_motion(
+            min_depth=2, max_depth=2, tighten=True, max_coefficient_boxes=5, keep_regions=True
+        )
+        self.assertEqual(r.boxes_checked, 21)
+        self.assertEqual(r.coefficient_boxes, 5)
+        self.assertEqual(r.coefficient_boxes_skipped, 16)
+        self.assertTrue(r.clear)
+        self.assertEqual(len(r.regions), 16)
