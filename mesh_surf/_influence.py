@@ -67,7 +67,9 @@ class InfluenceField:
     def __init__(self, surface, controls):
         selection(surface, None)
         key = surface._key if isinstance(surface, SplinePanel) else surface._control
-        keys = {key(i) for i in controls}
+        selected = {key(i): int(i) for i in controls}
+        keys = selected.keys()
+        self.controls = tuple(selected.values())
         self._surface = surface
         self._revision = surface._revision
         self._keys = frozenset(keys)
@@ -81,6 +83,14 @@ class InfluenceField:
     def _check(self):
         if self.stale:
             raise ValueError("stale influence field")
+
+    def plan_translation(self, translation):
+        """Plan the rounded control changes for a common XYZ translation."""
+        from ._move import plan_control_moves
+
+        self._check()
+        d = _translation(translation)
+        return plan_control_moves(self._surface, dict.fromkeys(self.controls, d), relative=True)
 
     def value(self, *args, side="++"):
         """Total influence at broadcast sites in one native chart."""
@@ -129,11 +139,7 @@ class InfluenceField:
         This evaluates the specified translation before any control rounding.
         A singular or numerically unresolved endpoint raises ValueError.
         """
-        if np.iscomplexobj(translation):
-            raise ValueError("translation must be a finite XYZ displacement")
-        d = np.asarray(translation, dtype=float)
-        if d.shape != (3,) or not np.isfinite(d).all():
-            raise ValueError("translation must be a finite XYZ displacement")
+        d = _translation(translation)
         try:
             with np.errstate(over="raise", divide="raise", invalid="raise"):
                 g, n = self._response(args, side, allow_poles)
@@ -148,3 +154,12 @@ class InfluenceField:
                 return TranslationResponse(vector / area[..., None], projection, area, angle)
         except FloatingPointError as exc:
             raise ValueError("translation response exceeds floating-point range") from exc
+
+
+def _translation(translation):
+    if np.iscomplexobj(translation):
+        raise ValueError("translation must be a finite XYZ displacement")
+    d = np.asarray(translation, dtype=float)
+    if d.shape != (3,) or not np.isfinite(d).all():
+        raise ValueError("translation must be a finite XYZ displacement")
+    return d

@@ -1,0 +1,28 @@
+"""Local control translation bounds."""
+
+import unittest
+
+import numpy as np
+
+from mesh_surf import InfluenceField, plan_control_moves
+
+if __package__:
+    from .test_drag_index import grid, nested
+else:
+    from test_drag_index import grid, nested
+
+
+class Checks(unittest.TestCase):
+    def test_plan(self):
+        for s in (grid(), nested(2)):
+            f = InfluenceField(s, iter([1, 2, 1]))
+            d = np.array([0.01, -0.02, 0.03])
+            m = f.plan_translation(d)
+            self.assertEqual(m.motions, plan_control_moves(s, {1: d, 2: d}, relative=True).motions)
+            self.assertEqual(f.controls, (1, 2))
+            self.assertEqual(m.affected_windows(), f.windows())
+            with self.assertRaises(ValueError):
+                f.plan_translation([1, 0, 1j])
+            m.apply()
+            with self.assertRaisesRegex(ValueError, "stale"):
+                f.plan_translation(d)
