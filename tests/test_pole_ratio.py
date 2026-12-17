@@ -44,3 +44,18 @@ class Checks(unittest.TestCase):
         self.assertAlmostEqual(lo, 1, places=6)
         self.assertAlmostEqual(hi, 3, places=6)
         self.assertLess(k, 1.00001)
+
+    def test_guard(self):
+        from mesh_surf import plan_control_moves
+
+        if __package__:
+            from .test_pole import cage
+        else:
+            from test_pole import cage
+        s = cage()
+        for scale in (0.5, 3.0):
+            m = plan_control_moves(s, {i: x * scale for i, x in s.control_points.items()})
+            r = m.check_motion(allow_poles=True, keep_regions=True, max_anisotropy=1.01)
+            self.assertTrue(r.clear, (scale, r))
+            self.assertLess(r.anisotropy_upper, 1.01)
+            self.assertEqual(max(i.anisotropy_upper for i in r.regions), r.anisotropy_upper)

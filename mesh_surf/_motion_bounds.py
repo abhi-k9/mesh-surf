@@ -42,10 +42,15 @@ class MotionIssue:
     stretch_lower: float = 0.0
     stretch_upper: float = np.inf
 
+    _ratio: float = field(default=np.inf, repr=False, kw_only=True)
+
     @property
     def anisotropy_upper(self):
         """Conservative local bound on the ratio of principal stretches."""
-        return self.stretch_upper / self.stretch_lower if self.stretch_lower > 0 else np.inf
+        return min(
+            self._ratio,
+            self.stretch_upper / self.stretch_lower if self.stretch_lower > 0 else np.inf,
+        )
 
 
 @dataclass(frozen=True)
@@ -253,13 +258,14 @@ class _Estimates:
 
     def tighten(self, i, h, d, pole):
         compute = self.requests is not None and self.requests[i]
-        result = relative_bound(h, d, pole, expansion=True, stretch=compute)
+        result = relative_bound(h, d, pole, expansion=True, stretch=compute, aspect=compute)
         if result is not None:
             self.area[i] = max(self.area[i], result[0])
             self.angle[i] = min(self.angle[i], result[1])
             self.growth[i] = min(self.growth[i], result[2])
             if compute:
-                small, large = self.lengths
+                small, large, ratio = self.lengths
+                ratio[i] = min(ratio[i], result[5])
                 small[i] = max(small[i], result[3])
                 large[i] = min(large[i], result[4])
 
@@ -651,6 +657,7 @@ def check_motion(
             a, b, g, small, large = _enclose(
                 fields, chart, rect, target, growth_target, indices, length
             )
+            ratio = np.full(len(rect), np.inf)
             for level in range(depth + 1):
                 failed = (a <= area) | (b > angle) | (g > cap)
                 # A loose design limit can otherwise suppress useful
@@ -662,7 +669,9 @@ def check_motion(
                     requests = retry if tighten else _outside(small, large, floor, ceiling, aspect)
                     retry = retry | requests
                 if retry.any():
-                    estimates = _Estimates(a, b, g, (small, large) if length else None, requests)
+                    estimates = _Estimates(
+                        a, b, g, (small, large, ratio) if length else None, requests
+                    )
                     if chart >= 0:
                         _cubic_bounds(
                             move._owner, delta, fields, chart, rect, estimates, retry, allow_poles
@@ -677,7 +686,7 @@ def check_motion(
                     small = np.maximum(small, np.maximum(0.0, a) / large)
                     # Compare on each leaf. Taking global extrema could pair
                     # the compression of one cell with expansion elsewhere.
-                    ratio = np.where(small > 0, large / small, np.inf)
+                    ratio = np.minimum(ratio, np.where(small > 0, large / small, np.inf))
                     failed |= (small < floor) | (large > ceiling) | (ratio > aspect)
                 lo, hi = rect[:, ::2], rect[:, 1::2]
                 mid = lo * 0.5 + hi * 0.5
@@ -711,6 +720,7 @@ def check_motion(
                         float(g[j]),
                         float(small[j]),
                         float(large[j]),
+                        _ratio=float(ratio[j]),
                     )
                     if failed[j]:
                         issues.append(leaf)
@@ -728,6 +738,7 @@ def check_motion(
                 x, y, z, s, t = _enclose(
                     fields, chart, rect, target, growth_target, indices, length
                 )
+                ratio = ratio[take].repeat(4)
                 small = np.maximum(s, small[take].repeat(4))
                 large = np.minimum(t, large[take].repeat(4))
                 g = np.minimum(z, g[take].repeat(4))
