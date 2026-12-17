@@ -186,6 +186,18 @@ class TranslationSites:
         angle = np.where(minimum > 128 * np.finfo(float).eps, np.arctan2(q, 1 + p), np.inf)
         return TranslationExtrema(minimum, t, maximum, 1 + np.minimum(p, 0), angle)
 
+    def deformation(self, translation):
+        """Tangent maps and stretches for one or more common translations."""
+        from ._strain import _deformation
+
+        d = self._batch(translation)
+        with np.errstate(over="ignore", invalid="ignore"):
+            D = d[..., :, None] * self._gradient[..., None, :]
+        if not np.isfinite(D).all():
+            raise ValueError("displacement gradient exceeds floating-point range")
+        n = np.broadcast_to(self._normal, D.shape[:-1]).copy()
+        return _deformation(D, n)
+
     def area_gradient(self, translation):
         """Derivative of the endpoint area ratio with respect to XYZ."""
         n = self.response(translation).normal

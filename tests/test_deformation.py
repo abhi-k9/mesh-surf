@@ -61,3 +61,17 @@ class Checks(unittest.TestCase):
         for d in ([0, 0, 1], [0, 0, 0], [0, 0], [1j, 0, 0]):
             with self.assertRaises(ValueError):
                 r.stretch(d)
+
+    def test_batch(self):
+        from mesh_surf import InfluenceField
+
+        f = InfluenceField(grid(), [7])
+        args = ([0.14, 0.21, 0.23], 0.24)
+        sites = f.translation_sites(*args)
+        ds = np.eye(3) * 0.12
+        r = sites.deformation(ds)
+        for i, d in enumerate(ds):
+            expected = f.plan_translation(d).deformation(*args)
+            np.testing.assert_allclose(r.gradient[i], expected.gradient, atol=1.0e-14)
+        r.initial_normal[:] = 0
+        np.testing.assert_allclose(sites.response(ds).area_ratio, r.min_stretch * r.max_stretch)
