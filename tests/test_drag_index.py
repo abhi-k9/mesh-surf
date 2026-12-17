@@ -52,3 +52,21 @@ class DragIndexTests(unittest.TestCase):
                     self.assertEqual(a.clear, b.clear)
                     self.assertEqual(a.pairs_checked, b.pairs_checked)
                     self.assertTrue(b.covers(m))
+
+    def test_wrong_scope(self):
+        s = nested()
+        m = drag(s)
+        c = CollisionIndex(s)
+        for opts in (
+            {"self_index": c},
+            {"self_index": c, "affected_only": True, "against": grid()},
+            {"self_index": CollisionIndex(s, charts=[4]), "affected_only": True},
+            {"self_index": CollisionIndex(nested()), "affected_only": True},
+        ):
+            with self.assertRaises(ValueError):
+                m.check_collisions(**opts)
+        with self.assertRaises(TypeError):
+            m.check_collisions(affected_only=True, self_index=s)
+        s.insert_face_point(1)
+        with self.assertRaisesRegex(ValueError, "stale"):
+            drag(s).check_collisions(affected_only=True, self_index=c)

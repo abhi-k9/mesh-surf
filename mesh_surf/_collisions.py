@@ -279,6 +279,8 @@ def check_collisions(
             raise TypeError("expected a CollisionIndex for self_index")
         if not affected_only or against is not None:
             raise ValueError("self_index requires an affected_only self query")
+        if self_index.stale:
+            raise ValueError("stale self collision index")
         if not self_index.covers(move._owner):
             raise ValueError("self_index must cover the entire current surface")
     limit = count(max_probes, "max_probes")
