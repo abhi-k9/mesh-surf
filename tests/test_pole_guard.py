@@ -39,3 +39,10 @@ class Checks(unittest.TestCase):
             )
             self.assertEqual(r.boxes_checked, 48)
             self.assertTrue(r.clear, (level, r.stretch_lower, r.stretch_upper, len(r.issues)))
+
+    def test_lazy(self):
+        from unittest.mock import patch
+
+        m = shift(cage())
+        with patch("mesh_surf._pole_stretch.transport", side_effect=AssertionError):
+            self.assertTrue(m.check_motion(allow_poles=True, tighten=True).clear)
