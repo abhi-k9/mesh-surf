@@ -120,11 +120,21 @@ class CollisionIndex:
 
     @checked_range
     def __init__(self, surface, *, charts=None):
+        self._build(surface, charts, surface._origin if hasattr(surface, "_origin") else None)
+
+    @classmethod
+    @checked_range
+    def _fixture(cls, surface, frame):
+        index = cls.__new__(cls)
+        index._build(surface, None, frame)
+        return index
+
+    def _build(self, surface, charts, frame):
         chosen = selection(surface, charts)
         self._charts = None if chosen is None else tuple(chosen)
         self._surface = surface
         self._revision = surface._revision
-        self._frame = surface._origin
+        self._frame = frame
         self._cells = {
             (p.source.chart, p.cell): p for p in roots(surface, self._charts, frame=self._frame)
         }

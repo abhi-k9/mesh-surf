@@ -177,3 +177,12 @@ class DragIndexTests(unittest.TestCase):
             report = plates().limit_collisions(steps=6, affected_only=True)
             self.assertTrue(report.clear)
             self.assertEqual(calls.call_count, 1)
+
+    def test_shared_frame(self):
+        from mesh_surf._spatial import common_frame
+
+        s = grid(2)
+        t = SplinePanel([[[i, j, 1] for j in range(2)] for i in range(2)], degree=1)
+        m = drag(s, 0, 2)
+        index = CollisionIndex._fixture(t, common_frame(s, t))
+        self.assertEqual(m.check_collisions(against=t), m.check_collisions(against=index))
