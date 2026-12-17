@@ -6,6 +6,7 @@ from typing import NamedTuple
 
 import numpy as np
 
+from ._motion import motion_limits
 from ._spatial import count
 
 
@@ -98,6 +99,12 @@ class TranslationSites:
         if not (np.isfinite(p).all() and np.isfinite(q).all()):
             raise ValueError("area components exceed floating-point range")
         return p, q
+
+    def projected_limit(self, translation, *, min_area_ratio=0.0):
+        """First projected-area threshold, clipped to the requested drag."""
+        _, area, _ = motion_limits(np.pi / 2, min_area_ratio, None)
+        p, _ = self._rates(translation)
+        return _projected(p, area)
 
     def extrema(self, translation):
         """Extrema at each prepared site, including intermediate collapses."""
@@ -192,3 +199,8 @@ class TranslationSites:
             return _response(self._gradient, self._normal, d)
         except FloatingPointError as exc:
             raise ValueError("translation response exceeds floating-point range") from exc
+
+
+def _projected(p, area):
+    with np.errstate(over="ignore"):
+        return np.minimum(1, (1 - area) / np.where(p < 0, -p, 1 - area))

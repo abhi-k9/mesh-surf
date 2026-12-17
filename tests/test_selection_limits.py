@@ -1,0 +1,24 @@
+"""Selection drag thresholds."""
+
+import unittest
+
+import numpy as np
+
+from mesh_surf import InfluenceField
+
+if __package__:
+    from .test_drag_index import grid
+else:
+    from test_drag_index import grid
+
+
+class Checks(unittest.TestCase):
+    @staticmethod
+    def plane():
+        return InfluenceField(grid(2), [2, 3]).translation_sites(0.5, 0.5)
+
+    def test_projection(self):
+        ds = np.array([[-1, 0, 2], [-2, 0, 1], [1, 0, -1], [0, 0, 0]])
+        p = self.plane()
+        np.testing.assert_allclose(p.projected_limit(ds, min_area_ratio=0.25), [0.75, 0.375, 1, 1])
+        self.assertAlmostEqual(p.projected_limit(ds[1]), 0.5)
