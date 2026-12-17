@@ -107,3 +107,14 @@ class Checks(unittest.TestCase):
                 r = m.deformation(f, x, x[:, None], fraction=t)
                 self.assertGreaterEqual(r.min_stretch.min(), low)
                 self.assertLessEqual(r.max_stretch.max(), high)
+
+    def test_invalid(self):
+        from mesh_surf._pole_normals import relative_bound
+
+        h = cage()._net((4, 2))[0, 0]
+        for value in (np.nan, np.inf, -1.0, 0.0, 1.7):
+            d = h.copy()
+            d[0, 0, 3] = value
+            self.assertIsNone(relative_bound(h, d, (1, 1), stretch=True))
+        z = np.ones_like(h)
+        self.assertIsNone(relative_bound(z, z, (1, 1), stretch=True))
