@@ -77,3 +77,13 @@ class Checks(unittest.TestCase):
         np.testing.assert_allclose(
             p.normal_change(np.eye(3)), np.moveaxis(f.normal_jacobian(*site), -1, 0)
         )
+
+    def test_stream(self):
+        f = InfluenceField(nested(), [6])
+        sites = f.translation_sites(4, 0.94, 0.82)
+        ds = np.eye(3) * 0.003
+        stream = sites.iter_responses(iter(ds), batch_size=2)
+        np.testing.assert_allclose(next(stream).normal, sites.response(ds[:2]).normal)
+        f.plan_translation(ds[0]).apply()
+        with self.assertRaisesRegex(ValueError, "stale"):
+            next(stream)

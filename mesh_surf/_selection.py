@@ -1,8 +1,12 @@
 """Directional response of a common translation at fixed native samples."""
 
+from itertools import islice
+from sys import maxsize
 from typing import NamedTuple
 
 import numpy as np
+
+from ._spatial import count
 
 
 class TranslationResponse(NamedTuple):
@@ -92,6 +96,18 @@ class TranslationSites:
         if not np.isfinite(result).all():
             raise ValueError("offset exceeds floating-point range")
         return result
+
+    def iter_responses(self, translations, *, batch_size=16):
+        """Yield one response per chunk of a flat iterable of XYZ triples."""
+        size = count(batch_size, "batch_size")
+        if not 0 < size <= maxsize:
+            raise ValueError("invalid batch_size")
+        self._field._check()
+        source = iter(translations)
+        while chunk := list(islice(source, size)):
+            if np.shape(chunk) != (len(chunk), 3):
+                raise ValueError("expected a sequence of XYZ triples")
+            yield self.response(chunk)
 
     def response(self, translation):
         """Evaluate a common increment without reevaluating the spline."""
