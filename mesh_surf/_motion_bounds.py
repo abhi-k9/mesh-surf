@@ -270,11 +270,11 @@ class _Estimates:
                 large[i] = min(large[i], result[4])
 
 
-def _outside(small, large, floor, ceiling, aspect):
+def _outside(small, large, floor, ceiling, aspect, ratio):
     """Length constraints requiring further work."""
     result = (small < floor) | (large > ceiling)
     if np.isfinite(aspect):
-        result |= np.where(small > 0, large / small, np.inf) > aspect
+        result |= (ratio > aspect) & (np.where(small > 0, large / small, np.inf) > aspect)
     return result
 
 
@@ -666,7 +666,9 @@ def check_motion(
                 requests = None
                 if length:
                     small = np.maximum(small, np.maximum(0.0, a) / large)
-                    requests = retry if tighten else _outside(small, large, floor, ceiling, aspect)
+                    requests = (
+                        retry if tighten else _outside(small, large, floor, ceiling, aspect, ratio)
+                    )
                     retry = retry | requests
                 if retry.any():
                     estimates = _Estimates(

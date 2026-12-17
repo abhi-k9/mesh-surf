@@ -59,3 +59,21 @@ class Checks(unittest.TestCase):
             self.assertTrue(r.clear, (scale, r))
             self.assertLess(r.anisotropy_upper, 1.01)
             self.assertEqual(max(i.anisotropy_upper for i in r.regions), r.anisotropy_upper)
+
+    def test_inheritance(self):
+        from unittest.mock import patch
+
+        from mesh_surf import plan_control_moves
+        from mesh_surf._pole_stretch import transport
+
+        if __package__:
+            from .test_drag_index import grid
+        else:
+            from test_drag_index import grid
+        s = grid(2)
+        m = plan_control_moves(s, {i: p * 2 for i, p in s.control_points.items()})
+        with patch("mesh_surf._pole_stretch.transport", wraps=transport) as f:
+            r = m.check_motion(min_depth=2, max_depth=2, max_anisotropy=1.01)
+            self.assertEqual(f.call_count, 1)
+        self.assertTrue(r.clear)
+        self.assertEqual(r.boxes_checked, 21)
