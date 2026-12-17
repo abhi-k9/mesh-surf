@@ -23,3 +23,12 @@ class DragIndexTests(unittest.TestCase):
         self.assertEqual(len(boxes), 16)
         with self.assertRaises(ValueError):
             m.swept_bounds(depth=-1)
+
+    def test_cached_redraw(self):
+        from mesh_surf import CollisionIndex
+
+        for s, h in ((grid(), 7), (nested(3), 7)):
+            m = drag(s, h)
+            plain = m.swept_bounds(affected_only=True, depth=1)
+            cached = m.swept_bounds(affected_only=True, depth=1, self_index=CollisionIndex(s))
+            self.assertCountEqual(plain, cached)

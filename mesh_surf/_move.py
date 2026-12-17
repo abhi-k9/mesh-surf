@@ -8,7 +8,12 @@ from ._blocks import matrix_blocks
 from ._chart_coarsen import compact_motion_bound
 from ._clearance import clearance
 from ._collision_limit import limit_collisions
-from ._collisions import CollisionCheck, check_collisions, validate_scope
+from ._collisions import (
+    CollisionCheck,
+    _indexed_parts,
+    check_collisions,
+    validate_scope,
+)
 from ._curvature import principal_curvatures, shape_operator
 from ._lr import RefinementError
 from ._motion import displacement, fold_sample, panel_motion_bound, preview, windows
@@ -112,13 +117,18 @@ class PointMove:
         return displacement(self).derivatives(*args, side=side)
 
     @checked_range
-    def swept_bounds(self, *, affected_only=False, depth=0):
+    def swept_bounds(self, *, affected_only=False, depth=0, self_index=None):
         """World boxes covering each native region throughout a straight drag."""
         frame = self._owner._origin
-        validate_scope(self, affected_only, None, None)
+        validate_scope(self, affected_only, None, self_index)
         depth = count(depth, "depth")
         boxes = []
-        for p in sweeps(self, frame, moving_only=affected_only):
+        parts = (
+            sweeps(self, frame, moving_only=affected_only)
+            if self_index is None
+            else _indexed_parts(self, frame, self_index)[0]
+        )
+        for p in parts:
             stack = [p]
             while stack:
                 part = stack.pop()
