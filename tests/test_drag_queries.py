@@ -1,0 +1,21 @@
+"""Spatial candidate filters for CAD selection."""
+
+import unittest
+
+import numpy as np
+
+from mesh_surf import CollisionIndex
+
+if __package__:
+    from .test_drag_index import grid
+else:
+    from test_drag_index import grid
+
+
+class DragIndexTests(unittest.TestCase):
+    def test_box(self):
+        c = CollisionIndex(grid())
+        a, b = np.array([1, 2, 0]), np.array([2, 3, 0])
+        expected = [p for p in c.bounds() if np.all(p.lower <= b) and np.all(p.upper >= a)]
+        self.assertEqual(len(expected), 9)
+        self.assertCountEqual(c.box_candidates(a, b), expected)

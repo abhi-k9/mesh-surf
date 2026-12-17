@@ -10,6 +10,7 @@ import numpy as np
 
 from ._adjacency import shared_boundary
 from ._collision_witness import CollisionWitness, closest
+from ._index_query import box_test, select
 from ._intersect import _candidates, _Tree
 from ._mesh_bounds import mesh_layout
 from ._motion import bind_check, preview
@@ -163,6 +164,11 @@ class CollisionIndex:
         if self.stale:
             raise ValueError("stale collision index")
         return tuple(p.box(self._frame) for p in self._cells.values())
+
+    @checked_range
+    def box_candidates(self, lower, upper):
+        """Return native boxes overlapping a closed world-space selection."""
+        return select(self, box_test(lower, upper))
 
     def covers(self, surface):
         """Whether the snapshot covers the entire current surface."""
