@@ -89,3 +89,11 @@ class Checks(unittest.TestCase):
         r = m.check_motion(min_stretch=0.61, max_stretch=1.62)
         self.assertTrue(r.clear)
         self.assertAlmostEqual(r.stretch_lower, (np.sqrt(5) - 1) / 2)
+
+    def test_witness(self):
+        s = grid(2)
+        m = plan_control_moves(s, {i: [-p[1], p[0], 0] for i, p in s.control_points.items()})
+        w = m.check_motion(min_stretch=0.8, max_probes=1).witness
+        self.assertEqual(w.reason, "compression")
+        self.assertEqual(w.fraction, 0.5)
+        self.assertAlmostEqual(w.value, np.sqrt(0.5))

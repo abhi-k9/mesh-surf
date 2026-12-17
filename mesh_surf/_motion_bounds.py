@@ -284,7 +284,7 @@ def _panel_bounds(pairs, indices, rect, area, angle, growth, failed):
             angle[i] = min(angle[i], bound[1])
 
 
-def _probe(move, issues, area, angle, limit, allow_poles, cap=np.inf):
+def _probe(move, issues, area, angle, limit, allow_poles, cap=np.inf, floor=0.0, ceiling=np.inf):
     for issue in issues:
         prefix = () if issue.chart is None else (issue.chart,)
         a, b, c, d = issue.bounds
@@ -330,6 +330,25 @@ def _probe(move, issues, area, angle, limit, allow_poles, cap=np.inf):
                         )
                 except (ValueError, np.linalg.LinAlgError):
                     pass
+            if issue.stretch_lower < floor or issue.stretch_upper > ceiling:
+                # Endpoint extension is maximal by convexity. Interior
+                # compression samples are witnesses only.
+                for t in (1.0, 0.5, 0.25, 0.75):
+                    try:
+                        r = move.deformation(*args, fraction=t, side=side, allow_poles=allow_poles)
+                    except (ValueError, np.linalg.LinAlgError):
+                        continue
+                    if r.min_stretch < floor or r.max_stretch > ceiling:
+                        reason, value = (
+                            ("compression", r.min_stretch)
+                            if r.min_stretch < floor
+                            else ("stretch", r.max_stretch)
+                        )
+                        return MotionWitness(
+                            issue.chart, (u, v), side, t, reason, float(value), (u, v) in poles
+                        )
+                    if issue.stretch_lower >= floor:
+                        break
             if issue.angle_upper <= angle:
                 continue
             try:
@@ -628,7 +647,7 @@ def check_motion(
                 g = np.minimum(z, g[take].repeat(4))
                 a = np.maximum(x, a[take].repeat(4))
                 b = np.minimum(y, b[take].repeat(4))
-    witness = _probe(move, issues, area, angle, probes, allow_poles, cap)
+    witness = _probe(move, issues, area, angle, probes, allow_poles, cap, floor, ceiling)
     return bind_check(
         move,
         MotionCheck(
