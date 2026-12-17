@@ -284,10 +284,6 @@ class SplineMesh:
                     # come from the second derivatives, oriented into the chart.
                     du[center] = (1 - 2 * a) * jet[3][center]
                     dv[center] = (1 - 2 * b) * jet[5][center]
-                if output == "orientation":
-                    # Motion increments may be zero. No unit normal needed.
-                    result[:, rows] = du, dv
-                    continue
                 if output == "tangent":
                     result[:3, rows] = jet[:3]
                     poles[rows] = center
@@ -303,6 +299,10 @@ class SplineMesh:
                         du,
                         dv,
                     )
+                if output == "orientation":
+                    # Motion increments may be zero. No unit normal needed.
+                    result[:, rows] = du, dv
+                    continue
                 result[-1, rows] = unit_normal(du, dv)
             else:
                 result[:, rows] = jet

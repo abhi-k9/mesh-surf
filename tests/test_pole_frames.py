@@ -55,3 +55,15 @@ class Checks(unittest.TestCase):
         np.testing.assert_allclose(
             frame.normal[:4], np.repeat(s.normal(0, 0, 0)[None], 4, axis=0), atol=1e-13
         )
+
+    def test_deformation(self):
+        from mesh_surf import InfluenceField
+
+        s = cube("cubic")
+        m = InfluenceField(s, [0]).plan_translation([0.01, 0.005, 0])
+        a = m.deformation(0, [0, 1e-300], [1e-300, 0], allow_poles=True)
+        b = m.deformation(0, [0, 1e-12], [1e-12, 0])
+        np.testing.assert_allclose(a.gradient, b.gradient, atol=1e-12)
+        np.testing.assert_allclose(
+            a.area_ratio, m.area_ratio(0, [0, 1e-300], [1e-300, 0], allow_poles=True)
+        )
