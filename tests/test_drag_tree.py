@@ -24,3 +24,10 @@ class DragIndexTests(unittest.TestCase):
         t = _Tree([p])
         self.assertIs(t.lower, p.lower)
         self.assertIs(t.upper, p.upper)
+
+    def test_bounds(self):
+        for n in (2, 3, 7, 511):
+            p = boxes(n)
+            tree = _Tree(p)
+            np.testing.assert_equal(tree.lower, np.min([x.lower for x in p], axis=0))
+            np.testing.assert_equal(tree.upper, np.max([x.upper for x in p], axis=0))
