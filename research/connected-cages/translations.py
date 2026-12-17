@@ -57,7 +57,20 @@ def triangle():
     print(3 * len(d) * u.size, "weighted triangle samples")
 
 
+def blind_spot():
+    s = panel(10)
+    field = InfluenceField(s, [55])
+    sites = field.translation_sites(0.0, 0.0)
+    d = [0.0, 0.0, 2.0]
+    assert sites.limiting_fraction(d, max_angle=0.1) == 1
+    result = sites.limit_motion(d, max_angle=0.1, steps=8, max_depth=1)
+    assert result.check.covers(result.move) and result.check.clear
+    assert 0 < result.fraction < 1
+    print("guarded fraction", result.fraction, "with no sample in the moving region")
+
+
 def audit():
+    blind_spot()
     regions()
     triangle()
 
