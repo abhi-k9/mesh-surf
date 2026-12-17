@@ -37,3 +37,11 @@ class Checks(unittest.TestCase):
             m = InfluenceField(s, [1]).plan_translation([0, 0, 1e-5])
             r = m.check_motion(tighten=True, max_area_ratio=1.01)
             self.assertTrue(r.clear, (p, q, r))
+
+    def test_large_layout(self):
+        u, v = np.mgrid[0:14, 0:13]
+        s = SplinePanel(np.stack((u, v, 0 * u), axis=-1), degree=1)
+        m = InfluenceField(s, s.control_points).plan_translation([0, 0, 0.5])
+        r = m.check_motion(tighten=True)
+        self.assertEqual(r.boxes_checked, 156)
+        self.assertTrue(r.clear)
