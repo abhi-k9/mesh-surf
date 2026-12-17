@@ -81,7 +81,7 @@ def swept(u, v, du, dv, *, target=0.0):
 
 @dataclass(frozen=True)
 class MotionIssue:
-    """One rectangle where at least one requested bound remains unconfirmed."""
+    """Bounds on one terminal rectangle. Only unresolved ones appear in issues."""
 
     chart: int | None
     bounds: Cell
@@ -119,6 +119,7 @@ class MotionCheck:
     profile_boxes_added: int = 0
     profile_windows_skipped: int = 0
     tighten: bool = False
+    regions: tuple[MotionIssue, ...] | None = None
     _plan: object = field(init=False, default=None, repr=False, compare=False)
 
     def covers(self, move):
@@ -353,8 +354,12 @@ def check_motion(
     *,
     tighten=False,
     motion_index=None,
+    keep_regions=False,
     _remaining=None,
 ):
+    if not isinstance(keep_regions, (bool, np.bool_)):
+        raise TypeError("keep_regions must be boolean")
+    regions = [] if keep_regions else None
     if motion_index is not None:
         if not isinstance(motion_index, MotionIndex):
             raise TypeError("expected a MotionIndex")
@@ -387,6 +392,7 @@ def check_motion(
                 allow_poles=allow_poles,
                 split_profiles=split_profiles,
                 tighten=tighten,
+                regions=() if keep_regions else None,
             ),
         )
     if len(windows) > budget:
@@ -404,6 +410,7 @@ def check_motion(
                 allow_poles=allow_poles,
                 split_profiles=split_profiles,
                 tighten=tighten,
+                regions=issues if keep_regions else None,
             ),
         )
     groups = {}
@@ -502,15 +509,17 @@ def check_motion(
                 done = np.logical_not(split)
                 lower = min(lower, float(a[done].min(initial=1.0)))
                 upper = max(upper, float(b[done].max(initial=0.0)))
-                for j in np.flatnonzero(failed & done):
-                    issues.append(
-                        MotionIssue(
-                            None if chart == -1 else chart,
-                            Cell(*map(float, rect[j])),
-                            float(a[j]),
-                            float(b[j]),
-                        )
+                for j in np.flatnonzero(done if keep_regions else (failed & done)):
+                    leaf = MotionIssue(
+                        None if chart == -1 else chart,
+                        Cell(*map(float, rect[j])),
+                        float(a[j]),
+                        float(b[j]),
                     )
+                    if failed[j]:
+                        issues.append(leaf)
+                    if keep_regions:
+                        regions.append(leaf)
                 if not len(take):
                     break
                 pattern = np.array([[0, 0], [0, 1], [1, 0], [1, 1]], bool)
@@ -538,6 +547,7 @@ def check_motion(
             profile_added,
             profile_skipped,
             tighten,
+            tuple(regions) if keep_regions else None,
         ),
     )
 

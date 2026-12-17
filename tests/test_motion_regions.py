@@ -33,3 +33,14 @@ class Checks(unittest.TestCase):
             f.controls = (1,)
         with self.assertRaisesRegex(ValueError, "empty"):
             f.plan_translation([0, 0, 0])
+
+    def test_cover(self):
+        m = InfluenceField(grid(), [7]).plan_translation([0, 0, 0.01])
+        self.assertIsNone(m.check_motion().regions)
+        r = m.check_motion(keep_regions=True)
+        self.assertTrue(r.clear)
+        self.assertEqual(len(r.regions), 4)
+        self.assertEqual(r.area_lower, min(x.area_lower for x in r.regions))
+        self.assertEqual(r.angle_upper, max(x.angle_upper for x in r.regions))
+        with self.assertRaises(TypeError):
+            m.check_motion(keep_regions=1)
