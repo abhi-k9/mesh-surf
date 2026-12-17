@@ -159,3 +159,16 @@ class MotionCheck:
             for name in self.reasons(issue):
                 counts[name] = counts.get(name, 0) + 1
         return counts
+
+    @property
+    def witness_region(self):
+        """Select the probed leaf using both one-sided evaluation directions."""
+        w = self.witness
+        if w is not None:
+            for leaf in self.issues_at(*w.site):
+                a, b, c, d = leaf.bounds
+                if w.uv[0] != (b if w.side[0] == "+" else a) and w.uv[1] != (
+                    d if w.side[1] == "+" else c
+                ):
+                    return leaf
+        return None

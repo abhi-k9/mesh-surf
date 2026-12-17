@@ -74,3 +74,16 @@ class Checks(unittest.TestCase):
         for bad in ((1, 1), (7, 1, 1), (4, 2, 2)):
             with self.assertRaises(ValueError):
                 r.issues_at(*bad)
+
+    def test_sides(self):
+        from dataclasses import replace
+
+        from mesh_surf import MotionWitness
+
+        r = drag(grid(), 7).check_motion(max_angle=0.001)
+        self.assertIsNone(r.witness_region)
+        for side in ("++", "+-", "-+", "--"):
+            w = MotionWitness(None, (0.2, 0.2), side, 1, "angle", 0.1)
+            leaf = replace(r, witness=w).witness_region
+            self.assertEqual(leaf.bounds.u0 == 0.2, side[0] == "+")
+            self.assertEqual(leaf.bounds.v0 == 0.2, side[1] == "+")
