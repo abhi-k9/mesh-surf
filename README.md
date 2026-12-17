@@ -228,6 +228,19 @@ valid. Optional `depth` quarters each splittable UV cell per level. Exceeding
 A full `self_index` can supply starting geometry for a local redraw.
 Use `snapshot.bounds()` for the original indexed world boxes.
 
+A stationary index can also narrow a pick or a section to candidate
+UV cells. These queries return world boxes. Confirm surface contact
+separately. An optional `max_candidates` cap raises `RefinementError` on overflow.
+
+```python
+snapshot = CollisionIndex(part)
+section = snapshot.plane_candidates([1, 0, 0], -0.5)
+pick = snapshot.segment_candidates([0.5, 0.5, -1], [0.5, 0.5, 2])
+near = snapshot.sphere_candidates([0.5, 0.5, 1], 0.2)
+selection = snapshot.box_candidates([0, 0, 0], [1, 1, 2])
+assert section and pick and near and selection
+```
+
 Use `move.clearance(affected_only=True, self_index=snapshot)` to measure
 the closest approach of disjoint native cells when at least one moves.
 Omit the index for a single query. With a fixture or a second move,
