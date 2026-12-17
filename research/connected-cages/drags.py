@@ -73,7 +73,7 @@ def audit():
         local = trial(s, h, 0.01)
         a = local.check_collisions(affected_only=True, include_neighbors=True)
         b = local.check_collisions(affected_only=True, include_neighbors=True, self_index=c)
-        assert a.clear == b.clear and a.pairs_checked == b.pairs_checked
+        assert a.clear and b.clear and a.pairs_checked == b.pairs_checked == 61
         boxes = local.swept_bounds(affected_only=True, self_index=c)
         assert len(boxes) == 9 and c.cell_count == (n - 2) ** 2
         print(

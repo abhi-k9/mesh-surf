@@ -8,7 +8,7 @@ else:
     from test_drag_index import drag, grid, nested
 
 
-class DragIndexTests(unittest.TestCase):
+class RedrawTests(unittest.TestCase):
     def test_local_sweep(self):
         for s, i, n in ((grid(), 0, 1), (nested(4), 8, 3)):
             m = drag(s, i)

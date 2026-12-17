@@ -12,7 +12,7 @@ else:
     from test_drag_index import grid
 
 
-class DragIndexTests(unittest.TestCase):
+class SelectionTests(unittest.TestCase):
     def test_box(self):
         c = CollisionIndex(grid())
         a, b = np.array([1, 2, 0]), np.array([2, 3, 0])

@@ -12,7 +12,7 @@ else:
     from test_drag_index import grid, nested
 
 
-class DragIndexTests(unittest.TestCase):
+class InfluenceFieldTests(unittest.TestCase):
     def test_values(self):
         for s, site, h in [(grid(), (), 1), (nested(), (4,), 6)]:
             field = InfluenceField(s, [h, h])

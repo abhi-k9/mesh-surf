@@ -8,7 +8,7 @@ else:
     from test_drag_index import drag, grid, nested
 
 
-class DragIndexTests(unittest.TestCase):
+class PreviewTests(unittest.TestCase):
     def test_cache_endpoint(self):
         from mesh_surf._motion import preview
 
