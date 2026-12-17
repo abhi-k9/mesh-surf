@@ -52,3 +52,20 @@ On a planar span the fit leaves one normal direction undetermined.
 We extend the tangent image by an oriented normal with the geometric
 mean of the two stretches. This recovers a rigid rotation or similarity
 on a plane. The residual check still measures all three components.
+
+## Directional distortion
+
+Taking the largest length at one time and the smallest at another
+overstates the shape change during a uniform dilation. We also bound
+the spectral diameter of the affine metric using the same matrix
+coefficients as the length test. The square of the ratio of the two
+extreme singular values is one plus this diameter divided by the
+smallest eigenvalue. On each time span we inflate that estimate by
+the possible residual motion. A smaller child can reuse the parent's
+upper bound. A nonpositive lower length cannot establish a finite
+ratio by division.
+
+At the same site and time the product of area ratio and anisotropy
+equals the square of the larger principal stretch. The quotient gives
+the square of the smaller one. The guard intersects these estimates
+with the direct length bounds.

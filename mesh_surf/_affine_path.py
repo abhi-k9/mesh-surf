@@ -3,29 +3,33 @@
 import numpy as np
 
 
-def affine_path(L, error, pad):
+def affine_path(L, error, pad, *, aspect=False):
     """Return length bounds for x + t (L x + e) with |x|=1 and |e|≤error."""
+
+    def result(low, high, k=np.inf):
+        return (low, high, k) if aspect else (low, high)
+
     if not np.isfinite(error) or not np.isfinite(L).all() or error < 0:
-        return 0.0, np.inf
+        return result(0.0, np.inf)
     try:
         largest = np.linalg.norm(np.eye(3) + L, ord=2)
         slow = np.linalg.eigvalsh(0.5 * L + 0.5 * L.T)[0]
     except np.linalg.LinAlgError:
-        return 0.0, np.inf
+        return result(0.0, np.inf)
     if not np.isfinite(largest) or not np.isfinite(slow):
-        return 0.0, np.inf
+        return result(0.0, np.inf)
     slack = pad * (1 + np.linalg.norm(L) + error)
     # Project along the initial vector. Its projected speed is bounded
     # below by the minimum eigenvalue of the symmetric part of L.
     low = max(0.0, min(1.0, 1 + slow - error - slack))
     high = max(1.0, largest + error + slack)
     try:
-        floor, _ = time_bounds(L, error, pad)
+        floor, _, ratio = time_bounds(L, error, pad, aspect=True)
     except np.linalg.LinAlgError:
-        return low, high
+        return result(low, high)
     if np.isfinite(floor).all():
         low = max(low, min(1.0, float(floor.min())))
-    return low, high
+    return result(low, high, ratio)
 
 
 def _metric_controls(L, spans):
@@ -38,7 +42,7 @@ def _metric_controls(L, spans):
     return times, grams, mixed
 
 
-def _spectrum(L, spans):
+def _spectrum(L, spans, *, spread=False):
     times, grams, mixed = _metric_controls(L, spans)
     values = np.linalg.eigvalsh(np.concatenate((grams, mixed)))
     start, end = values[:spans], values[1 : spans + 1]
@@ -51,13 +55,26 @@ def _spectrum(L, spans):
     sag = np.sum(L * L) * (0.25 / spans**2)
     lo = np.maximum(np.minimum(lo, mixed_lower), lo - sag)
     hi = np.maximum(start[:, 2], end[:, 2])
+    if spread:
+        # Spectral diameter is convex on symmetric matrices.
+        width = values[:, 2] - values[:, 0]
+        gap = np.maximum(np.maximum(width[:spans], width[1 : spans + 1]), width[spans + 1 :])
+        return times, lo, hi, gap
     return times, lo, hi
 
 
-def time_bounds(L, error, pad, spans=16):
+def time_bounds(L, error, pad, spans=16, *, aspect=False):
     """Enclose stretches under an unknown error in the fitted derivative."""
-    t, lo, hi = _spectrum(L, spans)
+    t, lo, hi, width = _spectrum(L, spans, spread=True)
     slack = pad * (1 + np.sum(L * L))
     low = np.maximum(0.0, np.sqrt(np.maximum(0.0, lo - slack)) - t[1:] * error)
     high = np.sqrt(np.maximum(0.0, hi + slack)) + t[1:] * error
+    if aspect:
+        with np.errstate(all="ignore"):
+            # k² = 1 + spread / sigma_min². Perturb both singular
+            # values by at most the residual at the end of this span.
+            k = np.sqrt(1 + (width + 2 * slack) / (lo - slack))
+            ratio = k + (k + 1) * t[1:] * error / low
+            ratio = np.where(low > 0, np.fmin(high / low, ratio), np.inf)
+        return low, high, float(np.max(ratio))
     return low, high

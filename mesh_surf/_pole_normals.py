@@ -51,7 +51,7 @@ def _live(shape, corner):
     return live
 
 
-def relative_bound(h, d, corner, *, expansion=False, stretch=False):
+def relative_bound(h, d, corner, *, expansion=False, stretch=False, aspect=False):
     """Bound orientation on the punctured cell, including all approach paths."""
     if (
         h.shape != d.shape
@@ -133,7 +133,8 @@ def relative_bound(h, d, corner, *, expansion=False, stretch=False):
     if stretch:
         # Nine entries share the same tangent products as the linear
         # normal term. Pad the matrix norm as well as the denominator.
-        result += stretch_bounds(tangents, live, projection, 3 * change_pad, n, pad)
+        values = stretch_bounds(tangents, live, projection, 3 * change_pad, n, pad)
+        result += values if aspect else values[:2]
     return result
 
 
