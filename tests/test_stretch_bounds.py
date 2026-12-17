@@ -123,3 +123,22 @@ class Checks(unittest.TestCase):
         self.assertTrue(r.budget_exhausted)
         self.assertFalse(r.clear)
         self.assertEqual(m.scaled(0).check_motion(max_stretch=1.0).stretch_lower, 1)
+
+    def test_parallel(self):
+        from mesh_surf._bounds import Bounds
+        from mesh_surf._strain_bounds import stretches
+
+        rng = np.random.default_rng(1027)
+        for width in (1.0e-2, 1.0e-4, 1.0e-7, 1.0e-9):
+            u = rng.normal(size=(512, 3))
+            v = u + width * rng.normal(size=u.shape)
+            matrix = 0.03 * rng.normal(size=(len(u), 3, 3))
+            a, b = (np.einsum("...ij,...j->...i", matrix, x) for x in (u, v))
+            with np.errstate(all="ignore"):
+                lo, hi = stretches(*(Bounds(x, x) for x in (u, v, a, b)))
+            U = np.stack((u, v), axis=-1)
+            A = np.stack((a, b), axis=-1)
+            values = np.linalg.svd((U + A) @ np.linalg.pinv(U), compute_uv=False)
+            self.assertTrue(np.all(lo <= values[:, 1] + 1e-11))
+            self.assertTrue(np.all(hi >= values[:, 0] - 1e-11))
+            self.assertTrue(np.isfinite(hi).any())

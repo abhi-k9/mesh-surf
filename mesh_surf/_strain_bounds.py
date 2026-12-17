@@ -2,6 +2,7 @@
 
 import numpy as np
 
+from ._bounds import Bounds
 from ._cell_bounds import _PAD
 from ._motion_interval import _cross, _scale
 
@@ -26,10 +27,29 @@ def _eigenvalues(metric, change):
     return lower - error, upper + error
 
 
-def stretches(u, v, a, b):
-    """Bound both principal stretches at every drag fraction in a box."""
+def _condition(u, v, a, b):
+    """Apply one constant shear per box to both fields before forming products."""
     u, a = _scale(u, a)
     v, b = _scale(v, b)
+    x, y = (z.lo * 0.5 + z.hi * 0.5 for z in (u, v))
+    xx, yy, xy = ((i * j).sum(axis=1, keepdims=True) for i, j in ((x, x), (y, y), (x, y)))
+    active = xy**2 > 0.5 * xx * yy
+    if active.any():
+        factor = np.where(active, xy / np.where(active, xx, 1.0), 0.0)
+
+        def transform(first, second):
+            value = second - first * factor
+            # Subtraction error is measured before cancellation.
+            slack = _PAD * (second.max_abs() + first.max_abs() * abs(factor)) * active
+            return Bounds(value.lo - slack, value.hi + slack)
+
+        v, b = _scale(transform(u, v), transform(a, b))
+    return u, v, a, b
+
+
+def stretches(u, v, a, b):
+    """Bound both principal stretches at every drag fraction in a box."""
+    u, v, a, b = _condition(u, v, a, b)
     det = (_cross(u, v) ** 2).sum()
     metric = (u**2).sum(), (u * v).sum(), (v**2).sum(), det
     quadratic = (a**2).sum(), (a * b).sum(), (b**2).sum()
