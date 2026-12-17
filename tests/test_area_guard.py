@@ -51,9 +51,9 @@ class Checks(unittest.TestCase):
             m.area_ratio(0.2, 0.3)
 
     def test_peak(self):
-        from mesh_surf._motion import peak_growth
+        from mesh_surf._motion import _area_path, peak_growth
 
-        val, t = peak_growth(self.interior(), (0.3, 0.4), "++", False)
+        val, t = peak_growth(*_area_path(self.interior(), (0.3, 0.4), "++", False))
         self.assertAlmostEqual(val, 1.05625)
         self.assertAlmostEqual(t, 0.375)
 
@@ -68,3 +68,12 @@ class Checks(unittest.TestCase):
         with self.assertRaisesRegex(RefinementError, "growth"):
             m.apply(guard=r)
         self.assertFalse(m.stale)
+
+    def test_probe_cost(self):
+        from unittest.mock import patch
+
+        from mesh_surf._motion import orientation_vectors
+
+        with patch("mesh_surf._motion.orientation_vectors", wraps=orientation_vectors) as calls:
+            self.interior().check_motion(max_area_ratio=1.04, max_probes=1)
+        self.assertEqual(calls.call_count, 2)

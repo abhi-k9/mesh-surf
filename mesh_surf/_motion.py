@@ -185,9 +185,8 @@ def area_ratio(move, args, side, allow_poles, fraction):
     return ratio
 
 
-def peak_turn(move, args, side, allow_poles=False):
+def peak_turn(n, linear, quad):
     """Seek interior extrema when the projected area stays positive."""
-    n, linear, quad = _area_path(move, args, side, allow_poles)
     scale = n @ n
     p, q = n @ linear / scale, n @ quad / scale
     r, s = np.cross(n, linear) / scale, np.cross(n, quad) / scale
@@ -226,9 +225,8 @@ def panel_motion_bound(surface, updates, fallback):
     return min(result, fallback)
 
 
-def peak_growth(move, args, side, allow_poles):
+def peak_growth(n, a, b):
     """Seek area maxima at endpoints and real parts of stationary roots."""
-    n, a, b = _area_path(move, args, side, allow_poles)
     # Scale before forming the quartic to avoid overflow in the dot products.
     size = max(1.0, abs(a).max(), abs(b).max())
     u, v, w = n / size, a / size, b / size

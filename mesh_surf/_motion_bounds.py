@@ -12,7 +12,7 @@ from ._cell_bounds import _PAD, native_cells, overlaps
 from ._fan import CORNERS
 from ._lr import Cell
 from ._mesh_bounds import _contains, pole_subnet
-from ._motion import bind_check, displacement, peak_growth, peak_turn
+from ._motion import _area_path, _fold, bind_check, displacement, peak_growth, peak_turn
 from ._pole import corner_polynomial, iter_profile_cells, polynomial
 from ._pole_normals import relative_bound
 from ._spatial import count, selection
@@ -348,7 +348,9 @@ def _probe(move, issues, area, angle, limit, allow_poles, cap=np.inf):
             limit -= 1
             args = (*prefix, u, v)
             try:
-                fold = move.fold_sample(*args, side=side, allow_poles=allow_poles)
+                with np.errstate(all="ignore"):
+                    path = _area_path(move, args, side, allow_poles)
+                    fold = _fold(*path)
             except ValueError:
                 continue
             if fold.ratio <= area:
@@ -364,7 +366,7 @@ def _probe(move, issues, area, angle, limit, allow_poles, cap=np.inf):
             if issue.area_upper > cap:
                 try:
                     with np.errstate(all="ignore"):
-                        value, t = peak_growth(move, args, side, allow_poles)
+                        value, t = peak_growth(*path)
                     if np.isfinite(value) and value > cap:
                         return MotionWitness(
                             issue.chart, (u, v), side, t, "growth", value, (u, v) in poles
@@ -373,7 +375,7 @@ def _probe(move, issues, area, angle, limit, allow_poles, cap=np.inf):
                     pass
             try:
                 with np.errstate(all="ignore"):
-                    turn, t = peak_turn(move, args, side, allow_poles)
+                    turn, t = peak_turn(*path)
             except (ValueError, np.linalg.LinAlgError):
                 continue
             if turn > angle:
