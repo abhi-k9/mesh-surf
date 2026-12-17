@@ -107,3 +107,17 @@ class DragIndexTests(unittest.TestCase):
             expected = sum(np.array(table[h]) for h in ids if h in table)
             data = field.derivatives(4, 0.46, 0.52, side=side)
             np.testing.assert_allclose(data, expected, rtol=1e-10, atol=1e-10)
+
+    def test_corner_and_crease(self):
+        if __package__:
+            from .test_spline_mesh import cube
+        else:
+            from test_spline_mesh import cube
+        for rule in ("regular", "g2"):
+            s = cube(corner_rule=rule)
+            ids = [s.insert_vertex_point(0), s.set_crease(0, 1)]
+            field = InfluenceField(s, ids)
+            for f, u, v in ((0, 0.06, 0.08), (0, 0.4, 0), (2, 0, 0.4)):
+                table = s.basis_derivatives(f, u, v)
+                expected = sum(np.array(table[h]) for h in ids if h in table)
+                np.testing.assert_allclose(field.derivatives(f, u, v), expected, atol=1e-10)
