@@ -323,9 +323,9 @@ class PointMove:
             max_area_ratio=max_area_ratio,
         )
 
-    def limit_motion(self, *, steps=8, **options):
-        """Bisect toward a longer checked drag, using check_motion options."""
-        return limit_motion(self, steps, **options)
+    def limit_motion(self, *, steps=8, initial_fraction=None, **options):
+        """Check a full drag, then try an optional interior hint before bisection."""
+        return limit_motion(self, steps, initial_fraction=initial_fraction, **options)
 
     def position_bound(self):
         """Tighten control travel using local displacement coefficients."""

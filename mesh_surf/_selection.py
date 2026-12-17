@@ -6,7 +6,19 @@ from typing import NamedTuple
 
 import numpy as np
 
+from ._motion import motion_limits
 from ._spatial import count
+
+
+class TranslationLimits(NamedTuple):
+    """Per-site boundary fractions for an ideal common translation.
+
+    A returned fraction is a diagnostic. The strict area boundary may
+    itself be singular. Always guard the resulting rounded plan.
+    """
+
+    fraction: np.ndarray
+    reason: np.ndarray
 
 
 class TranslationExtrema(NamedTuple):
@@ -98,6 +110,60 @@ class TranslationSites:
         if not (np.isfinite(p).all() and np.isfinite(q).all()):
             raise ValueError("area components exceed floating-point range")
         return p, q
+
+    def projected_limit(self, translation, *, min_area_ratio=0.0):
+        """First projected-area threshold, clipped to the requested drag."""
+        _, area, _ = motion_limits(np.pi / 2, min_area_ratio, None)
+        p, _ = self._rates(translation)
+        return _projected(p, area)
+
+    def angle_limit(self, translation, *, max_angle=np.pi / 2):
+        """First angular threshold, capped at loss of positive projection."""
+        angle, _, _ = motion_limits(max_angle, 0, None)
+        return _angular(*self._rates(translation), angle)
+
+    def growth_limit(self, translation, *, max_area_ratio):
+        """Length fraction before reaching the unsigned growth limit."""
+        _, _, cap = motion_limits(np.pi / 2, 0, max_area_ratio)
+        return _growth(*self._rates(translation), cap)
+
+    def limits(self, translation, *, min_area_ratio=0.0, max_angle=np.pi / 2, max_area_ratio=None):
+        """Clip candidate translations to the first sampled design boundary."""
+        angle, area, cap = motion_limits(max_angle, min_area_ratio, max_area_ratio)
+        p, q = self._rates(translation)
+        a = _projected(p, area)
+        b = _angular(p, q, angle)
+        c = _growth(p, q, cap)
+        fraction = np.minimum(np.minimum(a, b), c)
+        # Compression is strict. The angular and growth limits are inclusive.
+        reason = np.where(
+            (fraction == 1) & (p > area - 1),
+            "full",
+            np.where(fraction == a, "area", np.where(fraction == b, "angle", "growth")),
+        )
+        return TranslationLimits(fraction, reason)
+
+    def limiting_fraction(self, translation, **limits):
+        """Reduce over only the site axes. An empty grid gives no restriction."""
+        f = self.limits(translation, **limits).fraction
+        axes = tuple(range(f.ndim - len(self.shape), f.ndim))
+        return np.min(f, axis=axes, initial=1.0)
+
+    def limit_motion(self, translation, *, steps=8, **options):
+        """Use samples only to suggest a trial. Verify the rounded plan globally."""
+        move = self._field.plan_translation(translation)
+        if "initial_fraction" in options:
+            raise ValueError("translation sites already supply the initial fraction")
+        limits = {
+            k: options[k] for k in ("min_area_ratio", "max_angle", "max_area_ratio") if k in options
+        }
+        fraction = float(self.limiting_fraction(translation, **limits))
+        # Aim one bisection step inside the boundary to leave room for
+        # strict inequalities and rounding. Keep the usual trial budget.
+        steps = count(steps, "steps")
+        if 0 < fraction < 1:
+            fraction *= 1 - 2.0 ** (-min(40, steps + 5))
+        return move.limit_motion(steps=steps, initial_fraction=fraction, **options)
 
     def extrema(self, translation):
         """Extrema at each prepared site, including intermediate collapses."""
@@ -192,3 +258,39 @@ class TranslationSites:
             return _response(self._gradient, self._normal, d)
         except FloatingPointError as exc:
             raise ValueError("translation response exceeds floating-point range") from exc
+
+
+def _projected(p, area):
+    with np.errstate(over="ignore"):
+        return np.minimum(1, (1 - area) / np.where(p < 0, -p, 1 - area))
+
+
+def _angular(p, q, angle):
+    if angle == np.pi / 2:
+        return _projected(p, 0)
+    if angle == 0:
+        return np.where(q > 0, 0.0, _projected(p, 0))
+    s, c = np.sin(angle), np.cos(angle)
+    # t q cos(angle) <= (1+t p) sin(angle).
+    scale = np.maximum(1, np.maximum(abs(p), q))
+    lhs = (q / scale) * c - (p / scale) * s
+    rhs = s / scale
+    return np.where(lhs > rhs, rhs / np.where(lhs > rhs, lhs, 1), 1.0)
+
+
+def _growth(p, q, cap):
+    if cap == np.inf:
+        return np.ones_like(p)
+    # Solve |(1,0)+t(p,q)|=cap. Work in distance along a unit
+    # direction, rationalizing the positive root for outward motion.
+    scale = np.maximum(abs(p), q)
+    den = np.where(scale > 0, scale, 1.0)
+    x, y = p / den, q / den
+    speed = np.hypot(x, y)
+    u = x / np.where(speed > 0, speed, 1.0)
+    with np.errstate(over="ignore", under="ignore"):
+        r = np.hypot(u, np.sqrt(cap - 1) * np.sqrt(cap + 1))
+        outward = (cap - 1) * ((cap + 1) / np.where(u > 0, r + u, 1.0))
+        distance = np.where(u > 0, outward, r - u)
+        fraction = (distance / den) / np.where(speed > 0, speed, 1.0)
+    return np.where(scale == 0, 1.0, np.minimum(1.0, fraction))
