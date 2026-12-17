@@ -124,7 +124,15 @@ class CollisionIndex:
         self._surface = surface
         self._revision = surface._revision
         self._frame = surface._origin
-        self._tree = _Tree([Sweep(p, p) for p in roots(surface, self._charts, frame=self._frame)])
+        self._cells = {
+            (p.source.chart, p.cell): p for p in roots(surface, self._charts, frame=self._frame)
+        }
+        self._tree = _Tree([Sweep(p, p) for p in self._cells.values()])
+
+    @property
+    def cell_count(self):
+        """Number of stored native rectangles before adaptive subdivision."""
+        return len(self._cells)
 
     @property
     def charts(self):

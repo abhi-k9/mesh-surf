@@ -82,3 +82,11 @@ class DragIndexTests(unittest.TestCase):
                 r = m.check_collisions(affected_only=True, self_index=index, max_pairs=0)
                 self.assertTrue(r.clear and r.covers(m))
                 self.assertEqual(r.pairs_checked, 0)
+
+    def test_index_size(self):
+        self.assertEqual(CollisionIndex(grid()).cell_count, 25)
+        s = nested()
+        self.assertEqual(
+            CollisionIndex(s).cell_count,
+            sum(CollisionIndex(s, charts=[f]).cell_count for f in range(7)),
+        )
