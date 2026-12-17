@@ -68,3 +68,14 @@ class Checks(unittest.TestCase):
             a, b = affine_path(L, 0, 1e-12)
             self.assertAlmostEqual(a, np.cos(angle / 2), places=7)
             self.assertAlmostEqual(b, 1)
+
+    def test_normal(self):
+        from mesh_surf._pole_stretch import _complete, skew
+
+        n = np.array([1.0, -2.0, 3.0])
+        n /= np.linalg.norm(n)
+        b = skew(n[None])
+        for scale in (0.4, 1, 2):
+            R = np.array([[0, 0, -1], [0, 1, 0], [1, 0, 0]]) * scale
+            L = (R - np.eye(3)) @ (np.eye(3) - np.outer(n, n))
+            np.testing.assert_allclose(_complete(L, b), R - np.eye(3), atol=1e-14)
