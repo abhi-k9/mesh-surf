@@ -86,3 +86,19 @@ class Checks(unittest.TestCase):
         self.assertFalse(first.clear)
         self.assertEqual(m.check_motion(**opts), first)
         self.assertEqual(c.coefficient_hits, first.coefficient_boxes)
+
+    def test_stricter(self):
+        s = grid(2)
+        m = drag(s)
+        c = MotionIndex(s)
+        for limits in (
+            {},
+            {"max_stretch": 1.0001},
+            {"max_angle": 0.001},
+            {"max_anisotropy": 1.01},
+            {"min_stretch": 0.9},
+        ):
+            opts = {"tighten": True, "keep_regions": True, **limits}
+            self.assertEqual(m.check_motion(motion_index=c, **opts), m.check_motion(**opts))
+        self.assertEqual(c.coefficient_count, 2)
+        self.assertEqual(c.coefficient_hits, 3)
