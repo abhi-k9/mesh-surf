@@ -265,3 +265,13 @@ class DragIndexTests(unittest.TestCase):
         drag(t).apply()
         with self.assertRaisesRegex(ValueError, "stale"):
             drag(s).clearance(p, max_pairs=0)
+
+    def test_selected_fixture_clearance(self):
+        s = grid()
+        t = SplinePanel([[[i + 4, j + 4, 1] for j in range(2)] for i in range(2)], degree=1)
+        m = drag(s)
+        a = m.clearance(t)
+        b = m.clearance(CollisionIndex(t), affected_only=True)
+        self.assertLess(a.upper, b.lower)
+        self.assertTrue(b.affected_only)
+        self.assertTrue(drag(s, dz=0).clearance(t, affected_only=True).empty)
