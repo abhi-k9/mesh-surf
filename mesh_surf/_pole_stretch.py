@@ -2,6 +2,7 @@
 
 import numpy as np
 
+from ._affine_path import affine_path
 from ._pole_product import _product
 
 
@@ -42,6 +43,12 @@ def stretch_bounds(tangents, live, projection, error, n, pad):
         # Reverse triangle inequality while 1+t*scale remains positive.
         low = max(low, min(1.0, 1 + scale - e) - pad)
         high = min(high, max(1.0, abs(1 + scale) + e) + pad)
+    L = affine(matrices, base, projection, scale)
+    if L is not None:
+        margin = error + pad * np.linalg.norm(L)
+        delta = radius(matrices - L @ base, projection, margin)
+        a, b = affine_path(L, delta, pad)
+        low, high = max(low, a), min(high, b)
     return low, high
 
 

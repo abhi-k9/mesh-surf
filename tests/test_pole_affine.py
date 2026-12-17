@@ -54,3 +54,11 @@ class Checks(unittest.TestCase):
         lo, hi = affine_path(m, 0.03, 1.0e-12)
         self.assertAlmostEqual(lo, 0.77)
         self.assertAlmostEqual(hi, 1.53)
+
+    def test_axis_scale(self):
+        s = cage()
+        m = plan_control_moves(s, {i: x * [1.4, 0.95, 1.3] for i, x in s.control_points.items()})
+        r = m.check_motion(
+            allow_poles=True, min_stretch=0.94, max_stretch=1.41, tighten=True, max_depth=2
+        )
+        self.assertTrue(r.clear, (r.area_lower, r.stretch_lower, r.stretch_upper))
