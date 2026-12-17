@@ -27,3 +27,8 @@ class DragIndexTests(unittest.TestCase):
         self.assertEqual(len(c.box_candidates(x, x, tolerance=0.5)), 4)
         with self.assertRaises(ValueError):
             c.box_candidates(x, x, tolerance=-1)
+
+    def test_sphere(self):
+        c = CollisionIndex(grid())
+        self.assertEqual(len(c.sphere_candidates([0.5, 0.5, 0], 0.5)), 3)
+        self.assertEqual(len(c.sphere_candidates([1, 1, 0], 0)), 4)

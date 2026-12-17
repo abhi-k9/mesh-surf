@@ -38,3 +38,13 @@ def select(index, test):
         else:
             pending.extend((node.right, node.left))
     return tuple(hits)
+
+
+def sphere_test(center, radius):
+    point = vector(center)
+
+    def touches(lo, hi):
+        gap = np.maximum(0, np.maximum(lo - point, point - hi))
+        return np.hypot.reduce(gap) * (1 - 16 * np.finfo(float).eps) <= radius
+
+    return touches
