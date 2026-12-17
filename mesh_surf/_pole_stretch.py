@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from ._pole_normals import _product
+from ._pole_product import _product
 
 
 def transport(u, v, a, b):
