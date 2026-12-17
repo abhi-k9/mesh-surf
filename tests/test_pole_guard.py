@@ -85,3 +85,15 @@ class Checks(unittest.TestCase):
         self.assertEqual(r.boxes_checked, 48)
         m.apply(guard=r)
         self.assertFalse(r.covers(m))
+
+    def test_inversion(self):
+        from mesh_surf import RefinementError, plan_control_moves
+
+        s = cage()
+        m = plan_control_moves(s, {i: -x for i, x in s.control_points.items()})
+        r = m.check_motion(min_stretch=0.9, max_stretch=1.1, allow_poles=True, max_probes=100)
+        self.assertFalse(r.clear)
+        self.assertLessEqual(r.stretch_lower, 0.01)
+        self.assertAlmostEqual(r.witness.fraction, 0.5)
+        with self.assertRaises(RefinementError):
+            m.apply(guard=r)
