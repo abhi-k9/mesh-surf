@@ -120,6 +120,7 @@ class MotionCheck:
     profile_windows_skipped: int = 0
     tighten: bool = False
     regions: tuple[MotionIssue, ...] | None = None
+    _domain: Cell | None = field(default=None, repr=False)
     _plan: object = field(init=False, default=None, repr=False, compare=False)
 
     def regions_at(self, *site):
@@ -132,7 +133,13 @@ class MotionCheck:
             chart = count(site[0], "chart")
         else:
             raise ValueError("expected u, v and an optional leading chart")
-        u, v = (_limit(x, "parameter", 1) for x in site[-2:])
+        u, v = site[-2:]
+        if any(np.ndim(x) or np.iscomplexobj(x) for x in (u, v)):
+            raise ValueError("expected real scalar coordinates")
+        u, v = float(u), float(v)
+        a, b, c, d = self._domain or (0, 1, 0, 1)
+        if not (a <= u <= b and c <= v <= d):
+            raise ValueError("site outside motion domain")
         return tuple(
             r
             for r in self.regions
@@ -379,6 +386,7 @@ def check_motion(
     if not isinstance(keep_regions, (bool, np.bool_)):
         raise TypeError("keep_regions must be boolean")
     regions = [] if keep_regions else None
+    domain = getattr(move._owner, "domain", None) if keep_regions else None
     if motion_index is not None:
         if not isinstance(motion_index, MotionIndex):
             raise TypeError("expected a MotionIndex")
@@ -411,6 +419,7 @@ def check_motion(
                 allow_poles=allow_poles,
                 split_profiles=split_profiles,
                 tighten=tighten,
+                _domain=domain,
                 regions=() if keep_regions else None,
             ),
         )
@@ -429,6 +438,7 @@ def check_motion(
                 allow_poles=allow_poles,
                 split_profiles=split_profiles,
                 tighten=tighten,
+                _domain=domain,
                 regions=issues if keep_regions else None,
             ),
         )
@@ -567,6 +577,7 @@ def check_motion(
             profile_skipped,
             tighten,
             tuple(regions) if keep_regions else None,
+            _domain=domain,
         ),
     )
 

@@ -63,3 +63,17 @@ class Checks(unittest.TestCase):
             r.regions_at(-0.1, 0.2)
         with self.assertRaises(ValueError):
             m.check_motion().regions_at(0.2, 0.2)
+
+    def test_native_domain(self):
+        from mesh_surf import SplinePanel
+
+        s = SplinePanel(
+            [[[0, 0, 0], [0, 1, 0]], [[1, 0, 0], [1, 1, 0]]],
+            degree=1,
+            knots=([-3, -3, -2, -2], [4, 4, 7, 7]),
+        )
+        m = InfluenceField(s, [0]).plan_translation([0, 0, 0.1])
+        r = m.check_motion(keep_regions=True)
+        self.assertEqual(r.regions_at(-2.5, 5), r.regions)
+        with self.assertRaises(ValueError):
+            r.regions_at(0, 0)
