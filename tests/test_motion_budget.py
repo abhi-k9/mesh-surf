@@ -3,9 +3,9 @@
 import unittest
 
 if __package__:
-    from .test_drag_index import drag, grid
+    from .test_drag_index import drag, grid, nested
 else:
-    from test_drag_index import drag, grid
+    from test_drag_index import drag, grid, nested
 
 
 class Checks(unittest.TestCase):
@@ -33,3 +33,22 @@ class Checks(unittest.TestCase):
         for bad in (-1, 1.5):
             with self.assertRaisesRegex(ValueError, "max_coefficient_boxes"):
                 m.scaled(0).check_motion(max_coefficient_boxes=bad)
+
+    def test_pole(self):
+        from unittest.mock import patch
+
+        m = drag(nested(2), 6, 1e-7)
+        opts = {
+            "allow_poles": True,
+            "split_profiles": True,
+            "max_stretch": 1.05,
+            "min_stretch": 0.95,
+        }
+        r = m.check_motion(**opts)
+        self.assertTrue(r.clear)
+        with patch("mesh_surf._motion_bounds.corner_polynomial", side_effect=AssertionError):
+            limited = m.check_motion(**opts, max_coefficient_boxes=0)
+        self.assertFalse(limited.clear)
+        self.assertEqual(limited.coefficient_boxes_skipped, r.coefficient_boxes)
+        self.assertEqual(limited.boxes_checked, r.boxes_checked)
+        self.assertEqual(m.check_motion(**opts, max_coefficient_boxes=r.coefficient_boxes), r)
