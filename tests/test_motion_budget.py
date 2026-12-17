@@ -72,3 +72,11 @@ class Checks(unittest.TestCase):
             r = m.check_motion(max_coefficient_boxes=0, max_angle=0.001, max_probes=5)
         self.assertEqual(r.status, "violation")
         self.assertEqual(r.coefficient_boxes_skipped, 1)
+
+    def test_totals(self):
+        m = drag(grid(2))
+        self.assertEqual(m.limit_motion(tighten=True).coefficient_boxes, 1)
+        q = m.limit_motion(tighten=True, max_angle=0.05, steps=4)
+        self.assertEqual(q.coefficient_boxes, 5)
+        self.assertTrue(q.check.covers(q.move))
+        self.assertGreater(q.fraction, 0)

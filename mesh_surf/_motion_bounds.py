@@ -727,6 +727,7 @@ class LimitedMove:
     trials: int
     boxes_checked: int
     budget_exhausted: bool = False
+    coefficient_boxes: int = 0
 
     def apply(self, **limits):
         """Commit just the confirmed prefix."""
@@ -741,6 +742,7 @@ class MotionBudget:
         if self.limit == 0:
             raise ValueError("total_boxes must be positive")
         self.checked = 0
+        self.coefficients = 0
         self.blocked = False
         self.sources = {}
 
@@ -755,6 +757,7 @@ class MotionBudget:
         room = None if self.limit is None else self.limit - self.checked
         report = check_motion(move, source, _remaining=room, **limits)
         self.checked += report.boxes_checked
+        self.coefficients += report.coefficient_boxes
         if (
             room is not None
             and room < count(limits.get("max_boxes", 4096), "max_boxes")
@@ -771,7 +774,9 @@ def limit_motion(move, steps, total_boxes=None, initial_fraction=None, **options
     budget = MotionBudget(total_boxes)
     full = budget.check(move, options)
     if full.clear:
-        return LimitedMove(move, full, 1.0, None, 1, budget.checked)
+        return LimitedMove(
+            move, full, 1.0, None, 1, budget.checked, coefficient_boxes=budget.coefficients
+        )
     left, right = 0.0, 1.0
     best = move.scaled(0.0)
     guard = budget.check(best, options)
@@ -791,4 +796,13 @@ def limit_motion(move, steps, total_boxes=None, initial_fraction=None, **options
             best, guard, left = trial, report, mid
         else:
             right = mid
-    return LimitedMove(best, guard, left, right, trials, budget.checked, limited or budget.blocked)
+    return LimitedMove(
+        best,
+        guard,
+        left,
+        right,
+        trials,
+        budget.checked,
+        limited or budget.blocked,
+        budget.coefficients,
+    )
