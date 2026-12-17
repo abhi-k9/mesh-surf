@@ -8,7 +8,7 @@ from ._blocks import matrix_blocks
 from ._chart_coarsen import compact_motion_bound
 from ._clearance import clearance
 from ._collision_limit import limit_collisions
-from ._collisions import CollisionCheck, check_collisions
+from ._collisions import CollisionCheck, check_collisions, validate_scope
 from ._curvature import principal_curvatures, shape_operator
 from ._lr import RefinementError
 from ._motion import displacement, fold_sample, panel_motion_bound, preview, windows
@@ -112,10 +112,11 @@ class PointMove:
         return displacement(self).derivatives(*args, side=side)
 
     @checked_range
-    def swept_bounds(self):
+    def swept_bounds(self, *, affected_only=False):
         """World boxes covering each native region throughout a straight drag."""
         frame = self._owner._origin
-        return tuple(p.box(frame) for p in sweeps(self, frame))
+        validate_scope(self, affected_only, None, None)
+        return tuple(p.box(frame) for p in sweeps(self, frame, moving_only=affected_only))
 
     def check_collisions(
         self,

@@ -1,0 +1,18 @@
+"""Bounds for partial redraws during a control drag."""
+
+import unittest
+
+if __package__:
+    from .test_drag_index import drag, grid, nested
+else:
+    from test_drag_index import drag, grid, nested
+
+
+class DragIndexTests(unittest.TestCase):
+    def test_local_sweep(self):
+        for s, i, n in ((grid(), 0, 1), (nested(4), 8, 3)):
+            m = drag(s, i)
+            boxes = m.swept_bounds(affected_only=True)
+            self.assertEqual(len(boxes), n)
+            self.assertTrue(set(boxes) <= set(m.swept_bounds()))
+            self.assertEqual(m.scaled(0).swept_bounds(affected_only=True), ())
