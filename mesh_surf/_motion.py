@@ -86,12 +86,17 @@ class FoldSample(NamedTuple):
     fraction: np.ndarray
 
 
-def orientation_vectors(surface, args, side, allow_poles):
+def motion_jet(surface, args, side, allow_poles):
+    """Local value and matching direction fields, optionally including exact poles."""
     if not isinstance(allow_poles, (bool, np.bool_)):
         raise TypeError("allow_poles must be boolean")
-    if not allow_poles or isinstance(surface, SplinePanel) or not surface._singular:
-        return surface._evaluate(*args, side, 1, local=True)[1:3]
-    return surface._evaluate(*args, side, 1, local=True, output="orientation")
+    if isinstance(surface, SplinePanel) or not surface._singular:
+        return surface._evaluate(*args, side, 1, local=True)
+    return surface._evaluate(*args, side, 1, local=True, output="motion", allow_poles=allow_poles)
+
+
+def orientation_vectors(surface, args, side, allow_poles):
+    return motion_jet(surface, args, side, allow_poles)[1:3]
 
 
 def fold_sample(move, args, side, allow_poles=False):

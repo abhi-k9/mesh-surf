@@ -249,10 +249,10 @@ class SplineMesh:
         if mapped is not None:
             add_transformed(fields, mapped, first, second)
 
-    def _evaluate(self, chart, u, v, side, order, *, local=False, output="jet"):
+    def _evaluate(self, chart, u, v, side, order, *, local=False, output="jet", allow_poles=True):
         origin = 0.0 if local else self._origin
         chart, u, v, shape, quadrant = self._locate(chart, u, v, side)
-        count = {"jet": (1, 3, 6)[order], "frame": 4, "tangent": 4, "orientation": 2, "normal": 1}[
+        count = {"jet": (1, 3, 6)[order], "frame": 4, "tangent": 4, "motion": 3, "normal": 1}[
             output
         ]
         if output == "tangent":
@@ -265,7 +265,7 @@ class SplineMesh:
             key = chart, k
             x, y = u[rows], v[rows]
             center = (x == a) & (y == b) if key in self._singular else np.zeros(len(rows), bool)
-            degree = 2 if output != "jet" and center.any() else order
+            degree = 2 if output != "jet" and allow_poles and center.any() else order
             fields = fields_for(self._net(key), 2 * x - a, 2 * y - b, degree)
             self._add_details(key, fields, x, y, degree, side)
             jet = rational_jet(lambda i, j, fields=fields: fields[i, j], degree, origin)
@@ -279,7 +279,7 @@ class SplineMesh:
                     # vectors for the limiting normal at singular vertices.
                     result[:3, rows] = jet[:3]
                 du, dv = jet[1:3]
-                if center.any():
+                if allow_poles and center.any():
                     # The D-patch has a singular chart. Leading spoke vectors
                     # come from the second derivatives, oriented into the chart.
                     du[center] = (1 - 2 * a) * jet[3][center]
@@ -299,9 +299,9 @@ class SplineMesh:
                         du,
                         dv,
                     )
-                if output == "orientation":
+                if output == "motion":
                     # Motion increments may be zero. No unit normal needed.
-                    result[:, rows] = du, dv
+                    result[:, rows] = jet[0], du, dv
                     continue
                 result[-1, rows] = unit_normal(du, dv)
             else:
