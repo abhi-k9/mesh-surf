@@ -370,3 +370,16 @@ class DragIndexTests(unittest.TestCase):
         self.assertIsNot(p._chart_basis(4), s._chart_basis(4))
         self.assertTrue(any(d.lr is p._chart_basis(4) for d in p._in_cell[4, 0]))
         self.assertFalse(s._chart_basis(4)._nets)
+
+    def test_extrema_ownership(self):
+        from mesh_surf._motion import displacement, preview
+        from mesh_surf._spatial import cage_bounds
+
+        s = nested()
+        cage_bounds(s)
+        m = drag(s)
+        for v in (preview(m), displacement(m)):
+            self.assertIsNone(v._control_extrema)
+            cage_bounds(v)
+            self.assertIs(v._control_extrema[1], v._values)
+        self.assertIs(s._control_extrema[1], s._values)

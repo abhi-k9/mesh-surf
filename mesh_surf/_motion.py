@@ -46,6 +46,7 @@ def _geometry(surface, values):
     """Evaluation-only view. Keep the topology but isolate all geometry caches."""
     view = copy(surface)
     view._values = values
+    view._control_extrema = None
     if isinstance(surface, SplinePanel):
         view._cells = {}
     else:
