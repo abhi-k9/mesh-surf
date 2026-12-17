@@ -87,3 +87,12 @@ class DragIndexTests(unittest.TestCase):
         drag(s).apply()
         with self.assertRaises(ValueError):
             c.bounds()
+
+    def test_affected_charts(self):
+        m = drag(nested(), 6)
+        self.assertEqual(m.affected_charts(), (4, 5, 6))
+        self.assertEqual(m.scaled(0).affected_charts(), ())
+        self.assertIsNone(drag(grid()).affected_charts())
+        m.apply()
+        with self.assertRaises(ValueError):
+            m.affected_charts()

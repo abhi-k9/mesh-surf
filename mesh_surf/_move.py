@@ -104,6 +104,14 @@ class PointMove:
             raise ValueError("stale point move")
         return fold_sample(self, args, side, allow_poles)
 
+    def affected_charts(self):
+        """Sorted chart IDs for mesh redraw, or None on a panel."""
+        if self.stale:
+            raise ValueError("stale point move")
+        if isinstance(self._owner, SplinePanel):
+            return None
+        return tuple(sorted({f for i, _ in self._updates for f in self._owner.control_charts(i)}))
+
     def affected_windows(self):
         """Cover all possible changes using closed rectangles in native coordinates."""
         if self.stale:
