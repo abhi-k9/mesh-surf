@@ -51,3 +51,19 @@ def sample_leaves(s, move, report):
             assert leaf.anisotropy_upper >= (xy[..., 0] / xy[..., 1]).max() - 1e-10
         count += stretches.size // 2
     return count
+
+
+def sample_paths(s, move, report):
+    import numpy as np
+
+    for chart, x, y in s.poles[0].sites:
+        assert x == y == 1
+        width = min(1 - r.bounds.u0 for r in report.regions_at(chart, 1, 1))
+        d = np.r_[0.0, np.geomspace(1.0 - np.nextafter(1.0, 0.0), 0.9 * width, 32)]
+        u = 1 - np.stack([d, d, d * 0])
+        v = 1 - np.stack([d, d * 0, d])
+        for t in (0.25, 0.5, 1.0):
+            q = move.deformation(chart, u, v, fraction=t, allow_poles=True)
+            assert q.min_stretch.min() >= report.stretch_lower
+            assert q.max_stretch.max() <= report.stretch_upper
+            assert q.anisotropy.max() <= report.anisotropy_upper
