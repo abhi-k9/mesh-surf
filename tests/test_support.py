@@ -209,3 +209,55 @@ class SupportTests(unittest.TestCase):
             self.assertTrue(all(w.chart is None for w in s.control_windows(i)))
         with self.assertRaises(ValueError):
             s.control_windows(10000)
+
+    def test_position_bound_skips_unaffected_roots(self):
+        from unittest.mock import patch
+
+        import numpy as np
+
+        from mesh_surf._motion import displacement
+        from mesh_surf._spatial import roots
+
+        s = nested(8)
+        m = plan_control_moves(s, {12: [0, 0, 0.1]}, relative=True)
+        previous = list(roots(displacement(m), s.control_charts(12)))
+
+        def radius(p):
+            return np.hypot.reduce(np.maximum(abs(p.lo), abs(p.hi)), axis=1).max()
+
+        reference = max(map(radius, previous))
+        visited = []
+
+        def record(*args, **kwargs):
+            for p in roots(*args, **kwargs):
+                visited.append((p.source.chart, p.cell))
+                yield p
+
+        with patch("mesh_surf._move.roots", side_effect=record):
+            bound = m.position_bound()
+        self.assertAlmostEqual(bound, reference, places=14)
+        self.assertLess(len(visited), len(previous))
+        self.assertCountEqual(visited, m.affected_windows())
+        self.assertGreaterEqual(bound, np.linalg.norm(m.offset_at(4, 1, 1)))
+        self.assertLess(bound, m.deviation_bound)
+        m.apply(max_deviation=bound)
+
+    def test_travel_encloses_overlapping_weighted_controls(self):
+        import numpy as np
+
+        s = cube(corner_rule="g2")
+        vertex = s.insert_vertex_point(0)
+        edge = s.insert_edge_point(0, 1)
+        inner = s.insert_vertex_point(0)
+        s.set_weight(vertex, 1.8)
+        s.set_weight(edge, 0.5)
+        u, v = np.mgrid[0:1:39j, 0:1:39j]
+        for ids in [(vertex, edge), (edge, inner), (0, vertex, edge, inner)]:
+            m = plan_control_moves(
+                s, {h: [0.02, i * 0.01, (-1) ** i * 0.1] for i, h in enumerate(ids)}, relative=True
+            )
+            bound = m.position_bound()
+            self.assertLessEqual(bound, m.deviation_bound)
+            for f in {w.chart for w in m.affected_windows()}:
+                delta = m.offset_derivatives(f, u, v).point
+                self.assertLessEqual(np.linalg.norm(delta, axis=-1).max(), bound + 1e-14)

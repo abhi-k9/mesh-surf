@@ -14,6 +14,7 @@ from ._lr import RefinementError
 from ._motion import displacement, fold_sample, panel_motion_bound, preview, windows
 from ._motion_bounds import MotionCheck, check_motion, limit_motion
 from ._spatial import roots
+from ._support import WindowIndex
 from ._sweep import checked_range, sweeps
 from .panel import SplinePanel
 from .spline_mesh import SplineMesh
@@ -218,11 +219,12 @@ class PointMove:
             bound = compact_motion_bound(self._owner, self._updates, self.deviation_bound)
             if bound < self.deviation_bound or not self._updates:
                 return bound
-            # Shared controls can move the base and several detail donors.
-            # Enclose their combined displacement on every incident chart.
-            charts = sorted({f for i, _ in self._updates for f in self._owner.control_charts(i)})
+            # Enclose the combined displacement, including changes to
+            # donor blends. Outside the support the offset is identically zero.
+            support = WindowIndex(self._owner, self.affected_windows())
+            charts = sorted({f for f, _ in support.sectors})
             peak = 0.0
-            for piece in roots(displacement(self), charts):
+            for piece in roots(displacement(self), charts, support=support):
                 envelope = np.maximum(abs(piece.lo), abs(piece.hi))
                 peak = max(peak, float(np.hypot.reduce(envelope, axis=1).max()))
                 if peak >= bound:
