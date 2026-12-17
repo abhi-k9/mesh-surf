@@ -32,3 +32,11 @@ class DragIndexTests(unittest.TestCase):
             plain = m.swept_bounds(affected_only=True, depth=1)
             cached = m.swept_bounds(affected_only=True, depth=1, self_index=CollisionIndex(s))
             self.assertCountEqual(plain, cached)
+
+    def test_time_range(self):
+        from mesh_surf._sweep import time_range
+
+        for bad in ((1, 0), (0, 1.1), (-1, 0), [0], [0, 1j], [0, float("nan")]):
+            with self.assertRaises(ValueError):
+                time_range(bad)
+        self.assertEqual(time_range((0.5, 0.5)), (0.5, 0.5))

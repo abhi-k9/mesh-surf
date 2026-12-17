@@ -151,6 +151,16 @@ class Sweep:
         )
 
 
+def time_range(interval):
+    """Closed normalized drag interval, including a single instant."""
+    if np.iscomplexobj(interval):
+        raise ValueError("expected two real drag fractions")
+    a = np.asarray(interval, dtype=float)
+    if a.shape != (2,) or not 0 <= a[0] <= a[1] <= 1:
+        raise ValueError("expected 0 <= start <= end <= 1")
+    return tuple(map(float, a))
+
+
 def _generators(a, b):
     # S_u(t) is affine in t, so each intermediate tangent is a positive
     # combination of the two independently normalized endpoint generators.
