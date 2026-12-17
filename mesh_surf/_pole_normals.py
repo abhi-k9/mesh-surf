@@ -4,6 +4,7 @@ import numpy as np
 
 from ._pole import tangent_net
 from ._pole_product import cross_net
+from ._pole_stretch import stretch_bounds
 
 
 def normal_net(h):
@@ -50,7 +51,7 @@ def _live(shape, corner):
     return live
 
 
-def relative_bound(h, d, corner, *, expansion=False):
+def relative_bound(h, d, corner, *, expansion=False, stretch=False):
     """Bound orientation on the punctured cell, including all approach paths."""
     if (
         h.shape != d.shape
@@ -70,7 +71,8 @@ def relative_bound(h, d, corner, *, expansion=False):
     if not size > 0:
         return None
     scale = np.array([size, size, size, h[..., 3].max()])
-    n, a, b = normal_path(base / scale, local / scale)
+    tangents = _tangents(base / scale, local / scale)
+    n, a, b = _normal_path(*tangents)
     live = _live(n.shape[:2], corner)
     n = n[live]
     pad = 32768 * np.finfo(float).eps
@@ -123,9 +125,14 @@ def relative_bound(h, d, corner, *, expansion=False):
         lower = max(lower, aligned)
         if lower > 0:
             angle = min(angle, float(np.arctan2(transverse, lower)))
+    result = (lower, angle)
     if expansion:
-        return lower, angle, min(1 + ratio, magnification) * (1 + pad)
-    return lower, angle
+        result += (min(1 + ratio, magnification) * (1 + pad),)
+    if stretch:
+        # Nine entries share the same tangent products as the linear
+        # normal term. Pad the matrix norm as well as the denominator.
+        result += stretch_bounds(tangents, live, projection, 3 * change_pad)
+    return result
 
 
 def normal_hull(h, corner=None):

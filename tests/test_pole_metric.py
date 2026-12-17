@@ -89,3 +89,21 @@ class Checks(unittest.TestCase):
         self.assertAlmostEqual(radius(M, np.ones(1), 0), 1)
         with patch("numpy.linalg.svd", side_effect=np.linalg.LinAlgError):
             self.assertAlmostEqual(radius(M, np.ones(1), 0), np.sqrt(3))
+
+    def test_lengths(self):
+        from mesh_surf import plan_control_moves
+        from mesh_surf._motion import displacement
+        from mesh_surf._pole_normals import relative_bound
+
+        s = cage()
+        m = plan_control_moves(s, {1: [0.01, 0.01, 0.01]}, relative=True)
+        for f in (4, 5, 6):
+            h, d = (x._net((f, 2))[0, 0] for x in (s, displacement(m)))
+            low, high = relative_bound(h, d, (1, 1), stretch=True)[-2:]
+            self.assertLess(high, 1.1)
+            self.assertGreater(low, 0.9)
+            x = 1 - np.geomspace(1e-5, 0.5, 20)
+            for t in (0.3, 0.6, 1):
+                r = m.deformation(f, x, x[:, None], fraction=t)
+                self.assertGreaterEqual(r.min_stretch.min(), low)
+                self.assertLessEqual(r.max_stretch.max(), high)
