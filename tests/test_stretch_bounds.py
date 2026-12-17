@@ -142,3 +142,13 @@ class Checks(unittest.TestCase):
             self.assertTrue(np.all(lo <= values[:, 1] + 1e-11))
             self.assertTrue(np.all(hi >= values[:, 0] - 1e-11))
             self.assertTrue(np.isfinite(hi).any())
+
+    def test_isotropic(self):
+        from mesh_surf._strain_bounds import stretches
+
+        for eps in (0, 1.0e-8, 1.0e-3):
+            lo, hi = stretches(
+                *map(self.box, [[1, 0, 0], [1, 0.01, 0], [0.3, 0, 0], [0.3, 0.003 + eps, 0]])
+            )
+            self.assertGreaterEqual(hi[0], 1.3 + 100 * eps)
+            self.assertLessEqual(lo[0], 1.0)
