@@ -341,3 +341,16 @@ class DragIndexTests(unittest.TestCase):
         self.assertTrue(m.clearance(p, affected_only=True).within(0.01))
         with self.assertRaises(ValueError):
             m.clearance(t, affected_only=True, self_index=CollisionIndex(s))
+
+    def test_full_coverage(self):
+        from unittest.mock import patch
+
+        from mesh_surf._intersect import _candidates
+
+        s = grid(4)
+        m = plan_control_moves(s, {i: [0, 0, 1] for i in s.control_points}, relative=True)
+        c = CollisionIndex(s)
+        with patch("mesh_surf._collisions._candidates", wraps=_candidates) as search:
+            self.assertTrue(m.check_collisions(affected_only=True, self_index=c).clear)
+            self.assertEqual(search.call_count, 1)
+        self.assertEqual(m.clearance(affected_only=True, self_index=c).lower, m.clearance().lower)

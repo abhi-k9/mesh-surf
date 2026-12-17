@@ -239,6 +239,9 @@ def _indexed_parts(move, frame, index):
         f = b.source.chart
         return support.touches(f, b.cell) if stable else sector(f, b.cell) in support.sectors
 
+    # For a stable layout each moving start is a distinct indexed leaf.
+    if stable and len(parts) == index.cell_count:
+        return parts, fixed, None
     return parts, fixed, replaced
 
 
@@ -250,6 +253,8 @@ def _indexed_pairs(move, frame, tol, index):
     yield from _candidates(tree, tree, tol)
     if fixed:
         yield from _candidates(tree, _Tree(fixed), tol)
+    if replaced is None:
+        return
     cache = {}
     for a, b in _candidates(tree, index._tree, tol):
         if not replaced(b):
