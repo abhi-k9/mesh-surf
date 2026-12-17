@@ -139,3 +139,11 @@ class MotionCheck:
         if self.witness is not None:
             return "violation"
         return "clear" if self.clear else "unresolved"
+
+    def issue_counts(self):
+        """Number of inconclusive leaves for each limit, including unexamined windows."""
+        counts = {}
+        for issue in self.issues:
+            for name in self.reasons(issue):
+                counts[name] = counts.get(name, 0) + 1
+        return counts

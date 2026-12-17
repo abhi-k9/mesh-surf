@@ -47,3 +47,12 @@ class Checks(unittest.TestCase):
         r = m.check_motion(max_boxes=4, max_depth=1, min_depth=1)
         self.assertTrue(r.budget_exhausted)
         self.assertEqual(r.status, "clear")
+
+    def test_counts(self):
+        m = drag(grid(), 7)
+        self.assertEqual(m.check_motion(max_boxes=1).issue_counts(), {"unexamined": 4})
+        r = m.check_motion(max_angle=0.001, max_depth=1, max_stretch=1.0001)
+        self.assertEqual(r.issue_counts()["angle"], len(r.issues))
+        self.assertGreater(r.issue_counts()["stretch"], 0)
+        self.assertIsNone(r.regions)
+        self.assertFalse(m.check_motion().issue_counts())
