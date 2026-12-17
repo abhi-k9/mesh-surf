@@ -386,8 +386,8 @@ def check_motion(
     if not isinstance(keep_regions, (bool, np.bool_)):
         raise TypeError("keep_regions must be boolean")
     regions = [] if keep_regions else None
-    domain = getattr(move._owner, "domain", None) if keep_regions else None
-    chart_count = len(move._owner._topology.faces) if keep_regions and domain is None else 0
+    domain = getattr(move._owner, "domain", None)
+    chart_count = len(move._owner._topology.faces) if domain is None else 0
     if motion_index is not None:
         if not isinstance(motion_index, MotionIndex):
             raise TypeError("expected a MotionIndex")

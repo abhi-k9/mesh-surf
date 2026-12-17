@@ -84,6 +84,13 @@ class MotionCheck:
         """Return incident closed leaves, including both sides of a knot."""
         if self.regions is None:
             raise ValueError("request keep_regions=True when checking motion")
+        return self._at(self.regions, site)
+
+    def issues_at(self, *site):
+        """Unconfirmed leaves incident to a site, even with keep_regions disabled."""
+        return self._at(self.issues, site)
+
+    def _at(self, regions, site):
         if len(site) == 2 and not self._chart_count:
             chart = None
         elif len(site) == 3:
@@ -101,7 +108,7 @@ class MotionCheck:
             raise ValueError("site outside motion domain")
         return tuple(
             r
-            for r in self.regions
+            for r in regions
             if r.chart == chart
             and r.bounds.u0 <= u <= r.bounds.u1
             and r.bounds.v0 <= v <= r.bounds.v1

@@ -3,9 +3,9 @@
 import unittest
 
 if __package__:
-    from .test_drag_index import drag, grid
+    from .test_drag_index import drag, grid, nested
 else:
-    from test_drag_index import drag, grid
+    from test_drag_index import drag, grid, nested
 
 
 class Checks(unittest.TestCase):
@@ -64,3 +64,13 @@ class Checks(unittest.TestCase):
         w = m.check_motion(max_angle=0.001, max_probes=5).witness
         self.assertAlmostEqual(m.scaled(w.fraction).normal_rotation(*w.site, side=w.side), w.value)
         self.assertEqual(MotionWitness(0, (0.5, 0.7), "++", 1, "angle", 2).site, (0, 0.5, 0.7))
+
+    def test_lookup(self):
+        r = drag(grid(), 7).check_motion(max_angle=0.001)
+        self.assertEqual(r.issues_at(0.2, 0.2), r.issues)
+        self.assertFalse(r.issues_at(1, 1))
+        r = drag(nested(), 6).check_motion(max_boxes=1)
+        self.assertTrue(r.issues_at(4, 1, 1))
+        for bad in ((1, 1), (7, 1, 1), (4, 2, 2)):
+            with self.assertRaises(ValueError):
+                r.issues_at(*bad)
