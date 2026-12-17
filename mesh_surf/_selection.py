@@ -45,6 +45,7 @@ class TranslationSites:
 
     def __init__(self, field, *args, side="++", allow_poles=False):
         self._field = field
+        self._value = field.value(*args, side=side)
         self._gradient, self._normal = field._response(args, side, allow_poles)
 
     @property
@@ -60,6 +61,15 @@ class TranslationSites:
         self._field._check()
         d = _translation(translation, batch=True)
         return d.reshape(d.shape[:-1] + (1,) * len(self.shape) + (3,))
+
+    def offset(self, translation):
+        """Position change with translation axes before the site axes."""
+        d = self._batch(translation)
+        with np.errstate(over="ignore"):
+            result = self._value[..., None] * d
+        if not np.isfinite(result).all():
+            raise ValueError("offset exceeds floating-point range")
+        return result
 
     def response(self, translation):
         """Evaluate a common increment without reevaluating the spline."""

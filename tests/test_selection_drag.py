@@ -39,3 +39,11 @@ class Checks(unittest.TestCase):
             np.testing.assert_allclose(r.normal[index], s.response(d[index]).normal)
         with self.assertRaises(ValueError):
             s.response(np.ones((3, 2)))
+
+    def test_offset(self):
+        f = InfluenceField(nested(3), [5, 6])
+        site = (5, [0.83, 0.95], 0.92)
+        sites = f.translation_sites(*site)
+        ds = np.eye(3) * 0.01
+        expected = [f.plan_translation(d).offset(*site) for d in ds]
+        np.testing.assert_allclose(sites.offset(ds), expected, atol=1e-14)
