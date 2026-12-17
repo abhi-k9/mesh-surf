@@ -43,3 +43,23 @@ class DragIndexTests(unittest.TestCase):
             field = InfluenceField(s, reversed(ids))
             m = plan_control_moves(s, {i: [0, 0, 1] for i in ids}, relative=True)
             self.assertEqual(field.windows(), m.affected_windows())
+
+    def test_translation_identity(self):
+        from mesh_surf import plan_control_moves
+
+        s = nested(3)
+        s.set_weight(6, 2.3)
+        ids = (2, 6, 7)
+        field = InfluenceField(s, ids)
+        xyz = np.array([0.13, -0.05, 0.02])
+        m = plan_control_moves(s, {h: xyz for h in ids}, relative=True)
+        u, v = np.mgrid[0:1:15j, 0:1:15j]
+        for f in range(7):
+            np.testing.assert_allclose(
+                field.value(f, u, v)[..., None] * xyz, m.offset(f, u, v), atol=1e-14
+            )
+        m.apply()
+        self.assertTrue(field.stale)
+        for method in (field.value, field.derivatives, field.windows):
+            with self.assertRaisesRegex(ValueError, "stale"):
+                method()
