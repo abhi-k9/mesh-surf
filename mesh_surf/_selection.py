@@ -111,6 +111,11 @@ class TranslationSites:
         angle, _, _ = motion_limits(max_angle, 0, None)
         return _angular(*self._rates(translation), angle)
 
+    def growth_limit(self, translation, *, max_area_ratio):
+        """Length fraction before reaching the unsigned growth limit."""
+        _, _, cap = motion_limits(np.pi / 2, 0, max_area_ratio)
+        return _growth(*self._rates(translation), cap)
+
     def extrema(self, translation):
         """Extrema at each prepared site, including intermediate collapses."""
         p, q = self._rates(translation)
@@ -222,3 +227,21 @@ def _angular(p, q, angle):
     lhs = (q / scale) * c - (p / scale) * s
     rhs = s / scale
     return np.where(lhs > rhs, rhs / np.where(lhs > rhs, lhs, 1), 1.0)
+
+
+def _growth(p, q, cap):
+    if cap == np.inf:
+        return np.ones_like(p)
+    # Solve |(1,0)+t(p,q)|=cap. Work in distance along a unit
+    # direction, rationalizing the positive root for outward motion.
+    scale = np.maximum(abs(p), q)
+    den = np.where(scale > 0, scale, 1.0)
+    x, y = p / den, q / den
+    speed = np.hypot(x, y)
+    u = x / np.where(speed > 0, speed, 1.0)
+    with np.errstate(over="ignore", under="ignore"):
+        r = np.hypot(u, np.sqrt(cap - 1) * np.sqrt(cap + 1))
+        outward = (cap - 1) * ((cap + 1) / np.where(u > 0, r + u, 1.0))
+        distance = np.where(u > 0, outward, r - u)
+        fraction = (distance / den) / np.where(speed > 0, speed, 1.0)
+    return np.where(scale == 0, 1.0, np.minimum(1.0, fraction))
