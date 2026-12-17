@@ -6,11 +6,6 @@ import numpy as np
 
 from mesh_surf import InfluenceField, SplinePanel
 
-if __package__:
-    pass
-else:
-    pass
-
 
 class Checks(unittest.TestCase):
     def test_degrees(self):

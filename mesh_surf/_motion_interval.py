@@ -16,6 +16,26 @@ def _scale(a, b):
     return tuple(Bounds(x.lo / scale, x.hi / scale) for x in (a, b))
 
 
+def _condition(u, v, a, b):
+    """Apply one constant shear per box to both fields before forming products."""
+    u, a = _scale(u, a)
+    v, b = _scale(v, b)
+    x, y = (z.lo * 0.5 + z.hi * 0.5 for z in (u, v))
+    xx, yy, xy = ((i * j).sum(axis=1, keepdims=True) for i, j in ((x, x), (y, y), (x, y)))
+    active = xy**2 > 0.5 * xx * yy
+    if active.any():
+        factor = np.where(active, xy / np.where(active, xx, 1.0), 0.0)
+
+        def transform(first, second):
+            value = second - first * factor
+            # Subtraction error is measured before cancellation.
+            slack = _PAD * (second.max_abs() + first.max_abs() * abs(factor)) * active
+            return Bounds(value.lo - slack, value.hi + slack)
+
+        v, b = _scale(transform(u, v), transform(a, b))
+    return u, v, a, b
+
+
 def _time_controls():
     ends = np.arange(1, 17) / 16
     starts = ends - 1 / 16
@@ -46,10 +66,10 @@ def _time_growth(n, linear, quad, squared):
     return np.maximum(1, norm.max(axis=0) / np.sqrt(squared.lo))
 
 
-def swept(u, v, du, dv, *, target=0.0, expansion=False, growth_target=np.inf):
+def swept(u, v, du, dv, *, target=0.0, expansion=False, growth_target=np.inf, conditioned=False):
     """Lower projected area ratio and upper normal angle over t in [0,1]."""
-    u, du = _scale(u, du)
-    v, dv = _scale(v, dv)
+    if not conditioned:
+        u, v, du, dv = _condition(u, v, du, dv)
     n = _cross(u, v)
     linear = _cross(u, dv) + _cross(du, v)
     quad = _cross(du, dv)

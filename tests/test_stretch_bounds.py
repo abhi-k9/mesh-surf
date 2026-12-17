@@ -11,11 +11,6 @@ if __package__:
 else:
     from test_drag_index import grid
 
-if __package__:
-    pass
-else:
-    pass
-
 
 class Checks(unittest.TestCase):
     @staticmethod
@@ -123,3 +118,44 @@ class Checks(unittest.TestCase):
         self.assertTrue(r.budget_exhausted)
         self.assertFalse(r.clear)
         self.assertEqual(m.scaled(0).check_motion(max_stretch=1.0).stretch_lower, 1)
+
+    def test_parallel(self):
+        from mesh_surf._bounds import Bounds
+        from mesh_surf._strain_bounds import stretches
+
+        rng = np.random.default_rng(1027)
+        for width in (1.0e-2, 1.0e-4, 1.0e-7, 1.0e-9):
+            u = rng.normal(size=(512, 3))
+            v = u + width * rng.normal(size=u.shape)
+            matrix = 0.03 * rng.normal(size=(len(u), 3, 3))
+            a, b = (np.einsum("...ij,...j->...i", matrix, x) for x in (u, v))
+            with np.errstate(all="ignore"):
+                lo, hi = stretches(*(Bounds(x, x) for x in (u, v, a, b)))
+            U = np.stack((u, v), axis=-1)
+            A = np.stack((a, b), axis=-1)
+            values = np.linalg.svd((U + A) @ np.linalg.pinv(U), compute_uv=False)
+            self.assertTrue(np.all(lo <= values[:, 1] + 1e-11))
+            self.assertTrue(np.all(hi >= values[:, 0] - 1e-11))
+            self.assertTrue(np.isfinite(hi).any())
+
+    def test_isotropic(self):
+        from mesh_surf._strain_bounds import stretches
+
+        for eps in (0, 1.0e-8, 1.0e-3):
+            lo, hi = stretches(
+                *map(self.box, [[1, 0, 0], [1, 0.01, 0], [0.3, 0, 0], [0.3, 0.003 + eps, 0]])
+            )
+            self.assertGreaterEqual(hi[0], 1.3 + 100 * eps)
+            self.assertLessEqual(lo[0], 1.0)
+
+    def test_area_under_shear(self):
+        from mesh_surf._motion_interval import swept
+
+        for width in (1.0e-3, 1.0e-5, 1.0e-8):
+            u, v = np.array([1.0, 2, 0]), np.array([1.0, 2, width])
+            a, b = u * [0.2, 0.2, 0], v * [0.2, 0.2, -0.1]
+            low, angle, high = swept(*map(self.box, (u, v, a, b)), expansion=True)
+            self.assertLessEqual(low[0], 1)
+            self.assertGreaterEqual(high[0], 1.08)
+            self.assertLess(high[0], 1.081)
+            self.assertLess(angle[0], 0.001)

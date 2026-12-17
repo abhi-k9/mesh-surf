@@ -2,8 +2,9 @@
 
 import numpy as np
 
+from ._bounds import Bounds
 from ._cell_bounds import _PAD
-from ._motion_interval import _cross, _scale
+from ._motion_interval import _condition, _cross
 
 
 def _eigenvalues(metric, change):
@@ -14,6 +15,11 @@ def _eigenvalues(metric, change):
     q = (z * b - y * c) / det
     r = (x * b - y * a) / det
     s = (x * c - y * b) / det
+    # The discriminant can cancel near a repeated eigenvalue. Widen the
+    # entries before multiplying them, including amplification by G⁻¹.
+    size = 1 + a.max_abs() + 2 * b.max_abs() + c.max_abs()
+    error = _PAD * (1 + x.max_abs() + z.max_abs()) * size / det.lo
+    p, q, r, s = (Bounds(m.lo - error, m.hi + error) for m in (p, q, r, s))
     lower = np.minimum(p.lo - q.max_abs(), s.lo - r.max_abs())
     upper = np.maximum(p.hi + q.max_abs(), s.hi + r.max_abs())
     # Exploit the exact 2x2 discriminant. Keep both enclosures since
@@ -26,10 +32,10 @@ def _eigenvalues(metric, change):
     return lower - error, upper + error
 
 
-def stretches(u, v, a, b):
+def stretches(u, v, a, b, *, conditioned=False):
     """Bound both principal stretches at every drag fraction in a box."""
-    u, a = _scale(u, a)
-    v, b = _scale(v, b)
+    if not conditioned:
+        u, v, a, b = _condition(u, v, a, b)
     det = (_cross(u, v) ** 2).sum()
     metric = (u**2).sum(), (u * v).sum(), (v**2).sum(), det
     quadratic = (a**2).sum(), (a * b).sum(), (b**2).sum()
@@ -60,7 +66,7 @@ def stretches(u, v, a, b):
     )
     floor = np.maximum(floor, 1 + tau * (low + tau * slow) - _PAD * (1 + abs(low) + slow))
     ceil = 1 + np.maximum(0, hi)
-    valid = (det.lo > _PAD**2) & np.isfinite(floor) & np.isfinite(ceil)
+    valid = (det.lo > _PAD) & np.isfinite(floor) & np.isfinite(ceil)
     return np.where(valid, np.sqrt(np.maximum(0, floor)), 0.0), np.where(
         valid, np.sqrt(ceil), np.inf
     )
