@@ -5,7 +5,13 @@ import argparse
 import numpy as np
 from nested import example
 
-from mesh_surf import CollisionIndex, MotionIndex, SplinePanel, plan_control_moves
+from mesh_surf import (
+    CollisionIndex,
+    InfluenceField,
+    MotionIndex,
+    SplinePanel,
+    plan_control_moves,
+)
 
 
 def panel(n):
@@ -37,7 +43,26 @@ def mixed_checks():
         print(level, "nested handles,", motion.cell_count, "source cells")
 
 
+def sensitivities():
+    s, h = example(3)
+    ids = (1, h)
+    field = InfluenceField(s, ids)
+    direction = np.array([0.02, -0.01, 0.03])
+
+    def normals(step):
+        m = plan_control_moves(s, {i: step * direction for i in ids}, relative=True)
+        return m.normal(*sites)
+
+    step = 1e-5
+    for f in (4, 5, 6):
+        sites = (f, np.array([0.67, 0.86, 0.994]), np.array([0.72, 0.93, 0.988]))
+        measured = (normals(step) - normals(-step)) / (2 * step)
+        predicted = field.normal_jacobian(*sites) @ direction
+        np.testing.assert_allclose(measured, predicted, rtol=1e-5, atol=1e-8)
+
+
 def audit():
+    sensitivities()
     mixed_checks()
     for n in (8, 16, 32):
         s = panel(n)
