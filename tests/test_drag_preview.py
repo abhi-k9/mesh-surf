@@ -67,3 +67,13 @@ class DragIndexTests(unittest.TestCase):
             result.offset_factors, s.diagnostics(*args, offset=0.05).offset_factors
         )
         self.assertFalse(result.regular[-1])
+
+    def test_preview_region(self):
+        s = grid(2)
+        m = drag(s)
+        r = m.check_region(reference_normal=[0, 0, 1])
+        self.assertTrue(r.clear)
+        m.apply()
+        self.assertEqual(r, s.check_region(reference_normal=[0, 0, 1]))
+        with self.assertRaisesRegex(ValueError, "stale"):
+            m.check_region()

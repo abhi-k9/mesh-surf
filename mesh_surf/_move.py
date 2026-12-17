@@ -272,6 +272,12 @@ class PointMove:
             **options,
         )
 
+    def check_region(self, *args, offset=0.0, reference_normal=None, max_depth=6):
+        """Check a proposed panel or chart at the drag endpoint only."""
+        return preview(self).check_region(
+            *args, offset=offset, reference_normal=reference_normal, max_depth=max_depth
+        )
+
     def check_motion(
         self,
         *,
