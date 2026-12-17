@@ -66,3 +66,18 @@ class Checks(unittest.TestCase):
         r = m.check_motion(tighten=True)
         self.assertLess(r.area_upper, 1.2)
         self.assertLessEqual(r.area_upper, m.check_motion().area_upper)
+
+    def test_contracting_coefficients(self):
+        from mesh_surf._pole_normals import relative_bound
+
+        u, v = np.mgrid[0:4, 0:4]
+        h = np.stack((u, v, u * v / 20, np.ones_like(u)), axis=-1)
+        d = h.copy()
+        d[..., 0] *= -0.25
+        d[..., 1:3] = 0
+        d[..., 2] = 0
+        flat = h.copy()
+        flat[..., 2] = 0
+        a, _, g = relative_bound(flat, d, None, expansion=True)
+        self.assertAlmostEqual(a, 0.75)
+        self.assertAlmostEqual(g, 1)
