@@ -383,3 +383,18 @@ class DragIndexTests(unittest.TestCase):
             cage_bounds(v)
             self.assertIs(v._control_extrema[1], v._values)
         self.assertIs(s._control_extrema[1], s._values)
+
+    def test_lr_multi_preview(self):
+        import numpy as np
+
+        s = nested()
+        handles = [s.insert_segment(f, "v", 0.46).created[5] for f in (2, 4)]
+        m = plan_control_moves(s, {i: [0.02, 0, 0.03] for i in handles}, relative=True)
+        first = [s.point(f, 0.42, 0.48) for f in (2, 4)]
+        end = [m.point(f, 0.42, 0.48) for f in (2, 4)]
+        for f, a, b in zip((2, 4), first, end, strict=True):
+            np.testing.assert_allclose(m.scaled(0.5).point(f, 0.42, 0.48), (a + b) / 2)
+            np.testing.assert_allclose(m.offset(f, 0.42, 0.48), b - a, atol=1e-13)
+            np.testing.assert_equal(s.point(f, 0.42, 0.48), a)
+        m.apply()
+        np.testing.assert_allclose([s.point(f, 0.42, 0.48) for f in (2, 4)], end)
