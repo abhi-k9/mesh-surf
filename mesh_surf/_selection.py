@@ -127,6 +127,18 @@ class TranslationSites:
         # J = a bᵀ - b aᵀ maps a translation to an area-vector change.
         return np.sum(n * a, axis=-1, keepdims=True) * b - np.sum(n * b, axis=-1, keepdims=True) * a
 
+    def normal_jacobian(self, translation):
+        """Derivative of endpoint normal with respect to XYZ translation."""
+        r = self.response(translation)
+        n, g = self._normal, self._gradient
+        skew = n[..., :, None] * g[..., None, :] - g[..., :, None] * n[..., None, :]
+        # Orthogonal projection onto the new tangent plane differentiates
+        # normalization. Candidate axes broadcast against the site grid.
+        radial = np.sum(r.normal[..., :, None] * skew, axis=-2)
+        return (skew - r.normal[..., :, None] * radial[..., None, :]) / r.area_ratio[
+            ..., None, None
+        ]
+
     def normal_change(self, translation):
         """First-order change in the normal for each XYZ increment."""
         d = self._batch(translation)

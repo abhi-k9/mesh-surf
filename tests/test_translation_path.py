@@ -56,3 +56,14 @@ class Checks(unittest.TestCase):
         self.assertEqual(p.area_gradient([d, d]).shape, (2, 3))
         with self.assertRaises(ValueError):
             p.area_gradient([-1, 0, 0])
+
+    def test_normal_derivative(self):
+        f = InfluenceField(grid(), [7])
+        site = ([0.13, 0.22], 0.25)
+        p = f.translation_sites(*site)
+        J = p.normal_jacobian(np.zeros(3))
+        np.testing.assert_allclose(J, f.normal_jacobian(*site), atol=1e-15)
+        d = np.array([0.05, 0.02, 0.1])
+        np.testing.assert_allclose(
+            np.einsum("...i,...ij->...j", p.response(d).normal, p.normal_jacobian(d)), 0, atol=1e-14
+        )
