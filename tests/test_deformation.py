@@ -75,3 +75,14 @@ class Checks(unittest.TestCase):
             np.testing.assert_allclose(r.gradient[i], expected.gradient, atol=1.0e-14)
         r.initial_normal[:] = 0
         np.testing.assert_allclose(sites.response(ds).area_ratio, r.min_stretch * r.max_stretch)
+
+    def test_anisotropy(self):
+        s = grid(2)
+        m = plan_control_moves(
+            s, {i: [2 * p[0], 0.5 * p[1], 0] for i, p in s.control_points.items()}
+        )
+        a = m.deformation(0.2, 0.3)
+        self.assertAlmostEqual(a.area_ratio, 1)
+        self.assertAlmostEqual(a.anisotropy, 4)
+        m = plan_control_moves(s, {i: [0, 0, 0] for i in s.control_points})
+        self.assertTrue(np.isinf(m.deformation(0.3, 0.5).anisotropy))

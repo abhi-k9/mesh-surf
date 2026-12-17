@@ -30,6 +30,18 @@ class SurfaceDeformation(NamedTuple):
     min_stretch: np.ndarray
     max_stretch: np.ndarray
 
+    @property
+    def area_ratio(self):
+        """Unsigned Jacobian ratio, independent of the chart parametrization."""
+        with np.errstate(over="ignore"):
+            return self.min_stretch * self.max_stretch
+
+    @property
+    def anisotropy(self):
+        """Ratio of largest to smallest stretch, infinite on collapse."""
+        with np.errstate(all="ignore"):
+            return np.where(self.min_stretch > 0, self.max_stretch / self.min_stretch, np.inf)
+
     def stretch(self, direction):
         """Project a model-space direction into the starting plane and measure stretch."""
         if np.iscomplexobj(direction):
