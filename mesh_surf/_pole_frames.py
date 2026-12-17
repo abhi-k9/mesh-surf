@@ -39,3 +39,24 @@ def _core(details, key, corner, u, v):
         a, b = window.distances(u, v)
         mask &= np.maximum(a, b) < 4.0 ** (-len(detail.handles))
     return mask
+
+
+def rescale(net, h, key, corner, details, x, y, du, dv):
+    """Recover both directions at off-pole sites in the underflow range."""
+    i, j = corner
+    s, t = 2 * abs(x - i), 2 * abs(y - j)
+    radius = np.maximum(s, t)
+    ids = np.flatnonzero((radius > 0) & (radius < 1.0e-140))
+    if not len(ids):
+        return
+    if details:
+        ids = ids[_core(details, key, corner, x[ids], y[ids])]
+        if not len(ids):
+            return
+    s, t = s[ids], t[ids]
+    weight = h[ids, 3:]
+    point = h[ids, :3] / weight
+    for axis, (z, out, a, b) in enumerate(((net[1, 0], du, s, t), (net[0, 1], dv, t, s))):
+        oriented = z[:: 1 - 2 * i, :: 1 - 2 * j].swapaxes(0, axis)
+        value = _partial(oriented, a, b)
+        out[ids] = (value[:, :3] - point * value[:, 3:]) / weight

@@ -19,42 +19,9 @@ from ._fan import CORNERS, extract, quadrangulate
 from ._lr import Line, RefinementError, extensions
 from ._mesh import Revision, Topology, edge, valid_id
 from ._patch import unit_normal
+from ._pole_frames import rescale
 from ._regions import check_chart
 from ._support import mesh_windows
-
-
-def _edge_directions(net, h, key, details, x, y, du, dv):
-    """Factor out the first and second powers along a tiny cubic spoke."""
-    corner = CORNERS[key[1]]
-    for axis, (t, transverse) in enumerate(((x, y), (y, x))):
-        if corner[axis]:
-            # At 1 the nearest representable nonzero gap already suffices.
-            continue
-        other = corner[1 - axis]
-        mask = (t > 0) & (t < 1e-145) & (transverse == other)
-        if not mask.any():
-            continue
-        # Inside a vertex handle's constant core, the homogeneous
-        # position changes but the derivative nets stay the same.
-        for detail in details:
-            window = detail.windows[key]
-            if detail.lr is not None or max(window.distances(*corner)) > 1:
-                # The central LR support and distant profiles miss this spoke.
-                continue
-            if window.anchor != corner or window.sharp_axis is not None:
-                mask[:] = False
-                break
-            mask &= t * abs(window.scales[axis]) < 4.0 ** (-len(detail.handles))
-        if not mask.any():
-            continue
-        s = 2 * t[mask, None]
-        point = h[mask, :3] / h[mask, 3:]
-        for j, out in enumerate((du, dv)):
-            edge = net[1 - j, j].swapaxes(0, axis)[:, -other]
-            # The repeated 2x2 block zeros the first control of the
-            # along-edge derivative and the first two of its transverse.
-            z = (2 if j == axis else 3) * (1 - s) * edge[-2] + s * edge[-1]
-            out[mask] = z[:, :3] - point * z[:, 3:]
 
 
 @dataclass(frozen=True)
@@ -325,8 +292,16 @@ class SplineMesh:
                     result[:3, rows] = jet[:3]
                     poles[rows] = center
                 if key in self._singular:
-                    _edge_directions(
-                        self._net(key), fields[0, 0], key, self._in_cell.get(key, ()), x, y, du, dv
+                    rescale(
+                        self._net(key),
+                        fields[0, 0],
+                        key,
+                        CORNERS[k],
+                        self._in_cell.get(key, ()),
+                        x,
+                        y,
+                        du,
+                        dv,
                     )
                 result[-1, rows] = unit_normal(du, dv)
             else:

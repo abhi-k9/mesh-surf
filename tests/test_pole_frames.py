@@ -42,3 +42,16 @@ class Checks(unittest.TestCase):
         x = np.array([1.0e-300, 0.3])
         ok = _core(s._in_cell[key], key, (0, 0), x, x)
         np.testing.assert_array_equal(ok, [True, False])
+
+    def test_mixed_extremes(self):
+        s = cube("cubic")
+        tiny = np.nextafter(0.0, 1.0)
+        x = np.array([tiny, 0, 1.0e-160, tiny, 0.1])
+        y = np.array([0, tiny, tiny, tiny, 0.3])
+        frame = s.frame(0, x, y)
+        jet = s.derivatives(0, x, y)
+        np.testing.assert_array_equal(frame.du, jet.du)
+        np.testing.assert_array_equal(frame.dv, jet.dv)
+        np.testing.assert_allclose(
+            frame.normal[:4], np.repeat(s.normal(0, 0, 0)[None], 4, axis=0), atol=1e-13
+        )
