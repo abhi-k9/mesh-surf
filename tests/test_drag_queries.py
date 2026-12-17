@@ -58,3 +58,15 @@ class DragIndexTests(unittest.TestCase):
     def test_leaf_parity(self):
         c = CollisionIndex(grid())
         self.assertCountEqual(c.plane_candidates([0, 0, 1], 0), c.bounds())
+
+    def test_large_world(self):
+        from mesh_surf import SplinePanel
+
+        x = 2.0**46
+        s = SplinePanel([[[x + i, j, 2] for j in range(3)] for i in range(3)], degree=1)
+        c = CollisionIndex(s)
+        p = [x + 1, 1, 2]
+        self.assertEqual(len(c.box_candidates(p, p)), 4)
+        self.assertEqual(len(c.segment_candidates(p, p)), 4)
+        self.assertEqual(len(c.plane_candidates([0, 0, 1], -2)), 4)
+        self.assertFalse(c.sphere_candidates([x + 1, 1, 3], 0.9))
