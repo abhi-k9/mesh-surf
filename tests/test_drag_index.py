@@ -245,3 +245,16 @@ class DragIndexTests(unittest.TestCase):
         s = grid()
         with patch("mesh_surf._collisions._partition", side_effect=AssertionError):
             self.assertFalse(drag(s).check_collisions(against=grid(), affected_only=True).clear)
+
+    def test_translated_fixture(self):
+        def sheet(z):
+            return SplinePanel(
+                [[[i, j, 2.0**40 + z] for j in range(2)] for i in range(2)], degree=1
+            )
+
+        s, t = sheet(0), sheet(1)
+        m = plan_control_moves(s, {i: [0, 0, 2] for i in s.control_points}, relative=True)
+        a = m.limit_collisions(against=t)
+        b = m.limit_collisions(against=CollisionIndex(t))
+        self.assertEqual(a.fraction, b.fraction)
+        self.assertTrue(0.49 < b.fraction < 0.5)
