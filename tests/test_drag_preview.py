@@ -47,3 +47,10 @@ class DragIndexTests(unittest.TestCase):
         m = drag(nested(), 6)
         sites = (4, [0.98, 1], 1)
         np.testing.assert_allclose(m.normal(*sites), m.frame(*sites).normal)
+
+    def test_broadcast_offsets(self):
+        import numpy as np
+
+        m = drag(nested(), 6)
+        t = np.array([0, 0.93, 0.98, 1])
+        np.testing.assert_allclose(m.offset(4, t, 1), [m.offset_at(4, x, 1) for x in t], atol=1e-14)

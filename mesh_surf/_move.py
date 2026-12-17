@@ -75,6 +75,10 @@ class PointMove:
         delta = (factor * np.asarray(d) for _, d in self.motions)
         return _preview(self._owner, ids, delta, self._rows, factor * self._requested, self.rank)
 
+    def offset(self, *args, side="++"):
+        """XYZ offset at broadcast sites without subtracting world positions."""
+        return displacement(self).point(*args, side=side)
+
     def offset_at(self, *site):
         """Predict the displacement at any scalar site before committing."""
         if self.stale:
