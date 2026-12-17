@@ -437,9 +437,9 @@ def check_motion(
         else None
     )
     key = charts, ids, windows, layout
-    if key not in source:
-        source.clear()
-        source[key] = native_cells(
+    base = source.get(key)
+    if base is None:
+        base = native_cells(
             move._owner,
             charts,
             move._owner._origin,
@@ -448,7 +448,9 @@ def check_motion(
             overlay=overlay,
             support=support,
         )
-    fields = source[key], changes
+        source.clear()
+        source[key] = base
+    fields = base, changes
     issues = []
     lower, upper = 1.0, 0.0
     target = 0.0 if tighten else angle

@@ -66,3 +66,18 @@ class DragIndexTests(unittest.TestCase):
         for p, budget in [(m, 1), (m, 100), (m.scaled(0), 1)]:
             self.assertTrue(p.check_motion(tighten=True, max_boxes=budget).tighten)
             self.assertFalse(p.check_motion(max_boxes=budget).tighten)
+
+    def test_failed_extraction(self):
+        s = grid()
+        c = MotionIndex(s)
+        drag(s, 0).check_motion(motion_index=c)
+
+        def native(surface, *args, **kwargs):
+            if surface is s:
+                raise ValueError("failed")
+            return native_cells(surface, *args, **kwargs)
+
+        with patch("mesh_surf._motion_bounds.native_cells", side_effect=native):
+            with self.assertRaises(ValueError):
+                drag(s, 7).check_motion(motion_index=c)
+            self.assertTrue(drag(s, 0).check_motion(motion_index=c).clear)
