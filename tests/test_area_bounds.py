@@ -75,7 +75,6 @@ class Checks(unittest.TestCase):
         d = h.copy()
         d[..., 0] *= -0.25
         d[..., 1:3] = 0
-        d[..., 2] = 0
         flat = h.copy()
         flat[..., 2] = 0
         a, _, g = relative_bound(flat, d, None, expansion=True)
@@ -112,3 +111,8 @@ class Checks(unittest.TestCase):
                 g = np.linalg.norm(v, axis=-1) / np.linalg.norm(jac, axis=-1)
                 self.assertLessEqual(g.max(), box.area_upper)
                 self.assertGreaterEqual(g.min(), box.area_lower)
+
+    def test_unknown(self):
+        r = InfluenceField(grid(), [7]).plan_translation([0.1, 0, 0]).check_motion(max_boxes=1)
+        self.assertTrue(np.isposinf(r.area_upper))
+        self.assertTrue(all(np.isposinf(x.area_upper) for x in r.issues))
