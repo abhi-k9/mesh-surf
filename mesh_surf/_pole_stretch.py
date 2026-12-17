@@ -33,3 +33,10 @@ def stretch_bounds(tangents, live, projection, error):
     matrices = transport(*tangents)[live]
     r = radius(matrices, projection, error)
     return max(0.0, 1 - r), 1 + r
+
+
+def skew(n):
+    """Return u vᵀ − v uᵀ given n = u × v, coefficient by coefficient."""
+    x, y, z = n.T
+    zero = np.zeros_like(x)
+    return np.stack((zero, z, -y, -z, zero, x, y, -x, zero), axis=1).reshape(-1, 3, 3)
