@@ -120,6 +120,13 @@ class TranslationSites:
         angle = np.where(minimum > 128 * np.finfo(float).eps, np.arctan2(q, 1 + p), np.inf)
         return TranslationExtrema(minimum, t, maximum, 1 + np.minimum(p, 0), angle)
 
+    def area_gradient(self, translation):
+        """Derivative of the endpoint area ratio with respect to XYZ."""
+        n = self.response(translation).normal
+        a, b = self._normal, self._gradient
+        # J = a bᵀ - b aᵀ maps a translation to an area-vector change.
+        return np.sum(n * a, axis=-1, keepdims=True) * b - np.sum(n * b, axis=-1, keepdims=True) * a
+
     def normal_change(self, translation):
         """First-order change in the normal for each XYZ increment."""
         d = self._batch(translation)

@@ -48,3 +48,11 @@ class Checks(unittest.TestCase):
         self.assertLessEqual(
             p.response(np.linspace(0, 1, 100)[:, None] * d).angle.max(), r.max_angle
         )
+
+    def test_area_derivative(self):
+        p = self.plane()
+        d = np.array([-0.4, 0.7, 0.8])
+        np.testing.assert_allclose(p.area_gradient(d), [0.6, 0, 0.8])
+        self.assertEqual(p.area_gradient([d, d]).shape, (2, 3))
+        with self.assertRaises(ValueError):
+            p.area_gradient([-1, 0, 0])
