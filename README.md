@@ -234,6 +234,9 @@ cells with each other and with stationary geometry. It skips fixed pairs.
 Use a complete index for self-contact and rebuild after committing any edit.
 A chart subset is useful as an external fixture via `against`.
 
+See [repeated local edits](research/connected-cages/drags.md) for a
+preview loop, measured costs and the lifetime of each index.
+
 When collision checks require repeated bisection trials, the search can
 prepare its own stationary index for those trials. An explicit index also
 works across separate drags on the same revision. A different tree can
