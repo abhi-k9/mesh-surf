@@ -35,3 +35,11 @@ class DragIndexTests(unittest.TestCase):
             basis = s.basis_derivatives(4, x, 1)
             expected = sum(np.asarray(basis[h]) for h in (1, 5, 7) if h in basis)
             np.testing.assert_allclose(np.asarray(values)[:, i], expected, atol=1e-9)
+
+    def test_union_cover(self):
+        from mesh_surf import plan_control_moves
+
+        for s, ids in ((grid(), [0, 1, 6]), (nested(4), [5, 6, 8])):
+            field = InfluenceField(s, reversed(ids))
+            m = plan_control_moves(s, {i: [0, 0, 1] for i in ids}, relative=True)
+            self.assertEqual(field.windows(), m.affected_windows())

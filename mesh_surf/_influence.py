@@ -7,6 +7,7 @@ import numpy as np
 
 from ._motion import _geometry
 from ._spatial import selection
+from ._support import mesh_windows, panel_windows
 from .panel import SplinePanel
 
 
@@ -55,7 +56,8 @@ class InfluenceField:
         keys = {key(i) for i in controls}
         self._surface = surface
         self._revision = surface._revision
-        self._field = _geometry(surface, _Indicator(surface, keys))
+        self._keys = frozenset(keys)
+        self._field = _geometry(surface, _Indicator(surface, self._keys))
         self._field._origin = np.zeros(3)
 
     @property
@@ -76,3 +78,9 @@ class InfluenceField:
         self._check()
         jet = self._field.derivatives(*args, side=side)
         return InfluenceDerivatives(*(x[..., 0] for x in jet))
+
+    def windows(self):
+        """Combined native cover, including fixed cores and shared seams as applicable."""
+        self._check()
+        cover = panel_windows if isinstance(self._surface, SplinePanel) else mesh_windows
+        return cover(self._surface, self._keys)
