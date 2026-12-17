@@ -39,7 +39,9 @@ def stretches(u, v, a, b):
         2 * (v * b).sum() + quadratic[2],
     )
     lo, hi = _eigenvalues(metric, endpoint)
-    _, bend = _eigenvalues(metric, quadratic)
+    slow, bend = _eigenvalues(metric, quadratic)
+    linear = (2 * (u * a).sum(), (u * b + v * a).sum(), 2 * (v * b).sum())
+    low, _ = _eigenvalues(metric, linear)
     # For any starting unit tangent, length² = 1 + t h - t(1-t) q,
     # where h is its endpoint metric change and q its squared velocity.
     # Convexity gives the upper bound at an endpoint.
@@ -50,6 +52,13 @@ def stretches(u, v, a, b):
         np.where(lo < 0, 1.0, 0.0),
     )
     floor = 1 + t * (lo - (1 - t) * bend) - _PAD * (1 + abs(lo) + bend)
+    slow = np.maximum(0.0, slow)
+    tau = np.where(
+        slow > 0,
+        np.clip(-0.5 * low / np.where(slow > 0, slow, 1), 0, 1),
+        np.where(low < 0, 1.0, 0.0),
+    )
+    floor = np.maximum(floor, 1 + tau * (low + tau * slow) - _PAD * (1 + abs(low) + slow))
     ceil = 1 + np.maximum(0, hi)
     valid = (det.lo > _PAD**2) & np.isfinite(floor) & np.isfinite(ceil)
     return np.where(valid, np.sqrt(np.maximum(0, floor)), 0.0), np.where(

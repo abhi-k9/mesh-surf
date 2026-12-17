@@ -40,3 +40,10 @@ class Checks(unittest.TestCase):
         a, b = stretches(*map(self.box, [[1, 0, 0], [0, 1, 0], [-1, 1, 0], [-1, -1, 0]]))
         self.assertAlmostEqual(a[0], np.sqrt(0.5))
         self.assertAlmostEqual(b[0], 1)
+
+    def test_expansion(self):
+        from mesh_surf._strain_bounds import stretches
+
+        a, b = stretches(*map(self.box, [[1, 0, 0], [0, 1, 0], [4, 0, 0], [0, 0.1, 0]]))
+        self.assertAlmostEqual(a[0], 1)
+        self.assertAlmostEqual(b[0], 5)
