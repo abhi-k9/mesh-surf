@@ -49,3 +49,20 @@ class DragIndexTests(unittest.TestCase):
         (b,) = m.swept_bounds(interval=(0.25, 0.625))
         self.assertAlmostEqual(b.lower[2], 1)
         self.assertAlmostEqual(b.upper[2], 2.5)
+
+    def test_partial_contains_samples(self):
+        import numpy as np
+
+        s = nested(3)
+        m = drag(s, 7, -0.1)
+        opts = {"affected_only": True, "depth": 1}
+        for orig, b in zip(
+            m.swept_bounds(**opts), m.swept_bounds(interval=(0.1, 0.6), **opts), strict=True
+        ):
+            self.assertTrue(np.all(np.array(orig.lower) <= b.lower))
+            self.assertTrue(np.all(np.array(orig.upper) >= b.upper))
+            a, c, d, e = b.bounds
+            args = (b.chart, (a + c) / 2, (d + e) / 2)
+            for t in [0.1, 0.35, 0.6]:
+                p = s.point(*args) + t * m.offset_at(*args)
+                self.assertTrue(np.all(p >= b.lower) and np.all(p <= b.upper))

@@ -151,8 +151,8 @@ class Sweep:
                 pad = _EPS * np.maximum(abs(a), abs(b))
                 return np.minimum(x, y) - pad if sign < 0 else np.maximum(x, y) + pad
 
-            low = interpolate(self.start.lower, self.end.lower, -1)
-            high = interpolate(self.start.upper, self.end.upper, 1)
+            low = np.maximum(low, interpolate(self.start.lower, self.end.lower, -1))
+            high = np.minimum(high, interpolate(self.start.upper, self.end.upper, 1))
         return SurfaceBox(
             self.start.source.chart,
             self.start.cell,
