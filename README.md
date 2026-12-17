@@ -196,6 +196,12 @@ cells with each other and with stationary geometry. It skips fixed pairs.
 Use a complete index for self-contact and rebuild after committing any edit.
 A chart subset is useful as an external fixture via `against`.
 
+When collision checks require repeated bisection trials, the search can
+prepare its own stationary index for those trials. An explicit index also
+works across separate drags on the same revision. A different tree can
+visit candidates in a different order. With a pair or probe cap, compare
+`clear`, `truncated` and the verified fraction before committing.
+
 A collision check is clear only when it has no measured contacts, unresolved pairs or budget stop. Pass `collision_guard=check` to `move.apply()` to require a current, clear result. Pass a list of checks to combine self-contact and fixture requirements. The independent `guard` argument checks local orientation and normal turn.
 
 To search for a shorter drag that passes both checks, pass `motion_limits` to `move.limit_collisions`. For a pair, `first.limit_pair(second, first_motion_limits=..., second_motion_limits=...)` checks each selected surface independently. `total_boxes` limits motion work across all trials and both surfaces. `total_pairs` limits collision work separately. Inspect `boxes_checked`, `pairs_checked`, `budget_exhausted` and `fraction`. A clear result can have fraction zero. `result.apply()` uses the guards for the returned plans.

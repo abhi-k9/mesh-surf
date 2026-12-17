@@ -138,3 +138,123 @@ class DragIndexTests(unittest.TestCase):
         self.assertTrue(0.47 < limited.fraction < 0.49)
         limited.apply()
         self.assertTrue(c.stale)
+
+    def test_single_support(self):
+        from unittest.mock import patch
+
+        s = nested()
+        c = CollisionIndex(s)
+        m = drag(s, 6)
+        with patch.object(type(m), "affected_windows", wraps=m.affected_windows) as calls:
+            m.check_collisions(affected_only=True, self_index=c)
+        self.assertEqual(calls.call_count, 1)
+
+    def test_nested_start_reuse(self):
+        from unittest.mock import patch
+
+        from mesh_surf._spatial import roots
+
+        s = nested(4)
+        with patch("mesh_surf._sweep.roots", wraps=roots) as calls:
+            drag(s, 8, 1e-7).check_collisions(affected_only=True, self_index=CollisionIndex(s))
+        self.assertEqual(calls.call_count, 1)
+        h = s.insert_face_point(1)
+        m = drag(s, h)
+        with patch("mesh_surf._sweep.roots", wraps=roots) as calls:
+            m.check_collisions(affected_only=True, self_index=CollisionIndex(s))
+        self.assertEqual(calls.call_count, 2)
+
+    def test_lazy_self_search(self):
+        from unittest.mock import patch
+
+        if __package__:
+            from .test_sweep import plates
+        else:
+            from test_sweep import plates
+        with patch("mesh_surf._collision_limit.CollisionIndex", wraps=CollisionIndex) as calls:
+            self.assertTrue(plates(0.1).limit_collisions(affected_only=True).clear)
+            self.assertEqual(calls.call_count, 0)
+            report = plates().limit_collisions(steps=6, affected_only=True)
+            self.assertTrue(report.clear)
+            self.assertEqual(calls.call_count, 1)
+
+    def test_shared_frame(self):
+        from mesh_surf._spatial import common_frame
+
+        s = grid(2)
+        t = SplinePanel([[[i, j, 1] for j in range(2)] for i in range(2)], degree=1)
+        m = drag(s, 0, 2)
+        index = CollisionIndex._fixture(t, common_frame(s, t))
+        self.assertEqual(m.check_collisions(against=t), m.check_collisions(against=index))
+
+    def test_fixture_search(self):
+        from unittest.mock import patch
+
+        s = grid(2)
+        t = SplinePanel([[[i, j, 1] for j in range(2)] for i in range(2)], degree=1)
+        m = plan_control_moves(s, {i: [0, 0, 2] for i in s.control_points}, relative=True)
+        with patch.object(CollisionIndex, "_fixture", wraps=CollisionIndex._fixture) as builds:
+            result = m.limit_collisions(against=t)
+        self.assertEqual(builds.call_count, 1)
+        self.assertTrue(result.clear)
+        self.assertLess(result.fraction, 0.5)
+        self.assertGreater(result.fraction, 0.49)
+        drag(t).apply()
+        self.assertFalse(result.check.covers(result.move))
+
+    def test_avoid_unused_index(self):
+        from unittest.mock import patch
+
+        if __package__:
+            from .test_sweep import plates
+        else:
+            from test_sweep import plates
+        m = plates()
+        with patch("mesh_surf._collision_limit.CollisionIndex", side_effect=AssertionError):
+            self.assertTrue(m.limit_collisions(affected_only=True, total_pairs=0).budget_exhausted)
+            self.assertEqual(m.limit_collisions(affected_only=True, steps=0).fraction, 0)
+
+    def test_hull_exclusion_without_preview(self):
+        from unittest.mock import patch
+
+        s = grid()
+        other = SplinePanel([[[i, j, 10] for j in range(2)] for i in range(2)], degree=1)
+        with patch("mesh_surf._collisions.preview", side_effect=AssertionError):
+            self.assertTrue(drag(s).check_collisions(against=other).clear)
+            self.assertTrue(drag(s, dz=0).check_pair(drag(other)).clear)
+
+    def test_extrema_invalidation(self):
+        from mesh_surf._motion import preview
+        from mesh_surf._spatial import cage_bounds
+
+        for s in (grid(), nested()):
+            first = cage_bounds(s)
+            cache = s._control_extrema
+            self.assertTrue((cage_bounds(s).hi == first.hi).all())
+            self.assertIs(s._control_extrema, cache)
+            m = drag(s, dz=10)
+            second = cage_bounds(preview(m))
+            self.assertGreater(second.hi[2], first.hi[2])
+            self.assertTrue((cage_bounds(s).hi == first.hi).all())
+            m.apply()
+            self.assertTrue((cage_bounds(s).hi == second.hi).all())
+
+    def test_no_fixture_partition(self):
+        from unittest.mock import patch
+
+        s = grid()
+        with patch("mesh_surf._collisions._partition", side_effect=AssertionError):
+            self.assertFalse(drag(s).check_collisions(against=grid(), affected_only=True).clear)
+
+    def test_translated_fixture(self):
+        def sheet(z):
+            return SplinePanel(
+                [[[i, j, 2.0**40 + z] for j in range(2)] for i in range(2)], degree=1
+            )
+
+        s, t = sheet(0), sheet(1)
+        m = plan_control_moves(s, {i: [0, 0, 2] for i in s.control_points}, relative=True)
+        a = m.limit_collisions(against=t)
+        b = m.limit_collisions(against=CollisionIndex(t))
+        self.assertEqual(a.fraction, b.fraction)
+        self.assertTrue(0.49 < b.fraction < 0.5)

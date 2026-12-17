@@ -11,8 +11,17 @@ import numpy as np
 from ._adjacency import shared_boundary
 from ._collision_witness import CollisionWitness, closest
 from ._intersect import _candidates, _Tree
+from ._mesh_bounds import mesh_layout
 from ._motion import bind_check, preview
-from ._spatial import SurfaceBox, cage_bounds, common_frame, count, roots, selection
+from ._spatial import (
+    SurfaceBox,
+    cage_bounds,
+    common_frame,
+    control_bounds,
+    count,
+    roots,
+    selection,
+)
 from ._support import WindowIndex, sector
 from ._sweep import Sweep, checked_range, sweeps
 from ._sweep_time import clip, times, witness_support
@@ -119,11 +128,21 @@ class CollisionIndex:
 
     @checked_range
     def __init__(self, surface, *, charts=None):
+        self._build(surface, charts, None)
+
+    @classmethod
+    @checked_range
+    def _fixture(cls, surface, frame):
+        index = cls.__new__(cls)
+        index._build(surface, None, frame)
+        return index
+
+    def _build(self, surface, charts, frame):
         chosen = selection(surface, charts)
         self._charts = None if chosen is None else tuple(chosen)
         self._surface = surface
         self._revision = surface._revision
-        self._frame = surface._origin
+        self._frame = surface._origin if frame is None else frame
         self._cells = {
             (p.source.chart, p.cell): p for p in roots(surface, self._charts, frame=self._frame)
         }
@@ -163,13 +182,21 @@ def _indexed_pairs(move, frame, tol, index):
     support = WindowIndex(move._owner, move.affected_windows())
     # Dormant nested profiles can change the dyadic partition. Other
     # edits retain every original root, including central LR cells.
-    stable = not any(
-        d.lr is None and len(d.handles) > 1
+    nested = [
+        key
         for key in support.sectors
-        for d in move._owner._in_cell.get(key, ())
-    )
+        if any(d.lr is None and len(d.handles) > 1 for d in move._owner._in_cell.get(key, ()))
+    ]
+    stable = True
+    if nested:
+        end = preview(move)
+        stable = all(
+            (key[0], cell) in index._cells
+            for key in nested
+            for cell, _ in mesh_layout(move._owner, key, end)[1]
+        )
     parts, fixed = _partition(
-        sweeps(move, frame, local=True, snapshot=index._cells if stable else None)
+        sweeps(move, frame, local=True, snapshot=index._cells if stable else None, support=support)
     )
     if not parts:
         return
@@ -197,7 +224,9 @@ def _pairs(move, frame, tol, affected_only, against, partner, index, self_index)
         # including all intermediate fixed-weight positions.
         def envelope(plan):
             x = cage_bounds(plan._owner, frame)
-            y = cage_bounds(preview(plan), frame)
+            if not plan._updates:
+                return x.lo, x.hi
+            y = control_bounds((h for _, h in plan._updates), plan._owner._origin - frame)
             return np.minimum(x.lo, y.lo), np.maximum(x.hi, y.hi)
 
         low, high = envelope(move)
@@ -210,8 +239,8 @@ def _pairs(move, frame, tol, affected_only, against, partner, index, self_index)
             bottom, top = envelope(partner)
         if np.any(low - top > tol) or np.any(bottom - high > tol):
             return
-    parts = list(sweeps(move, frame, moving_only=affected_only and against is not None))
-    changed, fixed = _partition(parts) if affected_only else (parts, [])
+    parts = sweeps(move, frame, moving_only=affected_only and against is not None)
+    changed, fixed = _partition(parts) if affected_only and against is None else (list(parts), [])
     if changed:
         tree = _Tree(changed)
         if partner is not None:

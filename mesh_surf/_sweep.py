@@ -157,7 +157,7 @@ def _generators(a, b):
     return Bounds(np.stack((a.lo, b.lo)), np.stack((a.hi, b.hi)))
 
 
-def sweeps(move, frame, *, moving_only=False, local=False, snapshot=None):
+def sweeps(move, frame, *, moving_only=False, local=False, snapshot=None, support=None):
     if move.stale:
         raise ValueError("stale point move")
     a, b = move._owner, preview(move)
@@ -173,10 +173,11 @@ def sweeps(move, frame, *, moving_only=False, local=False, snapshot=None):
             yield Sweep(p, next(it) if p.cell in changed else p)
         return
 
-    support = WindowIndex(a, move.affected_windows())
+    if support is None:
+        support = WindowIndex(a, move.affected_windows())
     selected = sorted({f for f, _ in support.sectors})
     if snapshot is not None:
-        for end in roots(b, selected, frame=frame, support=support):
+        for end in roots(b, selected, frame=frame, overlay=a, support=support):
             yield Sweep(copy(snapshot[end.source.chart, end.cell]), end)
         return
     old = roots(
