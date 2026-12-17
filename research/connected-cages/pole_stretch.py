@@ -125,3 +125,26 @@ def check_collapse(s):
     assert w.reason == "area" and abs(w.fraction - 0.5) < 1e-10
     ratio, t = move.fold_sample(*w.site, side=w.side, allow_poles=True)
     assert abs(w.value - ratio) < 1e-12 and abs(w.fraction - t) < 1e-12
+
+
+def benchmark(repeats=5):
+    from statistics import median
+    from time import perf_counter
+
+    from mesh_surf import MotionIndex
+
+    print("handles,capacity,median_ms,hits_per_repeat")
+    for level in LEVELS:
+        s, move, report = case(level)
+        for capacity in (0, 256):
+            index = MotionIndex(s, coefficient_capacity=capacity)
+            assert move.check_motion(**LIMITS, motion_index=index) == report
+            times = []
+            for _ in range(repeats):
+                start = perf_counter()
+                other = move.check_motion(**LIMITS, motion_index=index)
+                times.append(perf_counter() - start)
+                assert other == report
+            hits = index.coefficient_hits // repeats
+            assert hits == (report.coefficient_boxes if capacity else 0)
+            print(f"{level},{capacity},{median(times) * 1000:.3f},{hits}")
