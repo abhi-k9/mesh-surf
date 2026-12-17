@@ -30,3 +30,15 @@ def _metric_controls(L, spans):
     cross = frames[:-1].swapaxes(1, 2) @ frames[1:]
     mixed = 0.5 * cross + 0.5 * cross.swapaxes(1, 2)
     return times, grams, mixed
+
+
+def _spectrum(L, spans):
+    times, grams, mixed = _metric_controls(L, spans)
+    values = np.linalg.eigvalsh(np.concatenate((grams, mixed)))
+    start, end = values[:spans], values[1 : spans + 1]
+    lo = np.minimum(start[:, 0], end[:, 0])
+    # Eigenvalue concavity bounds the metric from below. Convexity
+    # of the norm bounds expansion using only the endpoint matrices.
+    lo = np.minimum(lo, values[spans + 1 :, 0])
+    hi = np.maximum(start[:, 2], end[:, 2])
+    return times, lo, hi

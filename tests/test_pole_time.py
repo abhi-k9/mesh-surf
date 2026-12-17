@@ -18,3 +18,12 @@ class Checks(unittest.TestCase):
             np.testing.assert_allclose(
                 g[:-1] * (1 - x) ** 2 + m * 2 * x * (1 - x) + g[1:] * x * x, expected, atol=1e-14
             )
+
+    def test_quarter_turn(self):
+        from mesh_surf._affine_path import _spectrum
+
+        L = np.array([[-1, -1, 0], [1, -1, 0], [0, 0, 0]])
+        t, lo, hi = _spectrum(L, 8)
+        self.assertEqual(lo.min(), 0.5)
+        self.assertEqual(hi.max(), 1)
+        self.assertEqual(len(t), 9)
