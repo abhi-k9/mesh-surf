@@ -11,11 +11,6 @@ if __package__:
 else:
     from test_drag_index import grid
 
-if __package__:
-    pass
-else:
-    pass
-
 
 class Checks(unittest.TestCase):
     def test_hull(self):
