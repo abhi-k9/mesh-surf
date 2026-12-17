@@ -88,3 +88,15 @@ class Checks(unittest.TestCase):
             w = m.check_motion(max_area_ratio=1.5, max_probes=1).witness
         self.assertEqual(w.fraction, 1.0)
         self.assertEqual(w.value, 2.0)
+
+    def test_prefix(self):
+        m = self.interior()
+        opts = {"max_area_ratio": 1.04, "keep_regions": True}
+        r = m.limit_motion(**opts)
+        p = m.limit_collisions(affected_only=True, motion_limits=opts)
+        self.assertGreater(r.fraction, 0.15)
+        self.assertLess(r.fraction, 0.18)
+        self.assertEqual(r.fraction, p.fraction)
+        self.assertTrue(p.motion.covers(p.move))
+        self.assertLessEqual(p.motion.area_upper, 1.04)
+        p.apply()
