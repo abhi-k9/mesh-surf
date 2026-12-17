@@ -41,3 +41,18 @@ class Checks(unittest.TestCase):
         r = m.check_motion()
         self.assertAlmostEqual(r.area_lower, 0.75)
         self.assertAlmostEqual(r.area_upper, 1)
+
+    def test_pole(self):
+        if __package__:
+            from .test_drag_index import nested
+        else:
+            from test_drag_index import nested
+        s = nested(1)
+        m = InfluenceField(s, [5]).plan_translation([0, 0, 1e-6])
+        r = m.check_motion(
+            allow_poles=True, split_profiles=True, keep_regions=True, tighten=True, max_depth=4
+        )
+        self.assertTrue(r.clear)
+        self.assertLess(r.area_upper, 1.01)
+        self.assertLess(r.regions_at(4, 1, 1)[0].area_upper, 1.00001)
+        self.assertGreaterEqual(r.area_upper, 1)

@@ -254,7 +254,7 @@ def _cubic_box(group, box):
     return None
 
 
-def _cubic_bounds(surface, delta, fields, chart, rect, area, angle, failed, allow_poles):
+def _cubic_bounds(surface, delta, fields, chart, rect, area, angle, growth, failed, allow_poles):
     for k, (u, v) in enumerate(CORNERS):
         hits = failed & ((rect[:, 0] >= 0.5) == bool(u)) & ((rect[:, 2] >= 0.5) == bool(v))
         if (chart, k) in surface._singular and not allow_poles:
@@ -279,8 +279,9 @@ def _cubic_bounds(surface, delta, fields, chart, rect, area, angle, failed, allo
                 if (chart, k) in surface._singular and box[u] == u and box[2 + v] == v
                 else None
             )
-            result = relative_bound(*parts, pole)
+            result = relative_bound(*parts, pole, expansion=True)
             if result is not None:
+                growth[i] = min(growth[i], result[2])
                 area[i] = max(area[i], result[0])
                 angle[i] = min(angle[i], result[1])
 
@@ -546,7 +547,7 @@ def check_motion(
                 if retry.any():
                     if chart >= 0:
                         _cubic_bounds(
-                            move._owner, delta, fields, chart, rect, a, b, retry, allow_poles
+                            move._owner, delta, fields, chart, rect, a, b, g, retry, allow_poles
                         )
                     elif level == 0 and move._owner.degree == (3, 3):
                         _panel_bounds(fields, a, b, retry)
