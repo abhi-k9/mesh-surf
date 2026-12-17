@@ -14,7 +14,7 @@ from ._mesh_bounds import _contains, pole_subnet
 from ._motion import bind_check, displacement, peak_turn
 from ._pole import corner_polynomial, iter_profile_cells, polynomial
 from ._pole_normals import relative_bound
-from ._spatial import count
+from ._spatial import count, selection
 from ._support import WindowIndex
 
 
@@ -298,6 +298,29 @@ def _probe(move, issues, area, angle, limit, allow_poles):
     return None
 
 
+class MotionIndex:
+    """Lazy starting derivative nets for repeated checks on one revision.
+
+    Only the most recent nonempty partition is retained. Trial deltas and
+    pass/fail results remain specific to the supplied move.
+    """
+
+    def __init__(self, surface):
+        selection(surface, None)
+        self._surface = surface
+        self._revision = surface._revision
+        self._source = {}
+
+    @property
+    def stale(self):
+        return self._surface._revision is not self._revision
+
+    def _for(self, move):
+        if self.stale or self._surface is not move._owner:
+            raise ValueError("motion index must match the current surface")
+        return self._source
+
+
 def check_motion(
     move,
     source,
@@ -311,8 +334,13 @@ def check_motion(
     split_profiles=False,
     *,
     tighten=False,
+    motion_index=None,
     _remaining=None,
 ):
+    if motion_index is not None:
+        if not isinstance(motion_index, MotionIndex):
+            raise TypeError("expected a MotionIndex")
+        source = motion_index._for(move)
     if not isinstance(tighten, (bool, np.bool_)):
         raise TypeError("tighten must be boolean")
     if not isinstance(split_profiles, (bool, np.bool_)):
