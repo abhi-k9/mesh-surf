@@ -112,21 +112,16 @@ def limit_collisions(
         and not budget.exhausted
         and total != total_pairs
         and partner is None
-        and options.get("affected_only")
-        and options.get("against") is None
-        and options.get("self_index") is None
+        and not full.check.clear
     ):
-        options["self_index"] = CollisionIndex(move._owner)
-    fixture = options.get("against")
-    if (
-        steps > 1
-        and not budget.exhausted
-        and total != total_pairs
-        and partner is None
-        and fixture is not None
-        and not isinstance(fixture, CollisionIndex)
-    ):
-        options["against"] = CollisionIndex._fixture(fixture, common_frame(move._owner, fixture))
+        fixture = options.get("against")
+        if fixture is None:
+            if options.get("affected_only") and options.get("self_index") is None:
+                options["self_index"] = CollisionIndex(move._owner)
+        elif not isinstance(fixture, CollisionIndex):
+            options["against"] = CollisionIndex._fixture(
+                fixture, common_frame(move._owner, fixture)
+            )
     lo, hi = 0.0, 1.0
     stopped = False
     # Probe the dyadic bracket suggested by the full traversal. It is only

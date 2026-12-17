@@ -201,3 +201,15 @@ class DragIndexTests(unittest.TestCase):
         self.assertGreater(result.fraction, 0.49)
         drag(t).apply()
         self.assertFalse(result.check.covers(result.move))
+
+    def test_avoid_unused_index(self):
+        from unittest.mock import patch
+
+        if __package__:
+            from .test_sweep import plates
+        else:
+            from test_sweep import plates
+        m = plates()
+        with patch("mesh_surf._collision_limit.CollisionIndex", side_effect=AssertionError):
+            self.assertTrue(m.limit_collisions(affected_only=True, total_pairs=0).budget_exhausted)
+            self.assertEqual(m.limit_collisions(affected_only=True, steps=0).fraction, 0)
