@@ -597,7 +597,7 @@ def check_motion(
                         _cubic_bounds(
                             move._owner, delta, fields, chart, rect, a, b, g, retry, allow_poles
                         )
-                    elif level == 0 and move._owner.degree == (3, 3):
+                    elif level == 0 and max(move._owner.degree) <= 5:
                         _panel_bounds(fields, a, b, g, retry)
                     failed = (a <= area) | (b > angle) | (g > cap)
                 lo, hi = rect[:, ::2], rect[:, 1::2]

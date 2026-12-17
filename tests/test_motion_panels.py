@@ -4,6 +4,8 @@ import unittest
 
 import numpy as np
 
+from mesh_surf import InfluenceField, SplinePanel
+
 if __package__:
     pass
 else:
@@ -25,3 +27,13 @@ class Checks(unittest.TestCase):
             self.assertAlmostEqual(c, 1.21)
             if p != 3:
                 self.assertIsNone(relative_bound(h, d, (1, 1)))
+
+    def test_anisotropic(self):
+        for p, q in ((1, 3), (2, 2), (4, 3), (5, 1)):
+            u, v = np.mgrid[0 : p + 1, 0 : q + 1]
+            s = SplinePanel(
+                np.stack((u, v, u * v * 0.03), axis=-1), degree=(p, q), weights=1 + 0.4 * (u + v)
+            )
+            m = InfluenceField(s, [1]).plan_translation([0, 0, 1e-5])
+            r = m.check_motion(tighten=True, max_area_ratio=1.01)
+            self.assertTrue(r.clear, (p, q, r))
