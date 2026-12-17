@@ -173,10 +173,14 @@ def _area_path(move, args, side, allow_poles):
     return result
 
 
-def area_ratio(move, args, side, allow_poles, fraction):
+def _fraction(fraction):
     if np.ndim(fraction) or np.iscomplexobj(fraction) or not 0 <= float(fraction) <= 1:
         raise ValueError("fraction must be a scalar in [0,1]")
-    t = float(fraction)
+    return float(fraction)
+
+
+def area_ratio(move, args, side, allow_poles, fraction):
+    t = _fraction(fraction)
     with np.errstate(all="ignore"):
         n, a, b = _area_path(move, args, side, allow_poles)
         ratio = np.hypot.reduce(n + t * (a + t * b), axis=-1)

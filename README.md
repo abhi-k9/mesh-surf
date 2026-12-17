@@ -124,6 +124,17 @@ Inspect `move.frame(*site, side="++")` to evaluate the proposed position, tangen
 
 `move.normal_rotation(*site)` compares endpoint normals in radians at the supplied sites. See [checking a control drag](research/connected-cages/motion.md) for interpretation at creases and singularities.
 
+A drag can double one length and halve another while preserving area.
+Call `move.deformation(*site, fraction=0.5)` to inspect the midpoint or
+omit the fraction for the endpoint. `min_stretch` and `max_stretch` are
+physical length ratios, independent of UV speed. Their product gives
+`area_ratio` and their quotient gives `anisotropy`. The 3 × 3 `gradient`
+transports initial tangent vectors and annihilates the starting normal.
+`green_strain` is the Green–Lagrange strain tensor on that plane.
+`stretch(xyz)` uses the tangential projection of a model direction.
+`sites.deformation(d)` offers the same measures for ideal group moves.
+At a cubic pole, explicitly requested limiting spokes describe one frame.
+
 Use `check = move.check_motion()` to enclose the full drag over affected cells. `area_lower` bounds the signed projected area ratio from below. A clear check establishes positive projected area and bounds normal rotation by `angle_upper` radians. An inconclusive check can reflect wide numerical intervals or a singular initial parametrization. These local tests cannot exclude distant self-intersections.
 
 To check a common translation, create a preview with

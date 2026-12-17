@@ -83,6 +83,7 @@ from ._singular import SingularReport, singular_intersections
 from ._solid import SolidBody, SolidBoundary, SolidReport, classify_solid
 from ._solid_query import SolidQuery, query_solid
 from ._spatial import SurfaceBox, spatial_bounds
+from ._strain import SurfaceDeformation
 from ._support import MoveWindow
 from ._sync import TrimSeam, TrimSyncReport, synchronize_trims
 from ._tangency import SingularPoint
@@ -163,6 +164,7 @@ __all__ = [
     "SplineMesh",
     "SplinePanel",
     "SurfaceBox",
+    "SurfaceDeformation",
     "SurfaceDiagnostics",
     "SurfaceFrame",
     "SurfaceIntegration",
