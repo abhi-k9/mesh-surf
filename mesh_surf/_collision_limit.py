@@ -23,6 +23,7 @@ class CollisionLimit:
     motion: MotionCheck | None = None
     partner_motion: MotionCheck | None = None
     boxes_checked: int = 0
+    coefficient_boxes: int = 0
 
     @property
     def clear(self):
@@ -55,6 +56,7 @@ def limit_collisions(
     partner=None,
     total_pairs=None,
     total_boxes=None,
+    total_coefficient_boxes=None,
     motion_limits=None,
     partner_motion_limits=None,
     **options,
@@ -70,7 +72,13 @@ def limit_collisions(
 
     if total_boxes is not None and motion_limits is None and partner_motion_limits is None:
         raise ValueError("total_boxes requires motion limits")
-    budget = MotionBudget(total_boxes)
+    if (
+        total_coefficient_boxes is not None
+        and motion_limits is None
+        and partner_motion_limits is None
+    ):
+        raise ValueError("total_coefficient_boxes requires motion limits")
+    budget = MotionBudget(total_boxes, total_coefficient_boxes)
     trials = 0
 
     def test(scale):
@@ -98,6 +106,7 @@ def limit_collisions(
             motion=local,
             partner_motion=remote,
             boxes_checked=budget.checked,
+            coefficient_boxes=budget.coefficients,
         )
 
     full = test(1.0)
@@ -155,5 +164,6 @@ def limit_collisions(
         trials=trials,
         pairs_checked=total,
         boxes_checked=budget.checked,
+        coefficient_boxes=budget.coefficients,
         budget_exhausted=stopped or budget.blocked,
     )

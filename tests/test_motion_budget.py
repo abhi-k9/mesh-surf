@@ -90,3 +90,24 @@ class Checks(unittest.TestCase):
             self.assertTrue(r.check.clear)
         with self.assertRaisesRegex(ValueError, "total_coefficient_boxes"):
             m.limit_motion(total_coefficient_boxes=-1)
+
+    def test_pair(self):
+        if __package__:
+            from .test_sweep import translate
+        else:
+            from test_sweep import translate
+        s, t = grid(2), grid(2)
+        translate(t, 2).apply()
+        a, b = translate(s, 0.1), translate(t, -0.1)
+        opts = {"tighten": True}
+        r = a.limit_pair(
+            b, first_motion_limits=opts, second_motion_limits=opts, total_coefficient_boxes=1
+        )
+        self.assertTrue(r.clear)
+        self.assertEqual(r.fraction, 1)
+        self.assertEqual(r.coefficient_boxes, 1)
+        self.assertEqual(r.motion.coefficient_boxes, 1)
+        self.assertEqual(r.partner_motion.coefficient_boxes_skipped, 1)
+        self.assertEqual(opts, {"tighten": True})
+        with self.assertRaisesRegex(ValueError, "requires motion limits"):
+            a.limit_collisions(total_coefficient_boxes=1)
