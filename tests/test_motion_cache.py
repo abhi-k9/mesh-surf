@@ -76,3 +76,13 @@ class Checks(unittest.TestCase):
             self.assertEqual(first, m.check_motion(motion_index=c, **opts))
         self.assertEqual(c.coefficient_hits, first.coefficient_boxes)
         self.assertGreater(c.coefficient_hits, 0)
+
+    def test_unavailable(self):
+        s = nested(3)
+        m = drag(s, 7, 1e-7)
+        c = MotionIndex(s)
+        opts = {"allow_poles": True, "tighten": True, "motion_index": c}
+        first = m.check_motion(**opts)
+        self.assertFalse(first.clear)
+        self.assertEqual(m.check_motion(**opts), first)
+        self.assertEqual(c.coefficient_hits, first.coefficient_boxes)

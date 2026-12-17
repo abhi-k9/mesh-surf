@@ -180,6 +180,10 @@ class _Estimates:
             self._intersect(i, result, key[-1])
         return found
 
+    def unavailable(self, i, box):
+        if self.cache is not None:
+            self.cache.record(self._key(i, box), None)
+
     def tighten(self, i, h, d, pole, box):
         compute = self.requests is not None and self.requests[i]
         result = relative_bound(h, d, pole, expansion=True, stretch=compute, aspect=compute)
@@ -230,6 +234,7 @@ def _cubic_bounds(surface, delta, fields, chart, rect, estimates, failed, allow_
                     )
                 parts.append(_cubic_box(group, box) if local is None else local)
             if any(p is None for p in parts):
+                estimates.unavailable(i, box)
                 continue
             pole = (
                 (u, v)
