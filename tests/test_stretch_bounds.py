@@ -152,3 +152,15 @@ class Checks(unittest.TestCase):
             )
             self.assertGreaterEqual(hi[0], 1.3 + 100 * eps)
             self.assertLessEqual(lo[0], 1.0)
+
+    def test_area_under_shear(self):
+        from mesh_surf._motion_interval import swept
+
+        for width in (1.0e-3, 1.0e-5, 1.0e-8):
+            u, v = np.array([1.0, 2, 0]), np.array([1.0, 2, width])
+            a, b = u * [0.2, 0.2, 0], v * [0.2, 0.2, -0.1]
+            low, angle, high = swept(*map(self.box, (u, v, a, b)), expansion=True)
+            self.assertLessEqual(low[0], 1)
+            self.assertGreaterEqual(high[0], 1.08)
+            self.assertLess(high[0], 1.081)
+            self.assertLess(angle[0], 0.001)

@@ -4,7 +4,7 @@ import numpy as np
 
 from ._bounds import Bounds
 from ._cell_bounds import _PAD
-from ._motion_interval import _cross, _scale
+from ._motion_interval import _condition, _cross
 
 
 def _eigenvalues(metric, change):
@@ -30,26 +30,6 @@ def _eigenvalues(metric, change):
     upper = np.minimum(upper, middle.hi + radius)
     error = _PAD * (1 + np.maximum(abs(lower), abs(upper)))
     return lower - error, upper + error
-
-
-def _condition(u, v, a, b):
-    """Apply one constant shear per box to both fields before forming products."""
-    u, a = _scale(u, a)
-    v, b = _scale(v, b)
-    x, y = (z.lo * 0.5 + z.hi * 0.5 for z in (u, v))
-    xx, yy, xy = ((i * j).sum(axis=1, keepdims=True) for i, j in ((x, x), (y, y), (x, y)))
-    active = xy**2 > 0.5 * xx * yy
-    if active.any():
-        factor = np.where(active, xy / np.where(active, xx, 1.0), 0.0)
-
-        def transform(first, second):
-            value = second - first * factor
-            # Subtraction error is measured before cancellation.
-            slack = _PAD * (second.max_abs() + first.max_abs() * abs(factor)) * active
-            return Bounds(value.lo - slack, value.hi + slack)
-
-        v, b = _scale(transform(u, v), transform(a, b))
-    return u, v, a, b
 
 
 def stretches(u, v, a, b):
