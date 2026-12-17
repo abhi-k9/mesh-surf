@@ -38,7 +38,7 @@ def _metric_controls(L, spans):
     return times, grams, mixed
 
 
-def _spectrum(L, spans):
+def _spectrum(L, spans, *, spread=False):
     times, grams, mixed = _metric_controls(L, spans)
     values = np.linalg.eigvalsh(np.concatenate((grams, mixed)))
     start, end = values[:spans], values[1 : spans + 1]
@@ -51,6 +51,11 @@ def _spectrum(L, spans):
     sag = np.sum(L * L) * (0.25 / spans**2)
     lo = np.maximum(np.minimum(lo, mixed_lower), lo - sag)
     hi = np.maximum(start[:, 2], end[:, 2])
+    if spread:
+        # Spectral diameter is convex on symmetric matrices.
+        width = values[:, 2] - values[:, 0]
+        gap = np.maximum(np.maximum(width[:spans], width[1 : spans + 1]), width[spans + 1 :])
+        return times, lo, hi, gap
     return times, lo, hi
 
 
