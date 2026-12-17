@@ -56,3 +56,20 @@ def dilation(matrices, base):
     """Represent a shared scale separately from nonuniform motion."""
     weights = np.sum(base * base, axis=(1, 2))
     return float(np.median(np.sum(matrices * base, axis=(1, 2)) / weights))
+
+
+def affine(matrices, base, projection, scale):
+    """Choose L by least squares. The residual is bounded separately."""
+
+    # Fit L B_i ≈ T_i. Reference the scalar model in directions not
+    # identified by a planar cell. Normalize rows by the cone denominator.
+    def rows(m):
+        return (m.swapaxes(-1, -2) / projection[:, None, None]).reshape(-1, 3)
+
+    prior = np.eye(3) * scale
+    residual = matrices - scale * base
+    try:
+        fit = np.linalg.lstsq(rows(base), rows(residual), rcond=1.0e-8)[0].T
+    except np.linalg.LinAlgError:
+        return None
+    return prior + fit if np.isfinite(fit).all() else None

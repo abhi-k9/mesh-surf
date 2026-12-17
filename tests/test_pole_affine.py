@@ -36,3 +36,13 @@ class Checks(unittest.TestCase):
             self.assertTrue(r.clear)
             self.assertAlmostEqual(r.stretch_lower, min(1, a), places=6)
             self.assertAlmostEqual(r.stretch_upper, max(1, a), places=6)
+
+    def test_solve(self):
+        from mesh_surf._pole_stretch import affine, skew
+
+        rng = np.random.default_rng(37)
+        b = skew(rng.normal(size=(31, 3)))
+        L = rng.normal(size=(3, 3))
+        for base in (b, b[:1]):
+            fit = affine(L @ base, base, np.ones(len(base)), 0.1)
+            np.testing.assert_allclose(fit @ base, L @ base, atol=1e-13)
