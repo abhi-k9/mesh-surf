@@ -313,6 +313,8 @@ class PointMove:
 
         Set split_profiles to start at active compact knot spans when
         they fit max_boxes. Adaptive depth then counts further splits.
+        Set max_coefficient_boxes to zero for interval checks alone or a
+        positive integer to cap polynomial attempts in this preview.
         With tighten, try additional analytic bounds even on passing
         cells. Use min_depth for extra splits and keep_regions for leaf bounds.
         """
