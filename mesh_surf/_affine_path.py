@@ -19,6 +19,12 @@ def affine_path(L, error, pad):
     # below by the minimum eigenvalue of the symmetric part of L.
     low = max(0.0, min(1.0, 1 + slow - error - slack))
     high = max(1.0, largest + error + slack)
+    try:
+        floor, _ = time_bounds(L, error, pad)
+    except np.linalg.LinAlgError:
+        return low, high
+    if np.isfinite(floor).all():
+        low = max(low, min(1.0, float(floor.min())))
     return low, high
 
 

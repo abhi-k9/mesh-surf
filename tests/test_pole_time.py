@@ -58,3 +58,13 @@ class Checks(unittest.TestCase):
                 t = (np.arange(16) + x) / 16
                 s = np.linalg.svd(np.eye(3) + t[:, None, None] * (L + noise), compute_uv=False)
                 self.assertTrue((lo <= s[:, 2]).all() and (hi >= s[:, 0]).all())
+
+    def test_rotation(self):
+        from mesh_surf._affine_path import affine_path
+
+        for angle in (0.5, 1.0, np.pi / 2, 2.5, np.pi):
+            c, s = np.cos(angle), np.sin(angle)
+            L = np.array([[c - 1, -s, 0], [s, c - 1, 0], [0, 0, 0]])
+            a, b = affine_path(L, 0, 1e-12)
+            self.assertAlmostEqual(a, np.cos(angle / 2), places=7)
+            self.assertAlmostEqual(b, 1)
