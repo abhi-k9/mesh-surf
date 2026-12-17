@@ -241,7 +241,23 @@ def _cubic_box(group, box):
     return None
 
 
-def _cubic_bounds(surface, delta, fields, chart, rect, area, angle, growth, failed, allow_poles):
+@dataclass
+class _Estimates:
+    """Current per-box intersections of independent numerical bounds."""
+
+    area: np.ndarray
+    angle: np.ndarray
+    growth: np.ndarray
+
+    def tighten(self, i, h, d, pole):
+        result = relative_bound(h, d, pole, expansion=True)
+        if result is not None:
+            self.area[i] = max(self.area[i], result[0])
+            self.angle[i] = min(self.angle[i], result[1])
+            self.growth[i] = min(self.growth[i], result[2])
+
+
+def _cubic_bounds(surface, delta, fields, chart, rect, estimates, failed, allow_poles):
     for k, (u, v) in enumerate(CORNERS):
         hits = failed & ((rect[:, 0] >= 0.5) == bool(u)) & ((rect[:, 2] >= 0.5) == bool(v))
         if (chart, k) in surface._singular and not allow_poles:
@@ -266,11 +282,7 @@ def _cubic_bounds(surface, delta, fields, chart, rect, area, angle, growth, fail
                 if (chart, k) in surface._singular and box[u] == u and box[2 + v] == v
                 else None
             )
-            result = relative_bound(*parts, pole, expansion=True)
-            if result is not None:
-                growth[i] = min(growth[i], result[2])
-                area[i] = max(area[i], result[0])
-                angle[i] = min(angle[i], result[1])
+            estimates.tighten(i, *parts, pole)
 
 
 def _panel_pairs(fields):
@@ -283,7 +295,7 @@ def _panel_pairs(fields):
     return pairs
 
 
-def _panel_bounds(pairs, indices, rect, area, angle, growth, failed):
+def _panel_bounds(pairs, indices, rect, estimates, failed):
     for i in np.flatnonzero(failed):
         root, base, delta = pairs[indices[i]]
         parent = Cell(*root)
@@ -292,11 +304,7 @@ def _panel_bounds(pairs, indices, rect, area, angle, growth, failed):
             raise ValueError("inconsistent panel motion rectangle")
         if parent != child:
             base, delta = (_subnet(x, parent, child) for x in (base, delta))
-        bound = relative_bound(base, delta, None, expansion=True)
-        if bound is not None:
-            growth[i] = min(growth[i], bound[2])
-            area[i] = max(area[i], bound[0])
-            angle[i] = min(angle[i], bound[1])
+        estimates.tighten(i, base, delta, None)
 
 
 def _probe(
@@ -634,14 +642,15 @@ def check_motion(
                 # coefficient bounds on already accepted spans.
                 retry = np.ones_like(failed) if tighten else failed
                 if retry.any():
+                    estimates = _Estimates(a, b, g)
                     if chart >= 0:
                         _cubic_bounds(
-                            move._owner, delta, fields, chart, rect, a, b, g, retry, allow_poles
+                            move._owner, delta, fields, chart, rect, estimates, retry, allow_poles
                         )
                     elif max(move._owner.degree) <= 5:
                         if pairs is None:
                             pairs = _panel_pairs(fields)
-                        _panel_bounds(pairs, indices, rect, a, b, g, retry)
+                        _panel_bounds(pairs, indices, rect, estimates, retry)
                     failed = (a <= area) | (b > angle) | (g > cap)
                 if length:
                     # sigma_min times sigma_max equals unsigned area.
