@@ -77,3 +77,14 @@ class Checks(unittest.TestCase):
         with patch("mesh_surf._motion.orientation_vectors", wraps=orientation_vectors) as calls:
             self.interior().check_motion(max_area_ratio=1.04, max_probes=1)
         self.assertEqual(calls.call_count, 2)
+
+    def test_linear(self):
+        from unittest.mock import patch
+
+        from mesh_surf import InfluenceField
+
+        m = InfluenceField(grid(2), [2, 3]).plan_translation([1, 0, 0])
+        with patch("numpy.roots", side_effect=AssertionError):
+            w = m.check_motion(max_area_ratio=1.5, max_probes=1).witness
+        self.assertEqual(w.fraction, 1.0)
+        self.assertEqual(w.value, 2.0)

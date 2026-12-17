@@ -227,6 +227,9 @@ def panel_motion_bound(surface, updates, fallback):
 
 def peak_growth(n, a, b):
     """Seek area maxima at endpoints and real parts of stationary roots."""
+    if not np.any(b):
+        # A norm of an affine vector is convex.
+        return max((1.0, 0.0), (float(np.hypot.reduce(n + a)), 1.0))
     # Scale before forming the quartic to avoid overflow in the dot products.
     size = max(1.0, abs(a).max(), abs(b).max())
     u, v, w = n / size, a / size, b / size

@@ -373,6 +373,8 @@ def _probe(move, issues, area, angle, limit, allow_poles, cap=np.inf):
                         )
                 except (ValueError, np.linalg.LinAlgError):
                     pass
+            if issue.angle_upper <= angle:
+                continue
             try:
                 with np.errstate(all="ignore"):
                     turn, t = peak_turn(*path)
