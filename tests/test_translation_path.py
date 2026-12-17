@@ -38,3 +38,13 @@ class Checks(unittest.TestCase):
         r = sites.extrema(ds)
         np.testing.assert_allclose(r.min_area_ratio, [1e-22 / 7, 0, 1, 1], atol=0, rtol=1.0e-13)
         np.testing.assert_allclose(r.min_area_fraction, [1 / 7, 1 / 3, 0, 0])
+
+    def test_angle(self):
+        p = self.plane()
+        self.assertEqual(p.extrema([-2, 0, 0]).max_angle, np.inf)
+        d = [-2, 0, 1]
+        r = p.extrema(d)
+        self.assertAlmostEqual(r.max_angle, 3 * np.pi / 4)
+        self.assertLessEqual(
+            p.response(np.linspace(0, 1, 100)[:, None] * d).angle.max(), r.max_angle
+        )

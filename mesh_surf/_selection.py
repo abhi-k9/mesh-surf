@@ -16,6 +16,7 @@ class TranslationExtrema(NamedTuple):
     min_area_fraction: np.ndarray
     max_area_ratio: np.ndarray
     min_projected_area_ratio: np.ndarray
+    max_angle: np.ndarray
 
 
 class TranslationResponse(NamedTuple):
@@ -114,7 +115,10 @@ class TranslationSites:
         inside = (t > 0) & (t < 1)
         minimum = np.where(inside, q / np.where(inside, speed, 1), np.hypot(1 + t * p, t * q))
         maximum = np.maximum(1, np.hypot(1 + p, q))
-        return TranslationExtrema(minimum, t, maximum, 1 + np.minimum(p, 0))
+        # Polar angle evolves monotonically with derivative q / area².
+        # A normalized direction cannot pass continuously through zero.
+        angle = np.where(minimum > 128 * np.finfo(float).eps, np.arctan2(q, 1 + p), np.inf)
+        return TranslationExtrema(minimum, t, maximum, 1 + np.minimum(p, 0), angle)
 
     def normal_change(self, translation):
         """First-order change in the normal for each XYZ increment."""
