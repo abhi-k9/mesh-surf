@@ -44,3 +44,12 @@ class Checks(unittest.TestCase):
         self.assertEqual(r.angle_upper, max(x.angle_upper for x in r.regions))
         with self.assertRaises(TypeError):
             m.check_motion(keep_regions=1)
+
+    def test_uncovered(self):
+        m = InfluenceField(grid(), [7]).plan_translation([0, 0, 0.1])
+        r = m.check_motion(max_boxes=1, keep_regions=True)
+        self.assertTrue(r.budget_exhausted)
+        self.assertEqual(r.regions, r.issues)
+        self.assertEqual(len(r.regions), len(m.affected_windows()))
+        self.assertTrue(all(np.isneginf(x.area_lower) for x in r.regions))
+        self.assertEqual(m.scaled(0).check_motion(keep_regions=True).regions, ())
