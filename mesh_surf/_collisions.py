@@ -274,6 +274,20 @@ def distance_option(value, name):
     return number
 
 
+def validate_scope(move, affected_only, against, self_index):
+    if not isinstance(affected_only, (bool, np.bool_)):
+        raise TypeError("affected_only must be boolean")
+    if self_index is not None:
+        if not isinstance(self_index, CollisionIndex):
+            raise TypeError("expected a CollisionIndex for self_index")
+        if not affected_only or against is not None:
+            raise ValueError("self_index requires an affected_only self query")
+        if self_index.stale:
+            raise ValueError("stale self collision index")
+        if not self_index.covers(move._owner):
+            raise ValueError("self_index must cover the entire current surface")
+
+
 def resolve_target(move, against):
     if move.stale:
         raise ValueError("stale point move")
@@ -309,8 +323,6 @@ def check_collisions(
     budget = count(max_pairs, "max_pairs")
     depth = count(max_depth, "max_depth")
     against, index, frame = resolve_target(move, against)
-    if not isinstance(affected_only, (bool, np.bool_)):
-        raise TypeError("affected_only must be boolean")
     if not isinstance(include_neighbors, (bool, np.bool_)):
         raise TypeError("include_neighbors must be boolean")
     if include_neighbors and against is not None:
@@ -318,15 +330,7 @@ def check_collisions(
     time_depth = count(time_depth, "time_depth")
     if time_depth and not include_neighbors:
         raise ValueError("time_depth requires include_neighbors")
-    if self_index is not None:
-        if not isinstance(self_index, CollisionIndex):
-            raise TypeError("expected a CollisionIndex for self_index")
-        if not affected_only or against is not None:
-            raise ValueError("self_index requires an affected_only self query")
-        if self_index.stale:
-            raise ValueError("stale self collision index")
-        if not self_index.covers(move._owner):
-            raise ValueError("self_index must cover the entire current surface")
+    validate_scope(move, affected_only, against, self_index)
     limit = count(max_probes, "max_probes")
     probes = 0
     witnesses = []
