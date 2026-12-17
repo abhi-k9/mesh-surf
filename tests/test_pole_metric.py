@@ -4,6 +4,11 @@ import unittest
 
 import numpy as np
 
+if __package__:
+    from .test_pole import cage
+else:
+    from test_pole import cage
+
 
 class Checks(unittest.TestCase):
     def test_mask(self):
@@ -43,3 +48,21 @@ class Checks(unittest.TestCase):
             u, v, a, b = map(sample, nets)
             ref = a[..., None] * v[:, None] - b[..., None] * u[:, None]
             np.testing.assert_allclose(sample(transport(*nets)), ref, atol=1e-12)
+
+    def test_identity(self):
+        from mesh_surf._pole_normals import _live, _tangents
+        from mesh_surf._pole_stretch import transport
+
+        s = cage()
+        h = s._net((4, 2))[0, 0]
+        d = h.copy()
+        d[..., :3] = d[..., :3] @ np.diag([1, 2, 3])
+        for i, j in np.ndindex(2, 2):
+            nets = _tangents(*(x[:: 2 * i - 1, :: 2 * j - 1] for x in (h, d)))
+            t = transport(*nets)
+            self.assertEqual(t.shape, (11, 11, 3, 3))
+            np.testing.assert_array_equal(t[~_live(t.shape[:2], (i, j))], 0)
+            u, v, a, b = [x[3, 3] for x in nets]
+            jac = np.cross(u, v)
+            mat = np.outer(a, v) - np.outer(b, u)
+            np.testing.assert_allclose(mat @ np.cross(jac, u), a * (jac @ jac), atol=1e-14)
