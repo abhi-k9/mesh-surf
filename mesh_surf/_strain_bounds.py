@@ -3,6 +3,7 @@
 import numpy as np
 
 from ._cell_bounds import _PAD
+from ._motion_interval import _cross, _scale
 
 
 def _eigenvalues(metric, change):
@@ -23,3 +24,34 @@ def _eigenvalues(metric, change):
     upper = np.minimum(upper, middle.hi + radius)
     error = _PAD * (1 + np.maximum(abs(lower), abs(upper)))
     return lower - error, upper + error
+
+
+def stretches(u, v, a, b):
+    """Bound both principal stretches at every drag fraction in a box."""
+    u, a = _scale(u, a)
+    v, b = _scale(v, b)
+    det = (_cross(u, v) ** 2).sum()
+    metric = (u**2).sum(), (u * v).sum(), (v**2).sum(), det
+    quadratic = (a**2).sum(), (a * b).sum(), (b**2).sum()
+    endpoint = (
+        2 * (u * a).sum() + quadratic[0],
+        (u * b + v * a).sum() + quadratic[1],
+        2 * (v * b).sum() + quadratic[2],
+    )
+    lo, hi = _eigenvalues(metric, endpoint)
+    _, bend = _eigenvalues(metric, quadratic)
+    # For any starting unit tangent, length² = 1 + t h - t(1-t) q,
+    # where h is its endpoint metric change and q its squared velocity.
+    # Convexity gives the upper bound at an endpoint.
+    bend = np.maximum(0, bend)
+    t = np.where(
+        bend > 0,
+        np.clip(0.5 * (1 - lo / np.where(bend > 0, bend, 1)), 0, 1),
+        np.where(lo < 0, 1.0, 0.0),
+    )
+    floor = 1 + t * (lo - (1 - t) * bend) - _PAD * (1 + abs(lo) + bend)
+    ceil = 1 + np.maximum(0, hi)
+    valid = (det.lo > _PAD**2) & np.isfinite(floor) & np.isfinite(ceil)
+    return np.where(valid, np.sqrt(np.maximum(0, floor)), 0.0), np.where(
+        valid, np.sqrt(ceil), np.inf
+    )

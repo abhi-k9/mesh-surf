@@ -33,3 +33,10 @@ class Checks(unittest.TestCase):
         a, b = _eigenvalues(tuple(map(self.box, [1, 0, 1, 1])), tuple(map(self.box, [0, 1, 1])))
         self.assertAlmostEqual(b[0], (1 + np.sqrt(5)) / 2)
         self.assertAlmostEqual(a[0], (1 - np.sqrt(5)) / 2)
+
+    def test_interior(self):
+        from mesh_surf._strain_bounds import stretches
+
+        a, b = stretches(*map(self.box, [[1, 0, 0], [0, 1, 0], [-1, 1, 0], [-1, -1, 0]]))
+        self.assertAlmostEqual(a[0], np.sqrt(0.5))
+        self.assertAlmostEqual(b[0], 1)
