@@ -12,7 +12,15 @@ from ._cell_bounds import _fields, native_cells, overlaps
 from ._fan import CORNERS
 from ._lr import Cell
 from ._mesh_bounds import _contains, _subnet, pole_subnet
-from ._motion import _area_path, _fold, bind_check, displacement, peak_growth, peak_turn
+from ._motion import (
+    _area_path,
+    _fold,
+    bind_check,
+    displacement,
+    motion_limits,
+    peak_growth,
+    peak_turn,
+)
 from ._motion_interval import swept
 from ._pole import corner_polynomial, iter_profile_cells, polynomial
 from ._pole_normals import relative_bound
@@ -148,15 +156,6 @@ def _panel_tangents(groups, indices, rect):
     if first < 0 or last >= start:
         raise ValueError("missing panel motion cell")
     return tuple(Bounds(a, b) for a, b in zip(lo, hi, strict=True))
-
-
-def _limit(value, name, upper, inclusive=True):
-    if np.ndim(value) or np.iscomplexobj(value):
-        raise ValueError(f"{name} must be a real scalar")
-    x = float(value)
-    if not (0 <= x <= upper) or (not inclusive and x == upper):
-        raise ValueError(f"invalid {name}")
-    return x
 
 
 def _enclose(fields, chart, boxes, target, growth_target=np.inf, indices=None):
@@ -420,13 +419,7 @@ def check_motion(
         raise ValueError("max_boxes must be positive")
     if _remaining is not None:
         budget = min(budget, _remaining)
-    angle = _limit(max_angle, "max_angle", np.pi / 2)
-    area = _limit(min_area_ratio, "min_area_ratio", 1, False)
-    cap = np.inf
-    if max_area_ratio is not None:
-        cap = _limit(max_area_ratio, "max_area_ratio", np.inf, False)
-        if cap < 1:
-            raise ValueError("max_area_ratio must include the starting area")
+    angle, area, cap = motion_limits(max_angle, min_area_ratio, max_area_ratio)
     windows = move.affected_windows()
     if not windows:
         return bind_check(

@@ -237,3 +237,23 @@ def peak_growth(n, a, b):
     times = [0.0, 1.0]
     times.extend(float(r.real) for r in np.roots(coeff) if 0 < r.real < 1)
     return max((float(np.hypot.reduce(n + t * (a + t * b))), t) for t in times)
+
+
+def _limit(value, name, upper, inclusive=True):
+    if np.ndim(value) or np.iscomplexobj(value):
+        raise ValueError(f"{name} must be a real scalar")
+    x = float(value)
+    if not (0 <= x <= upper) or (not inclusive and x == upper):
+        raise ValueError(f"invalid {name}")
+    return x
+
+
+def motion_limits(max_angle, min_area_ratio, max_area_ratio):
+    angle = _limit(max_angle, "max_angle", np.pi / 2)
+    area = _limit(min_area_ratio, "min_area_ratio", 1, False)
+    cap = np.inf
+    if max_area_ratio is not None:
+        cap = _limit(max_area_ratio, "max_area_ratio", np.inf, False)
+        if cap < 1:
+            raise ValueError("max_area_ratio must include the starting area")
+    return angle, area, cap
