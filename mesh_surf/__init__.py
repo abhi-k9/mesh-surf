@@ -21,7 +21,7 @@ from ._graph import (
     intersection_graph,
 )
 from ._inertia_bounds import InertiaBounds, PrincipalBounds
-from ._influence import InfluenceField
+from ._influence import InfluenceDerivatives, InfluenceField
 from ._intersect import Contact, IntersectionReport, SurfaceSite, intersections
 from ._jet_editor import ControlConstraint, JetConstraint, JetEditor, SiteEditor
 from ._mass import (
@@ -110,6 +110,7 @@ __all__ = [
     "FacetDiscrepancy",
     "FoldSample",
     "InertiaBounds",
+    "InfluenceDerivatives",
     "InfluenceField",
     "IntegrationCells",
     "IntegrationWork",

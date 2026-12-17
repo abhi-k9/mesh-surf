@@ -1,6 +1,7 @@
 """Scalar fields for interactive control selection."""
 
 from collections.abc import Mapping
+from typing import NamedTuple
 
 import numpy as np
 
@@ -28,6 +29,17 @@ class _Indicator(Mapping):
             w = self.values_by_key[key][3]
             self.cache[key] = np.array([w if key in self.selected else 0.0, 0.0, 0.0, w])
         return self.cache[key]
+
+
+class InfluenceDerivatives(NamedTuple):
+    """Scalar field and five native derivatives at broadcast sites."""
+
+    value: np.ndarray
+    du: np.ndarray
+    dv: np.ndarray
+    duu: np.ndarray
+    duv: np.ndarray
+    dvv: np.ndarray
 
 
 class InfluenceField:
@@ -58,3 +70,9 @@ class InfluenceField:
         """Total influence at broadcast sites in one native chart."""
         self._check()
         return self._field.point(*args, side=side)[..., 0]
+
+    def derivatives(self, *args, side="++"):
+        """Total influence and its one-sided native partials."""
+        self._check()
+        jet = self._field.derivatives(*args, side=side)
+        return InfluenceDerivatives(*(x[..., 0] for x in jet))

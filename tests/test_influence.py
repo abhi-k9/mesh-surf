@@ -25,3 +25,13 @@ class DragIndexTests(unittest.TestCase):
             )
             np.testing.assert_allclose(InfluenceField(s, s.control_points).value(*site, t, t), 1)
             np.testing.assert_array_equal(InfluenceField(s, []).value(*site, t, t), 0)
+
+    def test_partials(self):
+        s = nested(3)
+        field = InfluenceField(s, [1, 5, 7])
+        t = np.array([0.8, 0.949, 0.993, 1.0])
+        values = field.derivatives(4, t, 1)
+        for i, x in enumerate(t):
+            basis = s.basis_derivatives(4, x, 1)
+            expected = sum(np.asarray(basis[h]) for h in (1, 5, 7) if h in basis)
+            np.testing.assert_allclose(np.asarray(values)[:, i], expected, atol=1e-9)
