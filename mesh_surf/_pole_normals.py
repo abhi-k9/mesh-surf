@@ -54,6 +54,12 @@ def _center(h):
     return local
 
 
+def _collapsed(h, corner):
+    i, j = corner
+    z = h[:: 1 - 2 * i, :: 1 - 2 * j]
+    return np.all(z[:2, :2] == z[0, 0])
+
+
 def _live(shape, corner):
     """Only discard powers known to vanish for a repeated 2 by 2 block."""
     live = np.ones(shape, bool)
@@ -78,12 +84,8 @@ def relative_bound(h, d, corner, *, expansion=False):
         or np.min(h[..., 3]) <= 0
     ):
         return None
-    if corner is not None:
-        i, j = corner
-        for z in (h, d):
-            local = z[:: (-1 if i else 1), :: (-1 if j else 1)]
-            if not np.all(local[:2, :2] == local[0, 0]):
-                return None
+    if corner is not None and not all(_collapsed(z, corner) for z in (h, d)):
+        return None
     base, local = _center(h), _center(d)
     size = max(abs(base[..., :3]).max(), abs(local[..., :3]).max())
     if not size > 0:
@@ -162,12 +164,8 @@ def normal_hull(h, corner=None):
         return None
     net = normal_net(local / np.array([radius, radius, radius, h[..., 3].max()]))
     live = _live(net.shape[:2], corner)
-    if corner is not None:
-        u, v = corner
-        ix = slice(None, None, -1 if u else 1), slice(None, None, -1 if v else 1)
-        block = h[ix][:2, :2]
-        if not np.all(block == block[0, 0]):
-            return None
+    if corner is not None and not _collapsed(h, corner):
+        return None
     return np.concatenate((net, live[..., None] * amplification), axis=2)
 
 
