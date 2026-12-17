@@ -15,6 +15,10 @@ class MoveWindow(NamedTuple):
     bounds: Cell
 
 
+def sector_box(k):
+    return Cell(*(z for v in CORNERS[k] for z in (0.5 * v, 0.5 * v + 0.5)))
+
+
 def sector(chart, cell):
     return chart, CORNERS.index((int(cell.u0 >= 0.5), int(cell.v0 >= 0.5)))
 
@@ -50,6 +54,14 @@ class WindowIndex:
                 self.exact.add((chart, box))
             else:
                 self.partial[key].append(box)
+
+    def whole_sectors(self):
+        """Expand to include fixed siblings of newly activated profiles."""
+        expanded = WindowIndex(None, ())
+        for key in self.sectors:
+            expanded.sectors.add(key)
+            expanded.partial[key].append(sector_box(key[1]))
+        return expanded
 
     def touches(self, chart, cell):
         if (chart, cell) in self.exact:
@@ -175,7 +187,7 @@ def mesh_windows(surface, controls):
                 local.setdefault(f, set()).add(i)
     cover = []
     for f, k in sorted(sectors):
-        box = Cell(*(z for v in CORNERS[k] for z in (0.5 * v, 0.5 * v + 0.5)))
+        box = sector_box(k)
         cover.append(MoveWindow(f, box))
     mapped = {}
     for (f, k, _), (window, count, levels) in sorted(compact.items()):
