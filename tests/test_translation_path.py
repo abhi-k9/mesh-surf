@@ -24,3 +24,10 @@ class Checks(unittest.TestCase):
         np.testing.assert_allclose(p, ds[:, 0])
         np.testing.assert_allclose(q, abs(ds[:, 2]))
         np.testing.assert_allclose(np.hypot(1 + p, q), sites.response(ds).area_ratio)
+
+    def test_interior(self):
+        r = self.plane().extrema([-2, 0, 1])
+        self.assertAlmostEqual(r.min_area_fraction, 0.4)
+        self.assertAlmostEqual(r.min_area_ratio, 1 / np.sqrt(5))
+        self.assertAlmostEqual(r.max_area_ratio, np.sqrt(2))
+        self.assertAlmostEqual(r.min_projected_area_ratio, -1)

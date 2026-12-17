@@ -69,7 +69,7 @@ from ._properties import (
 )
 from ._regions import RegionCheck, RegionIssue
 from ._scalar import ScalarBounds
-from ._selection import TranslationResponse, TranslationSites
+from ._selection import TranslationExtrema, TranslationResponse, TranslationSites
 from ._sensitivity import normal_jacobian, normal_weight_derivatives, weight_derivatives
 from ._shell import ShellComponent, ShellReport, assemble_shell, check_shell
 from ._shell_intersect import ShellContact, ShellIntersectionReport, shell_intersections
@@ -168,6 +168,7 @@ __all__ = [
     "TangentFrame",
     "TraceIssue",
     "TraceReport",
+    "TranslationExtrema",
     "TranslationResponse",
     "TranslationSites",
     "TrimMesh",

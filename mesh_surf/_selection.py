@@ -9,6 +9,15 @@ import numpy as np
 from ._spatial import count
 
 
+class TranslationExtrema(NamedTuple):
+    """Per-site area extrema before rounding, including both endpoints."""
+
+    min_area_ratio: np.ndarray
+    min_area_fraction: np.ndarray
+    max_area_ratio: np.ndarray
+    min_projected_area_ratio: np.ndarray
+
+
 class TranslationResponse(NamedTuple):
     """Sampled endpoint response to one common control displacement.
 
@@ -88,6 +97,18 @@ class TranslationSites:
         if not (np.isfinite(p).all() and np.isfinite(q).all()):
             raise ValueError("area components exceed floating-point range")
         return p, q
+
+    def extrema(self, translation):
+        """Extrema at each prepared site, including intermediate collapses."""
+        p, q = self._rates(translation)
+        speed = np.hypot(p, q)
+        # Minimize distance to the origin on a segment in the area plane.
+        # Normalize twice to avoid squaring a large speed.
+        with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
+            t = np.where(p < 0, np.minimum(1, (-p / speed) / speed), 0.0)
+        minimum = np.hypot(1 + t * p, t * q)
+        maximum = np.maximum(1, np.hypot(1 + p, q))
+        return TranslationExtrema(minimum, t, maximum, 1 + np.minimum(p, 0))
 
     def normal_change(self, translation):
         """First-order change in the normal for each XYZ increment."""
