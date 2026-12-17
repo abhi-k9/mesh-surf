@@ -4,6 +4,13 @@ import unittest
 
 import numpy as np
 
+from mesh_surf import InfluenceField
+
+if __package__:
+    from .test_drag_index import grid
+else:
+    from test_drag_index import grid
+
 if __package__:
     pass
 else:
@@ -21,3 +28,10 @@ class Checks(unittest.TestCase):
         self.assertAlmostEqual(g[0], np.sqrt(3))
         self.assertAlmostEqual(a[0], 1)
         self.assertAlmostEqual(b[0], np.arctan(np.sqrt(2)))
+
+    def test_growth(self):
+        m = InfluenceField(grid(2), [2, 3]).plan_translation([0, 0, 1])
+        r = m.check_motion(keep_regions=True, min_depth=1, max_depth=1)
+        self.assertAlmostEqual(r.area_upper, np.sqrt(2))
+        self.assertEqual(r.area_upper, max(x.area_upper for x in r.regions))
+        self.assertEqual(m.scaled(0).check_motion().area_upper, 1)

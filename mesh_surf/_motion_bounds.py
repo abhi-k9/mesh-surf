@@ -97,6 +97,7 @@ class MotionIssue:
     bounds: Cell
     area_lower: float
     angle_upper: float
+    area_upper: float = np.inf
 
 
 @dataclass(frozen=True)
@@ -131,6 +132,7 @@ class MotionCheck:
     tighten: bool = False
     regions: tuple[MotionIssue, ...] | None = None
     _chart_count: int = field(default=0, repr=False)
+    area_upper: float = np.inf
     _domain: Cell | None = field(default=None, repr=False)
     _plan: object = field(init=False, default=None, repr=False, compare=False)
 
@@ -204,6 +206,7 @@ def _enclose(fields, chart, boxes, target):
                     for t in _tangents(cells[chart], rect[:, ::2], rect[:, 1::2])
                 ],
                 target=target,
+                expansion=True,
             )
         )
     return np.concatenate(results, axis=1)
@@ -439,6 +442,7 @@ def check_motion(
                 tighten=tighten,
                 _domain=domain,
                 _chart_count=chart_count,
+                area_upper=1.0,
                 regions=() if keep_regions else None,
             ),
         )
@@ -517,7 +521,7 @@ def check_motion(
         source[key] = base
     fields = base, changes
     issues = []
-    lower, upper = 1.0, 0.0
+    lower, upper, growth = 1.0, 0.0, 1.0
     target = 0.0 if tighten else angle
     checked = len(windows)
     profile_added = profile_skipped = 0
@@ -532,7 +536,7 @@ def check_motion(
                 limited |= bool(skipped)
                 boxes = seeds
             rect = np.asarray(boxes)
-            a, b = _enclose(fields, chart, rect, target)
+            a, b, g = _enclose(fields, chart, rect, target)
             for level in range(depth + 1):
                 failed = (a <= area) | (b > angle)
                 # A loose design limit can otherwise suppress useful
@@ -562,6 +566,7 @@ def check_motion(
                     split[take[room:]] = False
                     take = take[:room]
                 done = np.logical_not(split)
+                growth = max(growth, float(g[done].max(initial=1.0)))
                 lower = min(lower, float(a[done].min(initial=1.0)))
                 upper = max(upper, float(b[done].max(initial=0.0)))
                 for j in np.flatnonzero(done if keep_regions else (failed & done)):
@@ -570,6 +575,7 @@ def check_motion(
                         Cell(*map(float, rect[j])),
                         float(a[j]),
                         float(b[j]),
+                        float(g[j]),
                     )
                     if failed[j]:
                         issues.append(leaf)
@@ -582,7 +588,8 @@ def check_motion(
                 ends = np.where(pattern, hi[take, None], mid[take, None])
                 rect = np.stack([starts, ends], axis=3).reshape(-1, 4)
                 checked += len(rect)
-                x, y = _enclose(fields, chart, rect, target)
+                x, y, z = _enclose(fields, chart, rect, target)
+                g = np.minimum(z, g[take].repeat(4))
                 a = np.maximum(x, a[take].repeat(4))
                 b = np.minimum(y, b[take].repeat(4))
     witness = _probe(move, issues, area, angle, probes, allow_poles)
@@ -603,6 +610,7 @@ def check_motion(
             profile_skipped,
             tighten,
             tuple(regions) if keep_regions else None,
+            area_upper=growth,
             _domain=domain,
             _chart_count=chart_count,
         ),
