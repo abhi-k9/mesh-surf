@@ -66,9 +66,10 @@ def _time_growth(n, linear, quad, squared):
     return np.maximum(1, norm.max(axis=0) / np.sqrt(squared.lo))
 
 
-def swept(u, v, du, dv, *, target=0.0, expansion=False, growth_target=np.inf):
+def swept(u, v, du, dv, *, target=0.0, expansion=False, growth_target=np.inf, conditioned=False):
     """Lower projected area ratio and upper normal angle over t in [0,1]."""
-    u, v, du, dv = _condition(u, v, du, dv)
+    if not conditioned:
+        u, v, du, dv = _condition(u, v, du, dv)
     n = _cross(u, v)
     linear = _cross(u, dv) + _cross(du, v)
     quad = _cross(du, dv)

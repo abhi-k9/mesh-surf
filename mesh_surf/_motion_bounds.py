@@ -22,7 +22,7 @@ from ._motion import (
     peak_growth,
     peak_turn,
 )
-from ._motion_interval import swept
+from ._motion_interval import _condition, swept
 from ._pole import corner_polynomial, iter_profile_cells, polynomial
 from ._pole_normals import relative_bound
 from ._spatial import count, selection
@@ -179,8 +179,15 @@ def _enclose(fields, chart, boxes, target, growth_target=np.inf, indices=None, l
             return _panel_tangents(groups, indices[start : start + len(rect)], rect)
 
         rows = [t for data in fields for t in tangents(data[chart])]
-        area = swept(*rows, target=target, growth_target=growth_target, expansion=True)
-        bounds = stretches(*rows) if length else (np.zeros(len(rect)), np.full(len(rect), np.inf))
+        rows = _condition(*rows)
+        area = swept(
+            *rows, target=target, growth_target=growth_target, expansion=True, conditioned=True
+        )
+        bounds = (
+            stretches(*rows, conditioned=True)
+            if length
+            else (np.zeros(len(rect)), np.full(len(rect), np.inf))
+        )
         results.append((*area, *bounds))
     return np.concatenate(results, axis=1)
 

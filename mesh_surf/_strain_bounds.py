@@ -32,9 +32,10 @@ def _eigenvalues(metric, change):
     return lower - error, upper + error
 
 
-def stretches(u, v, a, b):
+def stretches(u, v, a, b, *, conditioned=False):
     """Bound both principal stretches at every drag fraction in a box."""
-    u, v, a, b = _condition(u, v, a, b)
+    if not conditioned:
+        u, v, a, b = _condition(u, v, a, b)
     det = (_cross(u, v) ** 2).sum()
     metric = (u**2).sum(), (u * v).sum(), (v**2).sum(), det
     quadratic = (a**2).sum(), (a * b).sum(), (b**2).sum()
