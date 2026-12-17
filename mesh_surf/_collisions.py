@@ -239,8 +239,8 @@ def _pairs(move, frame, tol, affected_only, against, partner, index, self_index)
             bottom, top = envelope(partner)
         if np.any(low - top > tol) or np.any(bottom - high > tol):
             return
-    parts = list(sweeps(move, frame, moving_only=affected_only and against is not None))
-    changed, fixed = _partition(parts) if affected_only else (parts, [])
+    parts = sweeps(move, frame, moving_only=affected_only and against is not None)
+    changed, fixed = _partition(parts) if affected_only and against is None else (list(parts), [])
     if changed:
         tree = _Tree(changed)
         if partner is not None:

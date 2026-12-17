@@ -238,3 +238,10 @@ class DragIndexTests(unittest.TestCase):
             self.assertTrue((cage_bounds(s).hi == first.hi).all())
             m.apply()
             self.assertTrue((cage_bounds(s).hi == second.hi).all())
+
+    def test_no_fixture_partition(self):
+        from unittest.mock import patch
+
+        s = grid()
+        with patch("mesh_surf._collisions._partition", side_effect=AssertionError):
+            self.assertFalse(drag(s).check_collisions(against=grid(), affected_only=True).clear)
