@@ -96,3 +96,12 @@ class DragIndexTests(unittest.TestCase):
         m.apply()
         with self.assertRaises(ValueError):
             m.affected_charts()
+
+    def test_instant_sweep(self):
+        from mesh_surf import plan_control_moves
+
+        s = grid(2)
+        m = plan_control_moves(s, {i: [0, 0, -4] for i in s.control_points}, relative=True)
+        (b,) = m.swept_bounds(interval=(0.75, 0.75))
+        self.assertAlmostEqual(b.lower[2], -3)
+        self.assertAlmostEqual(b.upper[2], -3)
