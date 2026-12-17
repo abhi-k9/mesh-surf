@@ -67,3 +67,14 @@ class Checks(unittest.TestCase):
         for t in (-0.1, 1.2, np.nan):
             with self.assertRaises(ValueError):
                 m.limit_motion(initial_fraction=t)
+
+    def test_seeded(self):
+        p = self.plane()
+        r = p.limit_motion([1, 0, 0], max_area_ratio=1.2, steps=1)
+        self.assertGreater(r.fraction, 0.19)
+        self.assertLess(r.fraction, 0.2)
+        self.assertTrue(r.check.covers(r.move))
+        self.assertTrue(r.check.clear)
+        self.assertEqual(r.trials, 2)
+        r.apply()
+        self.assertTrue(p.stale)

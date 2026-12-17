@@ -149,6 +149,22 @@ class TranslationSites:
         axes = tuple(range(f.ndim - len(self.shape), f.ndim))
         return np.min(f, axis=axes, initial=1.0)
 
+    def limit_motion(self, translation, *, steps=8, **options):
+        """Use samples only to suggest a trial. Verify the rounded plan globally."""
+        move = self._field.plan_translation(translation)
+        if "initial_fraction" in options:
+            raise ValueError("translation sites already supply the initial fraction")
+        limits = {
+            k: options[k] for k in ("min_area_ratio", "max_angle", "max_area_ratio") if k in options
+        }
+        fraction = float(self.limiting_fraction(translation, **limits))
+        # Aim one bisection step inside the boundary to leave room for
+        # strict inequalities and rounding. Keep the usual trial budget.
+        steps = count(steps, "steps")
+        if 0 < fraction < 1:
+            fraction *= 1 - 2.0 ** (-min(40, steps + 5))
+        return move.limit_motion(steps=steps, initial_fraction=fraction, **options)
+
     def extrema(self, translation):
         """Extrema at each prepared site, including intermediate collapses."""
         p, q = self._rates(translation)
