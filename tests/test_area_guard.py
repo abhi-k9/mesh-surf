@@ -49,3 +49,10 @@ class Checks(unittest.TestCase):
         m.apply()
         with self.assertRaises(ValueError):
             m.area_ratio(0.2, 0.3)
+
+    def test_peak(self):
+        from mesh_surf._motion import peak_growth
+
+        val, t = peak_growth(self.interior(), (0.3, 0.4), "++", False)
+        self.assertAlmostEqual(val, 1.05625)
+        self.assertAlmostEqual(t, 0.375)

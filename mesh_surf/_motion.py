@@ -228,3 +228,15 @@ def panel_motion_bound(surface, updates, fallback):
             return fallback
         result = max(result, float(np.hypot.reduce(h[:, :3] / h[:, 3:], axis=1).max()))
     return min(result, fallback)
+
+
+def peak_growth(move, args, side, allow_poles):
+    """Seek area maxima at endpoints and real parts of stationary roots."""
+    n, a, b = _area_path(move, args, side, allow_poles)
+    # Scale before forming the quartic to avoid overflow in the dot products.
+    size = max(1.0, abs(a).max(), abs(b).max())
+    u, v, w = n / size, a / size, b / size
+    coeff = [2 * (w @ w), 3 * (v @ w), v @ v + 2 * (u @ w), u @ v]
+    times = [0.0, 1.0]
+    times.extend(float(r.real) for r in np.roots(coeff) if 0 < r.real < 1)
+    return max((float(np.hypot.reduce(n + t * (a + t * b))), t) for t in times)
