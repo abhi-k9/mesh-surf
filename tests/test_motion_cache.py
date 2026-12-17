@@ -2,6 +2,13 @@
 
 import unittest
 
+from mesh_surf import MotionIndex
+
+if __package__:
+    from .test_drag_index import grid
+else:
+    from test_drag_index import grid
+
 
 class Checks(unittest.TestCase):
     def test_eviction(self):
@@ -18,3 +25,11 @@ class Checks(unittest.TestCase):
         c.clear()
         self.assertEqual(c.hits, 0)
         self.assertFalse(c.results)
+
+    def test_capacity(self):
+        s = grid()
+        for x in (-1, 1.4):
+            with self.assertRaisesRegex(ValueError, "coefficient_capacity"):
+                MotionIndex(s, coefficient_capacity=x)
+        c = MotionIndex(s, coefficient_capacity=0)
+        self.assertEqual((c.coefficient_hits, c.coefficient_count), (0, 0))

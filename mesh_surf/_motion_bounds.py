@@ -22,6 +22,7 @@ from ._motion import (
     peak_growth,
     peak_turn,
 )
+from ._motion_coefficients import CoefficientCache
 from ._motion_interval import _condition, swept
 from ._motion_report import MotionCheck, MotionIssue, MotionWitness
 from ._pole import corner_polynomial, iter_profile_cells, polynomial
@@ -355,7 +356,8 @@ class MotionIndex:
     call recomputes the enclosures and checks the requested limits.
     """
 
-    def __init__(self, surface):
+    def __init__(self, surface, *, coefficient_capacity=256):
+        self._coefficients = CoefficientCache(count(coefficient_capacity, "coefficient_capacity"))
         selection(surface, None)
         self._surface = surface
         self._revision = surface._revision
@@ -370,6 +372,17 @@ class MotionIndex:
         """Release the cached partition without changing the surface."""
         self._source.clear()
         self._trial = None
+        self._coefficients.clear()
+
+    @property
+    def coefficient_count(self):
+        """Number of stored box bounds for the current trial."""
+        return len(self._coefficients.results)
+
+    @property
+    def coefficient_hits(self):
+        """Cumulative successful lookups since this trial was extracted."""
+        return self._coefficients.hits
 
     @property
     def cell_count(self):
@@ -536,6 +549,7 @@ def check_motion(
             support=support,
         )
         if motion_index is not None:
+            motion_index._coefficients.clear()
             motion_index._trial = (ref(move), changes)
     # Cache just one source snapshot. A shorter trial can round a
     # displacement to zero and change the common subdivision.
