@@ -111,3 +111,20 @@ class Checks(unittest.TestCase):
         self.assertEqual(opts, {"tighten": True})
         with self.assertRaisesRegex(ValueError, "requires motion limits"):
             a.limit_collisions(total_coefficient_boxes=1)
+
+    def test_combined(self):
+        m = drag(grid(), 7)
+        limits = {"max_angle": 0.02, "tighten": True, "max_coefficient_boxes": 2}
+        r = m.limit_collisions(
+            affected_only=True,
+            steps=6,
+            motion_limits=limits,
+            total_boxes=12,
+            total_coefficient_boxes=3,
+        )
+        self.assertLessEqual(r.boxes_checked, 12)
+        self.assertEqual(r.coefficient_boxes, 3)
+        self.assertTrue(r.motion.clear)
+        self.assertTrue(r.budget_exhausted)
+        self.assertTrue(r.motion.covers(r.move))
+        self.assertEqual(limits["max_coefficient_boxes"], 2)
