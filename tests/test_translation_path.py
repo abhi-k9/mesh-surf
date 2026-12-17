@@ -82,3 +82,23 @@ class Checks(unittest.TestCase):
         d = np.array([0.1, 0.4, 0.23])
         r = p.response(d)
         np.testing.assert_allclose(j @ d + [0, 0, 1], r.normal * r.area_ratio)
+
+    def test_mixed(self):
+        if __package__:
+            from .test_nested import nested
+        else:
+            from test_nested import nested
+        p = InfluenceField(nested(), [2, 6]).translation_sites(
+            4, [0.85, 0.95, 1], [0.9, 0.92, 1], allow_poles=True
+        )
+        d = np.array([0.001, -0.002, 0.003])
+        eps = 1.0e-6
+        for step in np.eye(3):
+            a, b = d + eps * step, d - eps * step
+            ra, rb = p.response(a), p.response(b)
+            for j, x, y in [
+                (p.area_gradient(d), ra.area_ratio, rb.area_ratio),
+                (p.normal_jacobian(d), ra.normal, rb.normal),
+                (p.area_hessian(d), p.area_gradient(a), p.area_gradient(b)),
+            ]:
+                np.testing.assert_allclose(j @ step, (x - y) / (2 * eps), rtol=1.0e-6, atol=1.0e-7)
