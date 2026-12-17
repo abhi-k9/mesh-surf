@@ -175,9 +175,10 @@ checks and populates `stretch_lower` and `stretch_upper` on the report
 and retained leaves. With no length or anisotropy limit, nonempty moves return the
 trivial interval from zero to infinity for length. To limit the ratio of largest to smallest principal stretch, use
 `max_anisotropy=2.0`. This also enables the length checks.
-`anisotropy_upper` uses each leaf's own stretch bounds, then takes the
-largest ratio across leaves. The two extrema in one leaf can occur
-at different positions or drag fractions, making this test conservative.
+`anisotropy_upper` combines per-leaf bounds with a time-dependent
+estimate when coefficient data are available. This can distinguish a
+uniform scale change from directional distortion. The check may still
+be conservative within a single rectangle.
 A probe reporting `"anisotropy"` measures both stretches at one site
 and fraction. A degenerate initial frame may still leave a stretch bound unresolved.
 Probe reasons `"compression"` and `"stretch"` identify actual sampled
