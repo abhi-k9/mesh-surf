@@ -87,3 +87,17 @@ class Checks(unittest.TestCase):
         f.plan_translation(ds[0]).apply()
         with self.assertRaisesRegex(ValueError, "stale"):
             next(stream)
+
+    def test_sides(self):
+        s = nested(1)
+        ids = s.insert_segment(4, "u", 0.46, continuity=0).created[::2]
+        f = InfluenceField(s, ids)
+        ds = np.eye(3) * 0.001
+        for u, v, side in ((0.46, 0.5, "-+"), (0.46, 0.5, "++"), (1, 1, "--")):
+            p = f.translation_sites(4, u, v, side=side, allow_poles=True)
+            np.testing.assert_allclose(
+                p.response(ds).normal,
+                [f.plan_translation(d).normal(4, u, v, side=side) for d in ds],
+                atol=1e-11,
+            )
+            self.assertEqual(p.response(np.empty((0, 3))).angle.shape, (0,))
