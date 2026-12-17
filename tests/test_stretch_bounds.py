@@ -113,3 +113,13 @@ class Checks(unittest.TestCase):
             with self.assertRaises(ValueError):
                 m.scaled(0).check_motion(**opts)
         p.apply()
+
+    def test_unknown(self):
+        from mesh_surf import InfluenceField
+
+        m = InfluenceField(grid(), [7]).plan_translation([0.1, 0, 0])
+        self.assertTrue(np.isinf(m.check_motion().stretch_upper))
+        r = m.check_motion(max_boxes=1, max_stretch=1.2)
+        self.assertTrue(r.budget_exhausted)
+        self.assertFalse(r.clear)
+        self.assertEqual(m.scaled(0).check_motion(max_stretch=1.0).stretch_lower, 1)

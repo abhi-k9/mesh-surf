@@ -168,6 +168,16 @@ witness chart and UV, and `allow_poles=True` for a limiting frame.
 This fraction uses the straight path between the stored endpoints.
 Creating a new scaled plan can introduce another rounding step.
 
+To constrain material lengths, pass `min_stretch=0.9` and
+`max_stretch=1.1` for a ten percent tolerance in every tangent
+direction throughout the drag. Either option enables interval length
+checks and populates `stretch_lower` and `stretch_upper` on the report
+and retained leaves. With neither option, nonempty moves return the
+trivial interval from zero to infinity for length. A degenerate initial
+frame may leave a stretch bound unresolved even with `allow_poles=True`.
+Probe reasons `"compression"` and `"stretch"` identify actual sampled
+violations. A missing witness gives no assurance of passing.
+
 For a cubic mesh, `move.check_motion(allow_poles=True)` permits the built-in zero partials at a pole while checking orientation and rotation throughout the incident sectors. The projected area ratio applies away from the pole. `move.fold_sample(*site, allow_poles=True)` at the pole measures the ratio of the leading spoke frames. Different approach paths can have different area ratios. Check the whole drag before committing.
 
 On a cage with local handles, `split_profiles=True` starts motion checks at active profile knots. The initial spans count toward `max_boxes`. Further subdivision uses `max_depth`. Inspect `profile_boxes_added` for the extra initial work and `profile_windows_skipped` for windows whose replacement covers exceeded the budget. A skipped window still gets checked as a whole. See the [nested edit audit](research/connected-cages/nested.md).
