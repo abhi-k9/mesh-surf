@@ -12,10 +12,12 @@ def vector(value):
     return v
 
 
-def box_test(lower, upper):
+def box_test(lower, upper, tolerance):
     a, b = vector(lower), vector(upper)
     if np.any(a > b):
         raise ValueError("lower bounds must not exceed upper bounds")
+    if tolerance:
+        a, b = np.nextafter(a - tolerance, -np.inf), np.nextafter(b + tolerance, np.inf)
     return lambda lo, hi: np.all(lo <= b) and np.all(hi >= a)
 
 

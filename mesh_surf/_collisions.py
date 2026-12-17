@@ -166,9 +166,9 @@ class CollisionIndex:
         return tuple(p.box(self._frame) for p in self._cells.values())
 
     @checked_range
-    def box_candidates(self, lower, upper):
+    def box_candidates(self, lower, upper, *, tolerance=0.0):
         """Return native boxes overlapping a closed world-space selection."""
-        return select(self, box_test(lower, upper))
+        return select(self, box_test(lower, upper, distance_option(tolerance, "tolerance")))
 
     def covers(self, surface):
         """Whether the snapshot covers the entire current surface."""

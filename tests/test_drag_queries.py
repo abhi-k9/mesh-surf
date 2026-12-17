@@ -19,3 +19,11 @@ class DragIndexTests(unittest.TestCase):
         expected = [p for p in c.bounds() if np.all(p.lower <= b) and np.all(p.upper >= a)]
         self.assertEqual(len(expected), 9)
         self.assertCountEqual(c.box_candidates(a, b), expected)
+
+    def test_box_tolerance(self):
+        c = CollisionIndex(grid())
+        x = [0.5, 0.5, 0.5]
+        self.assertEqual(c.box_candidates(x, x), ())
+        self.assertEqual(len(c.box_candidates(x, x, tolerance=0.5)), 4)
+        with self.assertRaises(ValueError):
+            c.box_candidates(x, x, tolerance=-1)
