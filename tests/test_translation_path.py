@@ -67,3 +67,10 @@ class Checks(unittest.TestCase):
         np.testing.assert_allclose(
             np.einsum("...i,...ij->...j", p.response(d).normal, p.normal_jacobian(d)), 0, atol=1e-14
         )
+
+    def test_hessian(self):
+        p = self.plane()
+        d = np.array([-0.4, 0.7, 0.8])
+        tangent = [-0.8, 0, 0.6]
+        np.testing.assert_allclose(p.area_hessian(d), np.outer(tangent, tangent))
+        np.testing.assert_allclose(p.area_hessian([d, d]).shape, (2, 3, 3))

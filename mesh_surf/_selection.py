@@ -139,6 +139,15 @@ class TranslationSites:
             ..., None, None
         ]
 
+    def area_hessian(self, translation):
+        """Second derivative of the endpoint area ratio, in inverse length squared."""
+        n, g = self._normal, self._gradient
+        jacobian = self.normal_jacobian(translation)
+        # Hessian = Jᵀ times the derivative of the unit area vector.
+        skew = n[..., :, None] * g[..., None, :] - g[..., :, None] * n[..., None, :]
+        h = skew.swapaxes(-1, -2) @ jacobian
+        return 0.5 * h + 0.5 * h.swapaxes(-1, -2)
+
     def normal_change(self, translation):
         """First-order change in the normal for each XYZ increment."""
         d = self._batch(translation)
