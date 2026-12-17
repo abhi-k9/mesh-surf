@@ -354,3 +354,19 @@ class DragIndexTests(unittest.TestCase):
             self.assertTrue(m.check_collisions(affected_only=True, self_index=c).clear)
             self.assertEqual(search.call_count, 1)
         self.assertEqual(m.clearance(affected_only=True, self_index=c).lower, m.clearance().lower)
+
+    def test_lazy_details(self):
+        from mesh_surf._motion import preview
+
+        s = nested()
+        for f in (0, 2, 3, 4):
+            s.insert_segment(f, "u", 0.4)
+        h = next(iter(s.chart_knots(4)))
+        m = drag(s, h)
+        p = preview(m)
+        self.assertEqual(len(p._in_cell.cache), 0)
+        m.point(4, 0.42, 0.42)
+        self.assertEqual({f for f, _ in p._in_cell.cache}, {4})
+        self.assertIsNot(p._chart_basis(4), s._chart_basis(4))
+        self.assertTrue(any(d.lr is p._chart_basis(4) for d in p._in_cell[4, 0]))
+        self.assertFalse(s._chart_basis(4)._nets)
