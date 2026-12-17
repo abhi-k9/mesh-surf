@@ -1,6 +1,6 @@
 """Numerical enclosures for the whole straight path of a fixed-weight edit."""
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from itertools import islice
 from sys import maxsize
 from weakref import ref
@@ -23,120 +23,12 @@ from ._motion import (
     peak_turn,
 )
 from ._motion_interval import _condition, swept
+from ._motion_report import MotionCheck, MotionIssue, MotionWitness
 from ._pole import corner_polynomial, iter_profile_cells, polynomial
 from ._pole_normals import relative_bound
 from ._spatial import count, selection
 from ._strain_bounds import stretches
 from ._support import WindowIndex
-
-
-@dataclass(frozen=True)
-class MotionIssue:
-    """Bounds on one terminal rectangle. Only unresolved ones appear in issues."""
-
-    chart: int | None
-    bounds: Cell
-    area_lower: float
-    angle_upper: float
-    area_upper: float = np.inf
-    stretch_lower: float = 0.0
-    stretch_upper: float = np.inf
-
-    _ratio: float = field(default=np.inf, repr=False, kw_only=True)
-
-    @property
-    def anisotropy_upper(self):
-        """Conservative local bound on the ratio of principal stretches."""
-        return min(
-            self._ratio,
-            self.stretch_upper / self.stretch_lower if self.stretch_lower > 0 else np.inf,
-        )
-
-
-@dataclass(frozen=True)
-class MotionWitness:
-    """One measured violation at an inward-sided parameter and drag fraction."""
-
-    chart: int | None
-    uv: tuple[float, float]
-    side: str
-    fraction: float
-    reason: str
-    value: float
-    at_pole: bool = False
-
-
-@dataclass(frozen=True)
-class MotionCheck:
-    """Numerical bounds on a proposed motion, including all intermediate states."""
-
-    area_lower: float
-    angle_upper: float
-    boxes_checked: int
-    max_angle: float
-    min_area_ratio: float
-    issues: tuple[MotionIssue, ...] = ()
-    budget_exhausted: bool = False
-    witness: MotionWitness | None = None
-    allow_poles: bool = False
-    split_profiles: bool = False
-    profile_boxes_added: int = 0
-    profile_windows_skipped: int = 0
-    tighten: bool = False
-    regions: tuple[MotionIssue, ...] | None = None
-    _chart_count: int = field(default=0, repr=False)
-    area_upper: float = np.inf
-    stretch_lower: float = 0.0
-    stretch_upper: float = np.inf
-    max_area_ratio: float = np.inf
-    min_stretch: float = 0.0
-    max_stretch: float = np.inf
-    anisotropy_upper: float = np.inf
-    max_anisotropy: float = np.inf
-    _domain: Cell | None = field(default=None, repr=False)
-    _plan: object = field(init=False, default=None, repr=False, compare=False)
-
-    def regions_at(self, *site):
-        """Return incident closed leaves, including both sides of a knot."""
-        if self.regions is None:
-            raise ValueError("request keep_regions=True when checking motion")
-        if len(site) == 2 and not self._chart_count:
-            chart = None
-        elif len(site) == 3:
-            chart = count(site[0], "chart")
-            if chart >= self._chart_count:
-                raise ValueError("invalid chart for this motion")
-        else:
-            raise ValueError("expected u, v and an optional leading chart")
-        u, v = site[-2:]
-        if any(np.ndim(x) or np.iscomplexobj(x) for x in (u, v)):
-            raise ValueError("expected real scalar coordinates")
-        u, v = float(u), float(v)
-        a, b, c, d = self._domain or (0, 1, 0, 1)
-        if not (a <= u <= b and c <= v <= d):
-            raise ValueError("site outside motion domain")
-        return tuple(
-            r
-            for r in self.regions
-            if r.chart == chart
-            and r.bounds.u0 <= u <= r.bounds.u1
-            and r.bounds.v0 <= v <= r.bounds.v1
-        )
-
-    def covers(self, move):
-        """True only for the same still-current preview."""
-        return self._plan is not None and self._plan() is move and not move.stale
-
-    @property
-    def clear(self):
-        return (
-            self.area_lower > self.min_area_ratio
-            and self.angle_upper <= self.max_angle
-            and self.area_upper <= self.max_area_ratio
-            and self.stretch_lower >= self.min_stretch
-            and self.stretch_upper <= self.max_stretch
-            and self.anisotropy_upper <= self.max_anisotropy
-        )
 
 
 def _tangents(cells, lo, hi):
