@@ -56,3 +56,11 @@ class Checks(unittest.TestCase):
         self.assertGreater(r.issue_counts()["stretch"], 0)
         self.assertIsNone(r.regions)
         self.assertFalse(m.check_motion().issue_counts())
+
+    def test_replay(self):
+        from mesh_surf import MotionWitness
+
+        m = drag(grid(2))
+        w = m.check_motion(max_angle=0.001, max_probes=5).witness
+        self.assertAlmostEqual(m.scaled(w.fraction).normal_rotation(*w.site, side=w.side), w.value)
+        self.assertEqual(MotionWitness(0, (0.5, 0.7), "++", 1, "angle", 2).site, (0, 0.5, 0.7))

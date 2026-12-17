@@ -44,6 +44,11 @@ class MotionWitness:
     value: float
     at_pole: bool = False
 
+    @property
+    def site(self):
+        """Positional arguments for a panel or mesh evaluation."""
+        return self.uv if self.chart is None else (self.chart, *self.uv)
+
 
 @dataclass(frozen=True)
 class MotionCheck:
