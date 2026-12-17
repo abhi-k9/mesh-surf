@@ -1,6 +1,7 @@
 """Direct manipulation of rational surfaces with fixed positive weights."""
 
 from dataclasses import dataclass, field
+from functools import cached_property
 
 import numpy as np
 
@@ -16,7 +17,14 @@ from ._collisions import (
 )
 from ._curvature import principal_curvatures, shape_operator
 from ._lr import RefinementError
-from ._motion import displacement, fold_sample, panel_motion_bound, preview, windows
+from ._motion import (
+    build_endpoint,
+    displacement,
+    fold_sample,
+    panel_motion_bound,
+    preview,
+    windows,
+)
 from ._motion_bounds import MotionCheck, check_motion, limit_motion
 from ._spatial import count, roots
 from ._support import WindowIndex
@@ -43,6 +51,11 @@ class PointMove:
     @property
     def stale(self):
         return self._owner._revision is not self._revision
+
+    @cached_property
+    def _endpoint(self):
+        # Each scaled trial is a new plan and owns its geometry caches.
+        return build_endpoint(self)
 
     def scaled(self, fraction):
         """Produce a new preview at a fraction of this straight drag."""

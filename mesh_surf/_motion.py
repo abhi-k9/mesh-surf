@@ -41,6 +41,12 @@ def _geometry(surface, values):
 
 
 def preview(move):
+    if move.stale:
+        raise ValueError("stale point move")
+    return move._endpoint
+
+
+def build_endpoint(move):
     values = ChainMap(dict(move._updates), move._owner._values)
     return _geometry(move._owner, values)
 

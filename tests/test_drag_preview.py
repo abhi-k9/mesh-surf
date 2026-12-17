@@ -1,0 +1,20 @@
+"""Check geometry previews without mutating the original surface."""
+
+import unittest
+
+if __package__:
+    from .test_drag_index import drag, grid
+else:
+    from test_drag_index import drag, grid
+
+
+class DragIndexTests(unittest.TestCase):
+    def test_cache_endpoint(self):
+        from mesh_surf._motion import preview
+
+        m = drag(grid())
+        self.assertIs(preview(m), preview(m))
+        self.assertIsNot(preview(m), preview(m.scaled(0.5)))
+        m.apply()
+        with self.assertRaises(ValueError):
+            preview(m)
