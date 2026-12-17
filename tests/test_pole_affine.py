@@ -46,3 +46,11 @@ class Checks(unittest.TestCase):
         for base in (b, b[:1]):
             fit = affine(L @ base, base, np.ones(len(base)), 0.1)
             np.testing.assert_allclose(fit @ base, L @ base, atol=1e-13)
+
+    def test_affine_path(self):
+        from mesh_surf._affine_path import affine_path
+
+        m = np.diag([0.5, -0.2, 0.1])
+        lo, hi = affine_path(m, 0.03, 1.0e-12)
+        self.assertAlmostEqual(lo, 0.77)
+        self.assertAlmostEqual(hi, 1.53)
