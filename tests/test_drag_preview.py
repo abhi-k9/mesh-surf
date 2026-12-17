@@ -3,9 +3,9 @@
 import unittest
 
 if __package__:
-    from .test_drag_index import drag, grid
+    from .test_drag_index import drag, grid, nested
 else:
-    from test_drag_index import drag, grid
+    from test_drag_index import drag, grid, nested
 
 
 class DragIndexTests(unittest.TestCase):
@@ -18,3 +18,15 @@ class DragIndexTests(unittest.TestCase):
         m.apply()
         with self.assertRaises(ValueError):
             preview(m)
+
+    def test_cache_displacement(self):
+        from mesh_surf._motion import displacement
+
+        m = drag(nested(), 6)
+        m.offset_derivatives(4, 0.99, 0.99)
+        a = displacement(m)
+        m.position_bound()
+        self.assertIs(a, displacement(m))
+        m.apply()
+        with self.assertRaises(ValueError):
+            displacement(m)

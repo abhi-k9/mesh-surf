@@ -18,6 +18,7 @@ from ._collisions import (
 from ._curvature import principal_curvatures, shape_operator
 from ._lr import RefinementError
 from ._motion import (
+    build_displacement,
     build_endpoint,
     displacement,
     fold_sample,
@@ -56,6 +57,10 @@ class PointMove:
     def _endpoint(self):
         # Each scaled trial is a new plan and owns its geometry caches.
         return build_endpoint(self)
+
+    @cached_property
+    def _offset_field(self):
+        return build_displacement(self)
 
     def scaled(self, fraction):
         """Produce a new preview at a fraction of this straight drag."""

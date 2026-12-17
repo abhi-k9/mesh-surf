@@ -119,6 +119,12 @@ class _Displacements(Mapping):
 
 
 def displacement(move):
+    if move.stale:
+        raise ValueError("stale point move")
+    return move._offset_field
+
+
+def build_displacement(move):
     """D is a rational spline with the same basis as S for every S + tD."""
     field = _geometry(move._owner, _Displacements(move))
     field._origin = np.zeros(3)
