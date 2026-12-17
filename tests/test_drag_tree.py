@@ -18,3 +18,9 @@ class DragIndexTests(unittest.TestCase):
         tree = _Tree(boxes(8))
         self.assertFalse(hasattr(tree, "__dict__"))
         self.assertEqual(tree.left.size + tree.right.size, tree.size)
+
+    def test_leaf_bounds(self):
+        p = boxes(1)[0]
+        t = _Tree([p])
+        self.assertIs(t.lower, p.lower)
+        self.assertIs(t.upper, p.upper)
