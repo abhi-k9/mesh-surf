@@ -96,18 +96,14 @@ def orientation_vectors(surface, args, side, allow_poles):
 
 def fold_sample(move, args, side, allow_poles=False):
     """Minimize the quadratic projected Jacobian along each control segment."""
-    a, b = orientation_vectors(move._owner, args, side, allow_poles)
-    c, d = orientation_vectors(displacement(move), args, side, allow_poles)
     with np.errstate(all="ignore"):
-        sx, sy = (np.max(abs(x), axis=-1, keepdims=True) for x in (a, b))
-        a, b = a / sx, b / sy
-        u, v = c / sx, d / sy
-        n = np.cross(a, b)
-        squared = np.sum(n * n, axis=-1)
-        if not np.all(squared > (64 * np.finfo(float).eps) ** 2):
-            raise ValueError("singular initial tangent frame")
-        linear = np.sum(n * (np.cross(u, b) + np.cross(a, v)), axis=-1) / squared
-        quadratic = np.sum(n * np.cross(u, v), axis=-1) / squared
+        return _fold(*_area_path(move, args, side, allow_poles))
+
+
+def _fold(n, a, b):
+    with np.errstate(all="ignore"):
+        linear = np.sum(n * a, axis=-1)
+        quadratic = np.sum(n * b, axis=-1)
         endpoint = np.where(linear + quadratic < 0, 1.0, 0.0)
         t = np.where(quadratic > 0, np.clip(-0.5 * linear / quadratic, 0, 1), endpoint)
         ratio = 1 + t * (linear + t * quadratic)
@@ -159,15 +155,38 @@ def build_displacement(move):
     return field
 
 
-def peak_turn(move, args, side, allow_poles=False):
-    """Seek interior extrema when the projected area stays positive."""
+def _area_path(move, args, side, allow_poles):
+    """Coefficients of the changing area vector in initial area units."""
     u, v = orientation_vectors(move._owner, args, side, allow_poles)
     a, b = orientation_vectors(displacement(move), args, side, allow_poles)
-    x, y = abs(u).max(), abs(v).max()
+    x, y = (abs(x).max(axis=-1, keepdims=True) for x in (u, v))
     u, v, du, dv = u / x, v / y, a / x, b / y
     n = np.cross(u, v)
     linear = np.cross(u, dv) + np.cross(du, v)
     quad = np.cross(du, dv)
+    length = np.hypot.reduce(n, axis=-1, keepdims=True)
+    if not np.all(length > 64 * np.finfo(float).eps):
+        raise ValueError("singular initial tangent frame")
+    result = tuple(c / length for c in (n, linear, quad))
+    if not all(np.isfinite(c).all() for c in result):
+        raise ValueError("area path exceeds floating-point range")
+    return result
+
+
+def area_ratio(move, args, side, allow_poles, fraction):
+    if np.ndim(fraction) or np.iscomplexobj(fraction) or not 0 <= float(fraction) <= 1:
+        raise ValueError("fraction must be a scalar in [0,1]")
+    t = float(fraction)
+    with np.errstate(all="ignore"):
+        n, a, b = _area_path(move, args, side, allow_poles)
+        ratio = np.hypot.reduce(n + t * (a + t * b), axis=-1)
+    if not np.isfinite(ratio).all():
+        raise ValueError("area ratio exceeds floating-point range")
+    return ratio
+
+
+def peak_turn(n, linear, quad):
+    """Seek interior extrema when the projected area stays positive."""
     scale = n @ n
     p, q = n @ linear / scale, n @ quad / scale
     r, s = np.cross(n, linear) / scale, np.cross(n, quad) / scale
@@ -204,3 +223,17 @@ def panel_motion_bound(surface, updates, fallback):
             return fallback
         result = max(result, float(np.hypot.reduce(h[:, :3] / h[:, 3:], axis=1).max()))
     return min(result, fallback)
+
+
+def peak_growth(n, a, b):
+    """Seek area maxima at endpoints and real parts of stationary roots."""
+    if not np.any(b):
+        # A norm of an affine vector is convex.
+        return max((1.0, 0.0), (float(np.hypot.reduce(n + a)), 1.0))
+    # Scale before forming the quartic to avoid overflow in the dot products.
+    size = max(1.0, abs(a).max(), abs(b).max())
+    u, v, w = n / size, a / size, b / size
+    coeff = [2 * (w @ w), 3 * (v @ w), v @ v + 2 * (u @ w), u @ v]
+    times = [0.0, 1.0]
+    times.extend(float(r.real) for r in np.roots(coeff) if 0 < r.real < 1)
+    return max((float(np.hypot.reduce(n + t * (a + t * b))), t) for t in times)

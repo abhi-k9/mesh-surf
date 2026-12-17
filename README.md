@@ -144,6 +144,15 @@ area grows by a factor of √2. A positive `area_lower` also bounds the
 unsigned ratio from below. Infinite bounds indicate unresolved geometry.
 These are numerical enclosures with roundoff margins.
 
+Pass `max_area_ratio=1.1` to `check_motion` or `limit_motion` to cap area
+growth at ten percent. A finite cap must be at least 1 because the
+starting surface is included. With `max_probes` enabled, a witness with
+reason `"growth"` records a measured violation. Replay it with
+`move.area_ratio(*site, fraction=w.fraction, side=w.side)` using the
+witness chart and UV, and `allow_poles=True` for a limiting frame.
+This fraction uses the straight path between the stored endpoints.
+Creating a new scaled plan can introduce another rounding step.
+
 For a cubic mesh, `move.check_motion(allow_poles=True)` permits the built-in zero partials at a pole while checking orientation and rotation throughout the incident sectors. The projected area ratio applies away from the pole. `move.fold_sample(*site, allow_poles=True)` at the pole measures the ratio of the leading spoke frames. Different approach paths can have different area ratios. Check the whole drag before committing.
 
 On a cage with local handles, `split_profiles=True` starts motion checks at active profile knots. The initial spans count toward `max_boxes`. Further subdivision uses `max_depth`. Inspect `profile_boxes_added` for the extra initial work and `profile_windows_skipped` for windows whose replacement covers exceeded the budget. A skipped window still gets checked as a whole. See the [nested edit audit](research/connected-cages/nested.md).

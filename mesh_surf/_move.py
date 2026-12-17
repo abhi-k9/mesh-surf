@@ -18,6 +18,7 @@ from ._collisions import (
 from ._curvature import principal_curvatures, shape_operator
 from ._lr import RefinementError
 from ._motion import (
+    area_ratio,
     build_displacement,
     build_endpoint,
     displacement,
@@ -131,6 +132,10 @@ class PointMove:
         a = self._owner.normal(*args, side=side)
         b = self.normal(*args, side=side)
         return np.arctan2(np.hypot.reduce(np.cross(a, b), axis=-1), np.sum(a * b, axis=-1))
+
+    def area_ratio(self, *args, fraction=1.0, side="++", allow_poles=False):
+        """Unsigned area ratio on the rounded plan at a scalar drag fraction."""
+        return area_ratio(self, args, side, allow_poles, fraction)
 
     def fold_sample(self, *args, side="++", allow_poles=False):
         """Minimum projected area ratio during linear control motion at given sites."""
@@ -292,6 +297,7 @@ class PointMove:
         motion_index=None,
         keep_regions=False,
         min_depth=0,
+        max_area_ratio=None,
     ):
         """Enclose normal turn and projected area on affected windows.
 
@@ -314,6 +320,7 @@ class PointMove:
             motion_index=motion_index,
             keep_regions=keep_regions,
             min_depth=min_depth,
+            max_area_ratio=max_area_ratio,
         )
 
     def limit_motion(self, *, steps=8, **options):

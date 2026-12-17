@@ -12,7 +12,7 @@ from ._cell_bounds import _PAD, native_cells, overlaps
 from ._fan import CORNERS
 from ._lr import Cell
 from ._mesh_bounds import _contains, pole_subnet
-from ._motion import bind_check, displacement, peak_turn
+from ._motion import _area_path, _fold, bind_check, displacement, peak_growth, peak_turn
 from ._pole import corner_polynomial, iter_profile_cells, polynomial
 from ._pole_normals import relative_bound
 from ._spatial import count, selection
@@ -153,6 +153,7 @@ class MotionCheck:
     regions: tuple[MotionIssue, ...] | None = None
     _chart_count: int = field(default=0, repr=False)
     area_upper: float = np.inf
+    max_area_ratio: float = np.inf
     _domain: Cell | None = field(default=None, repr=False)
     _plan: object = field(init=False, default=None, repr=False, compare=False)
 
@@ -189,7 +190,11 @@ class MotionCheck:
 
     @property
     def clear(self):
-        return self.area_lower > self.min_area_ratio and self.angle_upper <= self.max_angle
+        return (
+            self.area_lower > self.min_area_ratio
+            and self.angle_upper <= self.max_angle
+            and self.area_upper <= self.max_area_ratio
+        )
 
 
 def _tangents(cells, lo, hi):
@@ -322,7 +327,7 @@ def _panel_bounds(fields, area, angle, growth, failed):
         start += len(base)
 
 
-def _probe(move, issues, area, angle, limit, allow_poles):
+def _probe(move, issues, area, angle, limit, allow_poles, cap=np.inf):
     for issue in issues:
         prefix = () if issue.chart is None else (issue.chart,)
         a, b, c, d = issue.bounds
@@ -343,7 +348,9 @@ def _probe(move, issues, area, angle, limit, allow_poles):
             limit -= 1
             args = (*prefix, u, v)
             try:
-                fold = move.fold_sample(*args, side=side, allow_poles=allow_poles)
+                with np.errstate(all="ignore"):
+                    path = _area_path(move, args, side, allow_poles)
+                    fold = _fold(*path)
             except ValueError:
                 continue
             if fold.ratio <= area:
@@ -356,9 +363,21 @@ def _probe(move, issues, area, angle, limit, allow_poles):
                     float(fold.ratio),
                     (u, v) in poles,
                 )
+            if issue.area_upper > cap:
+                try:
+                    with np.errstate(all="ignore"):
+                        value, t = peak_growth(*path)
+                    if np.isfinite(value) and value > cap:
+                        return MotionWitness(
+                            issue.chart, (u, v), side, t, "growth", value, (u, v) in poles
+                        )
+                except (ValueError, np.linalg.LinAlgError):
+                    pass
+            if issue.angle_upper <= angle:
+                continue
             try:
                 with np.errstate(all="ignore"):
-                    turn, t = peak_turn(move, args, side, allow_poles)
+                    turn, t = peak_turn(*path)
             except (ValueError, np.linalg.LinAlgError):
                 continue
             if turn > angle:
@@ -421,6 +440,7 @@ def check_motion(
     motion_index=None,
     keep_regions=False,
     min_depth=0,
+    max_area_ratio=None,
     _remaining=None,
 ):
     if not isinstance(keep_regions, (bool, np.bool_)):
@@ -450,6 +470,11 @@ def check_motion(
         budget = min(budget, _remaining)
     angle = _limit(max_angle, "max_angle", np.pi / 2)
     area = _limit(min_area_ratio, "min_area_ratio", 1, False)
+    cap = np.inf
+    if max_area_ratio is not None:
+        cap = _limit(max_area_ratio, "max_area_ratio", np.inf, False)
+        if cap < 1:
+            raise ValueError("max_area_ratio must include the starting area")
     windows = move.affected_windows()
     if not windows:
         return bind_check(
@@ -465,6 +490,7 @@ def check_motion(
                 tighten=tighten,
                 _domain=domain,
                 _chart_count=chart_count,
+                max_area_ratio=cap,
                 area_upper=1.0,
                 regions=() if keep_regions else None,
             ),
@@ -486,6 +512,7 @@ def check_motion(
                 tighten=tighten,
                 _domain=domain,
                 _chart_count=chart_count,
+                max_area_ratio=cap,
                 regions=issues if keep_regions else None,
             ),
         )
@@ -559,9 +586,9 @@ def check_motion(
                 limited |= bool(skipped)
                 boxes = seeds
             rect = np.asarray(boxes)
-            a, b, g = _enclose(fields, chart, rect, target, 1.0 if tighten else np.inf)
+            a, b, g = _enclose(fields, chart, rect, target, 1.0 if tighten else cap)
             for level in range(depth + 1):
-                failed = (a <= area) | (b > angle)
+                failed = (a <= area) | (b > angle) | (g > cap)
                 # A loose design limit can otherwise suppress useful
                 # coefficient bounds on already accepted spans.
                 retry = np.ones_like(failed) if tighten else failed
@@ -572,7 +599,7 @@ def check_motion(
                         )
                     elif level == 0 and move._owner.degree == (3, 3):
                         _panel_bounds(fields, a, b, g, retry)
-                    failed = (a <= area) | (b > angle)
+                    failed = (a <= area) | (b > angle) | (g > cap)
                 lo, hi = rect[:, ::2], rect[:, 1::2]
                 mid = lo * 0.5 + hi * 0.5
                 split = (
@@ -611,11 +638,11 @@ def check_motion(
                 ends = np.where(pattern, hi[take, None], mid[take, None])
                 rect = np.stack([starts, ends], axis=3).reshape(-1, 4)
                 checked += len(rect)
-                x, y, z = _enclose(fields, chart, rect, target, 1.0 if tighten else np.inf)
+                x, y, z = _enclose(fields, chart, rect, target, 1.0 if tighten else cap)
                 g = np.minimum(z, g[take].repeat(4))
                 a = np.maximum(x, a[take].repeat(4))
                 b = np.minimum(y, b[take].repeat(4))
-    witness = _probe(move, issues, area, angle, probes, allow_poles)
+    witness = _probe(move, issues, area, angle, probes, allow_poles, cap)
     return bind_check(
         move,
         MotionCheck(
@@ -636,6 +663,7 @@ def check_motion(
             area_upper=growth,
             _domain=domain,
             _chart_count=chart_count,
+            max_area_ratio=cap,
         ),
     )
 
