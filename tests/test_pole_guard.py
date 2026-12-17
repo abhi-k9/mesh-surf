@@ -69,3 +69,19 @@ class Checks(unittest.TestCase):
                 for leaf in r.regions_at(f, u, v):
                     self.assertGreaterEqual(a.min_stretch, leaf.stretch_lower)
                     self.assertLessEqual(a.max_stretch, leaf.stretch_upper)
+
+    def test_dormant(self):
+        s = cage()
+        h = s.insert_face_point(1)
+        m = InfluenceField(s, [h]).plan_translation([0, 0, 1e-5])
+        opts = {
+            "allow_poles": True,
+            "split_profiles": True,
+            "min_stretch": 0.95,
+            "max_stretch": 1.05,
+        }
+        r = m.check_motion(**opts)
+        self.assertTrue(r.clear)
+        self.assertEqual(r.boxes_checked, 48)
+        m.apply(guard=r)
+        self.assertFalse(r.covers(m))
