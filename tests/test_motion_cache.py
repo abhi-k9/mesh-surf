@@ -102,3 +102,14 @@ class Checks(unittest.TestCase):
             self.assertEqual(m.check_motion(motion_index=c, **opts), m.check_motion(**opts))
         self.assertEqual(c.coefficient_count, 2)
         self.assertEqual(c.coefficient_hits, 3)
+
+    def test_budgets(self):
+        s = grid()
+        c = MotionIndex(s)
+        m = drag(s, 7)
+        m.check_motion(motion_index=c, tighten=True)
+        for n in (0, 2, 4):
+            before = c.coefficient_hits
+            opts = {"tighten": True, "max_coefficient_boxes": n, "keep_regions": True}
+            self.assertEqual(m.check_motion(motion_index=c, **opts), m.check_motion(**opts))
+            self.assertEqual(c.coefficient_hits - before, n)
