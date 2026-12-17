@@ -2,6 +2,8 @@
 
 import numpy as np
 
+from ._lr import RefinementError
+from ._spatial import count
 from ._sweep_time import clip
 
 
@@ -23,10 +25,11 @@ def box_test(lower, upper, tolerance):
     return lambda lo, hi: np.all(lo <= b) and np.all(hi >= a)
 
 
-def select(index, test):
+def select(index, test, max_candidates):
     """Outward world rounding matches the boxes returned at the leaves."""
     if index.stale:
         raise ValueError("stale collision index")
+    limit = None if max_candidates is None else count(max_candidates, "max_candidates")
     pending = [index._tree]
     hits = []
     while pending:
@@ -36,6 +39,8 @@ def select(index, test):
         if not test(lo, hi):
             continue
         if node.size == 1:
+            if limit is not None and len(hits) >= limit:
+                raise RefinementError("selection exceeds max_candidates")
             hits.append(node.piece.box(index._frame))
         else:
             pending.extend((node.right, node.left))

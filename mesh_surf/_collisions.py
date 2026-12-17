@@ -166,24 +166,32 @@ class CollisionIndex:
         return tuple(p.box(self._frame) for p in self._cells.values())
 
     @checked_range
-    def box_candidates(self, lower, upper, *, tolerance=0.0):
+    def box_candidates(self, lower, upper, *, tolerance=0.0, max_candidates=None):
         """Return native boxes overlapping a closed world-space selection."""
-        return select(self, box_test(lower, upper, distance_option(tolerance, "tolerance")))
+        return select(
+            self, box_test(lower, upper, distance_option(tolerance, "tolerance")), max_candidates
+        )
 
     @checked_range
-    def sphere_candidates(self, center, radius):
+    def sphere_candidates(self, center, radius, *, max_candidates=None):
         """Native boxes meeting a closed world sphere, including tangencies."""
-        return select(self, sphere_test(center, distance_option(radius, "radius")))
+        return select(self, sphere_test(center, distance_option(radius, "radius")), max_candidates)
 
     @checked_range
-    def plane_candidates(self, normal, offset, *, tolerance=0.0):
+    def plane_candidates(self, normal, offset, *, tolerance=0.0, max_candidates=None):
         """Native boxes meeting normal dot X + offset = 0 within tolerance."""
-        return select(self, plane_test(normal, offset, distance_option(tolerance, "tolerance")))
+        return select(
+            self,
+            plane_test(normal, offset, distance_option(tolerance, "tolerance")),
+            max_candidates,
+        )
 
     @checked_range
-    def segment_candidates(self, start, end, *, tolerance=0.0):
+    def segment_candidates(self, start, end, *, tolerance=0.0, max_candidates=None):
         """Native boxes overlapping a segment, padded along each world axis."""
-        return select(self, segment_test(start, end, distance_option(tolerance, "tolerance")))
+        return select(
+            self, segment_test(start, end, distance_option(tolerance, "tolerance")), max_candidates
+        )
 
     def covers(self, surface):
         """Whether the snapshot covers the entire current surface."""

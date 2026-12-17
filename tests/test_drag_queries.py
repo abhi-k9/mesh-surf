@@ -46,3 +46,11 @@ class DragIndexTests(unittest.TestCase):
         self.assertEqual(len(c.segment_candidates([2.5, 2.5, -1], [2.5, 2.5, 1])), 1)
         self.assertFalse(c.segment_candidates([2.5, 2.5, -1], [2.5, 2.5, -0.1]))
         self.assertEqual(len(c.segment_candidates([1, 1, 0], [1, 1, 0])), 4)
+
+    def test_query_cap(self):
+        from mesh_surf import RefinementError
+
+        c = CollisionIndex(grid())
+        self.assertFalse(c.sphere_candidates([0, 0, 10], 1, max_candidates=0))
+        with self.assertRaises(RefinementError):
+            c.plane_candidates([0, 0, 1], 0, max_candidates=2)
