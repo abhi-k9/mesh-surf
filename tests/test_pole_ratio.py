@@ -77,3 +77,18 @@ class Checks(unittest.TestCase):
             self.assertEqual(f.call_count, 1)
         self.assertTrue(r.clear)
         self.assertEqual(r.boxes_checked, 21)
+
+    def test_perturbations(self):
+        from mesh_surf._affine_path import affine_path
+
+        rng = np.random.default_rng(72)
+        for _ in range(50):
+            L = 0.18 * rng.normal(size=(3, 3))
+            D = rng.normal(size=(3, 3))
+            D *= 0.1 / np.linalg.norm(D)
+            a, b, k = affine_path(L, 0.1, 1.0e-11, aspect=True)
+            samples = np.eye(3) + np.linspace(0, 1, 97)[:, None, None] * (L + D)
+            values = np.linalg.svd(samples, compute_uv=False)
+            self.assertGreaterEqual(values[:, 2].min(), a)
+            self.assertLessEqual(values[:, 0].max(), b)
+            self.assertLessEqual((values[:, 0] / values[:, 2]).max(), k)
