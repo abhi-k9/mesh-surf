@@ -142,6 +142,10 @@ the **unsigned** area ratio over the drag. For example, a unit square
 lifted into the plane z = u keeps projected ratio 1 while its actual
 area grows by a factor of √2. A positive `area_lower` also bounds the
 unsigned ratio from below. Infinite bounds indicate unresolved geometry.
+Panel checks use the incident cell directly, even at repeated knots.
+For degrees up to five in each axis the checker can also restrict the
+rational normal polynomial to a subrectangle to tighten a loose bound.
+Higher degrees use derivative intervals without building product nets.
 These are numerical enclosures with roundoff margins.
 
 Pass `max_area_ratio=1.1` to `check_motion` or `limit_motion` to cap area
