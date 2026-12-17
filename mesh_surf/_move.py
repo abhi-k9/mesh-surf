@@ -291,6 +291,7 @@ class PointMove:
         tighten=False,
         motion_index=None,
         keep_regions=False,
+        min_depth=0,
     ):
         """Enclose normal turn and projected area on affected windows.
 
@@ -312,6 +313,7 @@ class PointMove:
             tighten=tighten,
             motion_index=motion_index,
             keep_regions=keep_regions,
+            min_depth=min_depth,
         )
 
     def limit_motion(self, *, steps=8, **options):

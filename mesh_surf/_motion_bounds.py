@@ -384,6 +384,7 @@ def check_motion(
     tighten=False,
     motion_index=None,
     keep_regions=False,
+    min_depth=0,
     _remaining=None,
 ):
     if not isinstance(keep_regions, (bool, np.bool_)):
@@ -403,6 +404,9 @@ def check_motion(
         raise TypeError("allow_poles must be boolean")
     probes = count(max_probes, "max_probes")
     depth = count(max_depth, "max_depth")
+    minimum = count(min_depth, "min_depth")
+    if minimum > depth:
+        raise ValueError("min_depth exceeds max_depth")
     budget = count(max_boxes, "max_boxes")
     if budget == 0:
         raise ValueError("max_boxes must be positive")
@@ -534,7 +538,11 @@ def check_motion(
                     failed = (a <= area) | (b > angle)
                 lo, hi = rect[:, ::2], rect[:, 1::2]
                 mid = lo * 0.5 + hi * 0.5
-                split = failed & (level < depth) & ((lo < mid) & (mid < hi)).all(axis=1)
+                split = (
+                    (failed | (level < minimum))
+                    & (level < depth)
+                    & ((lo < mid) & (mid < hi)).all(axis=1)
+                )
                 take = np.flatnonzero(split)
                 room = (budget - checked) // 4
                 if len(take) > room:

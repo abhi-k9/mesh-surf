@@ -89,3 +89,13 @@ class Checks(unittest.TestCase):
         for site in ((0, 0), (7, 0, 0), (0, np.nan, 0)):
             with self.assertRaises(ValueError):
                 r.regions_at(*site)
+
+    def test_resolution(self):
+        m = InfluenceField(grid(2), [0]).plan_translation([0, 0, 0.01])
+        r = m.check_motion(keep_regions=True, min_depth=2, max_depth=2)
+        self.assertEqual(len(r.regions), 16)
+        self.assertEqual(r.boxes_checked, 21)
+        self.assertTrue(r.clear)
+        self.assertLessEqual(r.angle_upper, m.check_motion().angle_upper)
+        with self.assertRaises(ValueError):
+            m.check_motion(min_depth=1)
