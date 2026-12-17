@@ -40,3 +40,9 @@ def skew(n):
     x, y, z = n.T
     zero = np.zeros_like(x)
     return np.stack((zero, z, -y, -z, zero, x, y, -x, zero), axis=1).reshape(-1, 3, 3)
+
+
+def dilation(matrices, base):
+    """Represent a shared scale separately from nonuniform motion."""
+    weights = np.sum(base * base, axis=(1, 2))
+    return float(np.median(np.sum(matrices * base, axis=(1, 2)) / weights))
