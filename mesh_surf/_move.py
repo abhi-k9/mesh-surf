@@ -290,13 +290,15 @@ class PointMove:
         split_profiles=False,
         tighten=False,
         motion_index=None,
+        keep_regions=False,
+        min_depth=0,
     ):
         """Enclose normal turn and projected area on affected windows.
 
         Set split_profiles to start at active compact knot spans when
         they fit max_boxes. Adaptive depth then counts further splits.
         With tighten, try additional analytic bounds even on passing
-        cells. Only unconfirmed cells can trigger spatial subdivision.
+        cells. Use min_depth for extra splits and keep_regions for leaf bounds.
         """
         return check_motion(
             self,
@@ -310,6 +312,8 @@ class PointMove:
             split_profiles,
             tighten=tighten,
             motion_index=motion_index,
+            keep_regions=keep_regions,
+            min_depth=min_depth,
         )
 
     def limit_motion(self, *, steps=8, **options):

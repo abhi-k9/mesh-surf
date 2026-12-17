@@ -126,6 +126,17 @@ Inspect `move.frame(*site, side="++")` to evaluate the proposed position, tangen
 
 Use `check = move.check_motion()` to enclose the full drag over affected cells. `area_lower` bounds the signed projected area ratio from below. A clear check establishes positive projected area and bounds normal rotation by `angle_upper` radians. An inconclusive check can reflect wide numerical intervals or a singular initial parametrization. These local tests cannot exclude distant self-intersections.
 
+To check a common translation, create a preview with
+`move = field.plan_translation(xyz)` from a nonempty `InfluenceField`.
+Call `report = move.check_motion(keep_regions=True, max_depth=3)`.
+Each leaf in `report.regions` encloses the whole drag in its UV rectangle.
+`report.regions_at(*site)` includes all incident leaves at a shared knot.
+Outside the affected cover it returns an empty tuple. On a mesh, supply
+the chart before u and v. Set `min_depth` up to `max_depth` to request
+extra splits for display. The box budget can limit their resolution.
+Unexamined windows carry infinite bounds. Use `move.apply(guard=report)`
+only when the check clears. Rebuild the field after committing.
+
 For a cubic mesh, `move.check_motion(allow_poles=True)` permits the built-in zero partials at a pole while checking orientation and rotation throughout the incident sectors. The projected area ratio applies away from the pole. `move.fold_sample(*site, allow_poles=True)` at the pole measures the ratio of the leading spoke frames. Different approach paths can have different area ratios. Check the whole drag before committing.
 
 On a cage with local handles, `split_profiles=True` starts motion checks at active profile knots. The initial spans count toward `max_boxes`. Further subdivision uses `max_depth`. Inspect `profile_boxes_added` for the extra initial work and `profile_windows_skipped` for windows whose replacement covers exceeded the budget. A skipped window still gets checked as a whole. See the [nested edit audit](research/connected-cages/nested.md).
@@ -138,7 +149,7 @@ of a collision search. The index retains one source partition and one
 trial field. Inspect `cell_count` or call `clear()` to release the fields.
 Like a collision index, it expires on any edit.
 
-For a tighter estimate on a passing drag, use `move.check_motion(tighten=True)`. This spends more computation per box on analytic bounds even after the design limits are met. Only unconfirmed boxes can trigger further subdivision. The angular limit is still measured in radians.
+For a tighter estimate on a passing drag, use `move.check_motion(tighten=True)`. This spends more computation per box on analytic bounds even after the design limits are met. By default, only unconfirmed boxes trigger subdivision. The angular limit is still measured in radians.
 
 Pass `guard=check` to `move.apply` to require a clear result for exactly this preview. Use `max_depth` and `max_boxes` in the check to refine uncertain regions, and `max_probes` to seek a reproducible `witness`. A failed guard leaves the cage untouched. Guarding is optional.
 

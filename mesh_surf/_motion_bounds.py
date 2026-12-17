@@ -81,7 +81,7 @@ def swept(u, v, du, dv, *, target=0.0):
 
 @dataclass(frozen=True)
 class MotionIssue:
-    """One rectangle where at least one requested bound remains unconfirmed."""
+    """Bounds on one terminal rectangle. Only unresolved ones appear in issues."""
 
     chart: int | None
     bounds: Cell
@@ -119,7 +119,37 @@ class MotionCheck:
     profile_boxes_added: int = 0
     profile_windows_skipped: int = 0
     tighten: bool = False
+    regions: tuple[MotionIssue, ...] | None = None
+    _chart_count: int = field(default=0, repr=False)
+    _domain: Cell | None = field(default=None, repr=False)
     _plan: object = field(init=False, default=None, repr=False, compare=False)
+
+    def regions_at(self, *site):
+        """Return incident closed leaves, including both sides of a knot."""
+        if self.regions is None:
+            raise ValueError("request keep_regions=True when checking motion")
+        if len(site) == 2 and not self._chart_count:
+            chart = None
+        elif len(site) == 3:
+            chart = count(site[0], "chart")
+            if chart >= self._chart_count:
+                raise ValueError("invalid chart for this motion")
+        else:
+            raise ValueError("expected u, v and an optional leading chart")
+        u, v = site[-2:]
+        if any(np.ndim(x) or np.iscomplexobj(x) for x in (u, v)):
+            raise ValueError("expected real scalar coordinates")
+        u, v = float(u), float(v)
+        a, b, c, d = self._domain or (0, 1, 0, 1)
+        if not (a <= u <= b and c <= v <= d):
+            raise ValueError("site outside motion domain")
+        return tuple(
+            r
+            for r in self.regions
+            if r.chart == chart
+            and r.bounds.u0 <= u <= r.bounds.u1
+            and r.bounds.v0 <= v <= r.bounds.v1
+        )
 
     def covers(self, move):
         """True only for the same still-current preview."""
@@ -353,8 +383,15 @@ def check_motion(
     *,
     tighten=False,
     motion_index=None,
+    keep_regions=False,
+    min_depth=0,
     _remaining=None,
 ):
+    if not isinstance(keep_regions, (bool, np.bool_)):
+        raise TypeError("keep_regions must be boolean")
+    regions = [] if keep_regions else None
+    domain = getattr(move._owner, "domain", None) if keep_regions else None
+    chart_count = len(move._owner._topology.faces) if keep_regions and domain is None else 0
     if motion_index is not None:
         if not isinstance(motion_index, MotionIndex):
             raise TypeError("expected a MotionIndex")
@@ -367,6 +404,9 @@ def check_motion(
         raise TypeError("allow_poles must be boolean")
     probes = count(max_probes, "max_probes")
     depth = count(max_depth, "max_depth")
+    minimum = count(min_depth, "min_depth")
+    if minimum > depth:
+        raise ValueError("min_depth exceeds max_depth")
     budget = count(max_boxes, "max_boxes")
     if budget == 0:
         raise ValueError("max_boxes must be positive")
@@ -387,6 +427,9 @@ def check_motion(
                 allow_poles=allow_poles,
                 split_profiles=split_profiles,
                 tighten=tighten,
+                _domain=domain,
+                _chart_count=chart_count,
+                regions=() if keep_regions else None,
             ),
         )
     if len(windows) > budget:
@@ -404,6 +447,9 @@ def check_motion(
                 allow_poles=allow_poles,
                 split_profiles=split_profiles,
                 tighten=tighten,
+                _domain=domain,
+                _chart_count=chart_count,
+                regions=issues if keep_regions else None,
             ),
         )
     groups = {}
@@ -492,9 +538,15 @@ def check_motion(
                     failed = (a <= area) | (b > angle)
                 lo, hi = rect[:, ::2], rect[:, 1::2]
                 mid = lo * 0.5 + hi * 0.5
-                split = failed & (level < depth) & ((lo < mid) & (mid < hi)).all(axis=1)
+                split = (
+                    (failed | (level < minimum))
+                    & (level < depth)
+                    & ((lo < mid) & (mid < hi)).all(axis=1)
+                )
                 take = np.flatnonzero(split)
                 room = (budget - checked) // 4
+                if level < minimum and len(take) > room:
+                    take = take[np.argsort(~failed[take], kind="stable")]
                 if len(take) > room:
                     limited = True
                     split[take[room:]] = False
@@ -502,15 +554,17 @@ def check_motion(
                 done = np.logical_not(split)
                 lower = min(lower, float(a[done].min(initial=1.0)))
                 upper = max(upper, float(b[done].max(initial=0.0)))
-                for j in np.flatnonzero(failed & done):
-                    issues.append(
-                        MotionIssue(
-                            None if chart == -1 else chart,
-                            Cell(*map(float, rect[j])),
-                            float(a[j]),
-                            float(b[j]),
-                        )
+                for j in np.flatnonzero(done if keep_regions else (failed & done)):
+                    leaf = MotionIssue(
+                        None if chart == -1 else chart,
+                        Cell(*map(float, rect[j])),
+                        float(a[j]),
+                        float(b[j]),
                     )
+                    if failed[j]:
+                        issues.append(leaf)
+                    if keep_regions:
+                        regions.append(leaf)
                 if not len(take):
                     break
                 pattern = np.array([[0, 0], [0, 1], [1, 0], [1, 1]], bool)
@@ -538,6 +592,9 @@ def check_motion(
             profile_added,
             profile_skipped,
             tighten,
+            tuple(regions) if keep_regions else None,
+            _domain=domain,
+            _chart_count=chart_count,
         ),
     )
 
