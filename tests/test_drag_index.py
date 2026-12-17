@@ -138,3 +138,13 @@ class DragIndexTests(unittest.TestCase):
         self.assertTrue(0.47 < limited.fraction < 0.49)
         limited.apply()
         self.assertTrue(c.stale)
+
+    def test_single_support(self):
+        from unittest.mock import patch
+
+        s = nested()
+        c = CollisionIndex(s)
+        m = drag(s, 6)
+        with patch.object(type(m), "affected_windows", wraps=m.affected_windows) as calls:
+            m.check_collisions(affected_only=True, self_index=c)
+        self.assertEqual(calls.call_count, 1)

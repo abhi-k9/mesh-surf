@@ -169,7 +169,7 @@ def _indexed_pairs(move, frame, tol, index):
         for d in move._owner._in_cell.get(key, ())
     )
     parts, fixed = _partition(
-        sweeps(move, frame, local=True, snapshot=index._cells if stable else None)
+        sweeps(move, frame, local=True, snapshot=index._cells if stable else None, support=support)
     )
     if not parts:
         return
