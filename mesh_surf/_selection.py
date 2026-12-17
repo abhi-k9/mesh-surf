@@ -127,11 +127,17 @@ class TranslationSites:
         # J = a bᵀ - b aᵀ maps a translation to an area-vector change.
         return np.sum(n * a, axis=-1, keepdims=True) * b - np.sum(n * b, axis=-1, keepdims=True) * a
 
+    @property
+    def area_vector_jacobian(self):
+        """Constant derivative of the area vector in starting area units."""
+        self._field._check()
+        n, g = self._normal, self._gradient
+        return n[..., :, None] * g[..., None, :] - g[..., :, None] * n[..., None, :]
+
     def normal_jacobian(self, translation):
         """Derivative of endpoint normal with respect to XYZ translation."""
         r = self.response(translation)
-        n, g = self._normal, self._gradient
-        skew = n[..., :, None] * g[..., None, :] - g[..., :, None] * n[..., None, :]
+        skew = self.area_vector_jacobian
         # Orthogonal projection onto the new tangent plane differentiates
         # normalization. Candidate axes broadcast against the site grid.
         radial = np.sum(r.normal[..., :, None] * skew, axis=-2)
@@ -141,11 +147,12 @@ class TranslationSites:
 
     def area_hessian(self, translation):
         """Second derivative of the endpoint area ratio, in inverse length squared."""
-        n, g = self._normal, self._gradient
         jacobian = self.normal_jacobian(translation)
         # Hessian = Jᵀ times the derivative of the unit area vector.
-        skew = n[..., :, None] * g[..., None, :] - g[..., :, None] * n[..., None, :]
-        h = skew.swapaxes(-1, -2) @ jacobian
+        with np.errstate(over="ignore", invalid="ignore"):
+            h = self.area_vector_jacobian.swapaxes(-1, -2) @ jacobian
+        if not np.isfinite(h).all():
+            raise ValueError("area Hessian exceeds floating-point range")
         return 0.5 * h + 0.5 * h.swapaxes(-1, -2)
 
     def normal_change(self, translation):

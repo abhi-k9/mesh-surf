@@ -74,3 +74,11 @@ class Checks(unittest.TestCase):
         tangent = [-0.8, 0, 0.6]
         np.testing.assert_allclose(p.area_hessian(d), np.outer(tangent, tangent))
         np.testing.assert_allclose(p.area_hessian([d, d]).shape, (2, 3, 3))
+
+    def test_skew(self):
+        p = self.plane()
+        j = p.area_vector_jacobian
+        np.testing.assert_array_equal(j, -j.T)
+        d = np.array([0.1, 0.4, 0.23])
+        r = p.response(d)
+        np.testing.assert_allclose(j @ d + [0, 0, 1], r.normal * r.area_ratio)
