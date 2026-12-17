@@ -143,7 +143,7 @@ def clearance(
             if self_query and shared_boundary(a.start, b.start, topology_only=True) is not None:
                 continue
         checked += 1
-        lb = max(lb, path_distance(a, b))
+        lb = max(lb, path_distance(a, b, cutoff=upper - target))
         if upper - lb <= target:
             lower = min(lower, lb)
             continue

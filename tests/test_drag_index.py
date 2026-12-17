@@ -305,3 +305,14 @@ class DragIndexTests(unittest.TestCase):
         for d in (-1, float("nan")):
             with self.assertRaises(ValueError):
                 r.above(d)
+
+    def test_cheap_distance_cutoff(self):
+        from unittest.mock import patch
+
+        from mesh_surf._sweep import sweeps
+        from mesh_surf._sweep_time import path_distance
+
+        s = grid()
+        cells = list(sweeps(drag(s), s._origin))
+        with patch("mesh_surf._sweep_time._supports", side_effect=AssertionError):
+            self.assertGreater(path_distance(cells[0], cells[-1], cutoff=1), 1)
