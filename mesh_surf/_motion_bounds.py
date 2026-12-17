@@ -120,6 +120,7 @@ class MotionCheck:
     profile_windows_skipped: int = 0
     tighten: bool = False
     regions: tuple[MotionIssue, ...] | None = None
+    _chart_count: int = field(default=0, repr=False)
     _domain: Cell | None = field(default=None, repr=False)
     _plan: object = field(init=False, default=None, repr=False, compare=False)
 
@@ -127,10 +128,12 @@ class MotionCheck:
         """Return incident closed leaves, including both sides of a knot."""
         if self.regions is None:
             raise ValueError("request keep_regions=True when checking motion")
-        if len(site) == 2:
+        if len(site) == 2 and not self._chart_count:
             chart = None
         elif len(site) == 3:
             chart = count(site[0], "chart")
+            if chart >= self._chart_count:
+                raise ValueError("invalid chart for this motion")
         else:
             raise ValueError("expected u, v and an optional leading chart")
         u, v = site[-2:]
@@ -387,6 +390,7 @@ def check_motion(
         raise TypeError("keep_regions must be boolean")
     regions = [] if keep_regions else None
     domain = getattr(move._owner, "domain", None) if keep_regions else None
+    chart_count = len(move._owner._topology.faces) if keep_regions and domain is None else 0
     if motion_index is not None:
         if not isinstance(motion_index, MotionIndex):
             raise TypeError("expected a MotionIndex")
@@ -420,6 +424,7 @@ def check_motion(
                 split_profiles=split_profiles,
                 tighten=tighten,
                 _domain=domain,
+                _chart_count=chart_count,
                 regions=() if keep_regions else None,
             ),
         )
@@ -439,6 +444,7 @@ def check_motion(
                 split_profiles=split_profiles,
                 tighten=tighten,
                 _domain=domain,
+                _chart_count=chart_count,
                 regions=issues if keep_regions else None,
             ),
         )
@@ -578,6 +584,7 @@ def check_motion(
             tighten,
             tuple(regions) if keep_regions else None,
             _domain=domain,
+            _chart_count=chart_count,
         ),
     )
 

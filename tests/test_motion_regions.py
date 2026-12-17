@@ -77,3 +77,15 @@ class Checks(unittest.TestCase):
         self.assertEqual(r.regions_at(-2.5, 5), r.regions)
         with self.assertRaises(ValueError):
             r.regions_at(0, 0)
+
+    def test_chart(self):
+        r = (
+            InfluenceField(nested(), [6])
+            .plan_translation([0, 0, 0.001])
+            .check_motion(keep_regions=True)
+        )
+        self.assertTrue(r.regions_at(4, 1, 1))
+        self.assertEqual(r.regions_at(0, 1, 1), ())
+        for site in ((0, 0), (7, 0, 0), (0, np.nan, 0)):
+            with self.assertRaises(ValueError):
+                r.regions_at(*site)
