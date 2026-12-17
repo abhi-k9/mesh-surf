@@ -39,3 +39,16 @@ class DragIndexTests(unittest.TestCase):
         self.assertTrue(any(p.start is p.end for p in selected))
         self.assertEqual({p.source.chart for p in selected}, {4, 5, 6})
         self.assertEqual(sum(p.start is not p.end for p in selected), 3)
+
+    def test_local_self(self):
+        for s, ids in [(grid(), (0, 7)), (nested(), (5, 6))]:
+            c = CollisionIndex(s)
+            for h in ids:
+                m = drag(s, h, 1e-7)
+                for flag in (True, False):
+                    opts = {"affected_only": True, "include_neighbors": flag, "tolerance": 1e-12}
+                    a = m.check_collisions(**opts)
+                    b = m.check_collisions(self_index=c, **opts)
+                    self.assertEqual(a.clear, b.clear)
+                    self.assertEqual(a.pairs_checked, b.pairs_checked)
+                    self.assertTrue(b.covers(m))

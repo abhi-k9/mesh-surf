@@ -13,6 +13,7 @@ from ._collision_witness import CollisionWitness, closest
 from ._intersect import _candidates, _Tree
 from ._motion import bind_check, preview
 from ._spatial import SurfaceBox, cage_bounds, common_frame, count, roots, selection
+from ._support import WindowIndex, sector
 from ._sweep import Sweep, checked_range, sweeps
 from ._sweep_time import clip, times, witness_support
 
@@ -149,7 +150,30 @@ class CollisionIndex:
         return self._surface._revision is not self._revision
 
 
-def _pairs(move, frame, tol, affected_only, against, partner, index):
+def _indexed_pairs(move, frame, tol, index):
+    """Rebuild touched sectors and query the stationary tree for all others."""
+    support = WindowIndex(move._owner, move.affected_windows())
+    parts, fixed = _partition(sweeps(move, frame, local=True))
+    if not parts:
+        return
+    tree = _Tree(parts)
+    yield from _candidates(tree, tree, tol)
+    if fixed:
+        yield from _candidates(tree, _Tree(fixed), tol)
+    cache = {}
+    for a, b in _candidates(tree, index._tree, tol):
+        f = b.source.chart
+        replaced = (
+            support.touches(None, b.cell) if f is None else sector(f, b.cell) in support.sectors
+        )
+        if not replaced:
+            yield a, index._local(b, cache)
+
+
+def _pairs(move, frame, tol, affected_only, against, partner, index, self_index):
+    if self_index is not None:
+        yield from _indexed_pairs(move, frame, tol, self_index)
+        return
     if against is not None:
         if move.stale or (partner is not None and partner.stale):
             raise ValueError("stale point move")
@@ -235,6 +259,7 @@ def check_collisions(
     partner=None,
     include_neighbors=False,
     time_depth=0,
+    self_index=None,
 ):
     tol = distance_option(tolerance, "tolerance")
     budget = count(max_pairs, "max_pairs")
@@ -249,6 +274,13 @@ def check_collisions(
     time_depth = count(time_depth, "time_depth")
     if time_depth and not include_neighbors:
         raise ValueError("time_depth requires include_neighbors")
+    if self_index is not None:
+        if not isinstance(self_index, CollisionIndex):
+            raise TypeError("expected a CollisionIndex for self_index")
+        if not affected_only or against is not None:
+            raise ValueError("self_index requires an affected_only self query")
+        if not self_index.covers(move._owner):
+            raise ValueError("self_index must cover the entire current surface")
     limit = count(max_probes, "max_probes")
     probes = 0
     witnesses = []
@@ -280,7 +312,7 @@ def check_collisions(
             ),
         )
 
-    for a, b in _pairs(move, frame, tol, affected_only, against, partner, index):
+    for a, b in _pairs(move, frame, tol, affected_only, against, partner, index, self_index):
         if (
             against is None
             and not include_neighbors
