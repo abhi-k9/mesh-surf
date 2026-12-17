@@ -140,10 +140,16 @@ def _cubic_box(group, box):
 
 @dataclass
 class _CoefficientBudget:
+    limit: int | None
     used: int = 0
+    skipped: int = 0
 
     def take(self):
+        if self.used == self.limit:
+            self.skipped += 1
+            return False
         self.used += 1
+        return True
 
 
 @dataclass
@@ -187,7 +193,8 @@ def _cubic_bounds(surface, delta, fields, chart, rect, estimates, failed, allow_
             # support band stays strictly away from the singular site.
             hits &= (rect[:, u] != u) | (rect[:, 2 + v] != v)
         for i in np.flatnonzero(hits):
-            estimates.budget.take()
+            if not estimates.budget.take():
+                continue
             box = Cell(*rect[i])
             parts = []
             for q, f in zip((surface, delta), fields, strict=True):
@@ -220,7 +227,8 @@ def _panel_pairs(fields):
 
 def _panel_bounds(pairs, indices, rect, estimates, failed):
     for i in np.flatnonzero(failed):
-        estimates.budget.take()
+        if not estimates.budget.take():
+            continue
         root, base, delta = pairs[indices[i]]
         parent = Cell(*root)
         child = Cell(*rect[i])
@@ -399,6 +407,7 @@ def check_motion(
     min_stretch=None,
     max_stretch=None,
     max_anisotropy=None,
+    max_coefficient_boxes=None,
     _remaining=None,
 ):
     if not isinstance(keep_regions, (bool, np.bool_)):
@@ -416,6 +425,11 @@ def check_motion(
         raise TypeError("split_profiles must be boolean")
     if not isinstance(allow_poles, (bool, np.bool_)):
         raise TypeError("allow_poles must be boolean")
+    coefficients = _CoefficientBudget(
+        None
+        if max_coefficient_boxes is None
+        else count(max_coefficient_boxes, "max_coefficient_boxes")
+    )
     probes = count(max_probes, "max_probes")
     depth = count(max_depth, "max_depth")
     minimum = count(min_depth, "min_depth")
@@ -552,7 +566,6 @@ def check_motion(
     target = 0.0 if tighten else angle
     growth_target = 1.0 if tighten else cap
     checked = len(windows)
-    coefficients = _CoefficientBudget()
     profile_added = profile_skipped = 0
     limited = False
     with np.errstate(all="ignore"):
@@ -684,6 +697,7 @@ def check_motion(
             tighten,
             tuple(regions) if keep_regions else None,
             coefficient_boxes=coefficients.used,
+            coefficient_boxes_skipped=coefficients.skipped,
             probes_checked=probe_budget.used,
             area_upper=growth,
             stretch_lower=shortest,

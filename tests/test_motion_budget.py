@@ -16,3 +16,20 @@ class Checks(unittest.TestCase):
         self.assertEqual(r.coefficient_boxes, 4)
         self.assertEqual(r.boxes_checked, 4)
         self.assertEqual(m.check_motion(max_boxes=1).coefficient_boxes, 0)
+
+    def test_cap(self):
+        from unittest.mock import patch
+
+        from mesh_surf._motion_bounds import relative_bound
+
+        m = drag(grid(), 7)
+        for n in (0, 1, 4, 5):
+            with patch("mesh_surf._motion_bounds.relative_bound", wraps=relative_bound) as call:
+                r = m.check_motion(tighten=True, max_coefficient_boxes=n)
+            self.assertEqual(call.call_count, min(4, n))
+            self.assertEqual(r.coefficient_boxes, call.call_count)
+            self.assertEqual(r.coefficient_boxes_skipped, 4 - call.call_count)
+            self.assertTrue(r.clear)
+        for bad in (-1, 1.5):
+            with self.assertRaisesRegex(ValueError, "max_coefficient_boxes"):
+                m.scaled(0).check_motion(max_coefficient_boxes=bad)
