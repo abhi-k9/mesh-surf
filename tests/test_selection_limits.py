@@ -88,3 +88,16 @@ class Checks(unittest.TestCase):
         self.assertEqual(r.fraction, 0)
         self.assertTrue(r.check.covers(r.move))
         self.assertEqual(r.move.motions, ())
+
+    def test_random(self):
+        p = self.plane()
+        d = np.random.default_rng(19).normal(size=(120, 3))
+        limits = {"min_area_ratio": 0.35, "max_area_ratio": 1.3, "max_angle": 0.45}
+        lim = p.limits(d, **limits)
+
+        def allowed(t):
+            r = p.response(t[:, None] * d)
+            return (r.projected_area_ratio > 0.35) & (r.area_ratio <= 1.3) & (r.angle <= 0.45)
+
+        self.assertTrue(allowed(lim.fraction * 0.9999999).all())
+        self.assertFalse(allowed(lim.fraction * 1.0000001)[lim.fraction < 1].any())

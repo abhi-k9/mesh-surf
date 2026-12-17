@@ -238,6 +238,18 @@ apparently regular reversed endpoint. At a collapse or an unresolved
 minimum, `max_angle` is infinite. The sampled maxima and minima do
 not cover the UV gaps between sites.
 
+To explore possible directions, use `sites.limits(d, max_angle=0.2,
+min_area_ratio=0.8, max_area_ratio=1.1)`. Each site returns a boundary
+fraction and a reason. The projected area floor is strict. A boundary
+may itself be singular. `sites.limiting_fraction(d, **limits)` takes the
+minimum over the grid, separately for each candidate translation.
+
+For a single translation, `sites.limit_motion(d, **limits)` uses the
+sampled boundary to suggest the first shorter trial if the full move
+fails. Each accepted trial passes the whole-region check on its own
+rounded controls. The returned fraction is relative to the full plan.
+Use `limited.apply()` on the returned result to commit its guarded move.
+
 For fitting, `sites.area_gradient(d)` and `sites.normal_jacobian(d)`
 differentiate the endpoint area ratio and normal with respect to the
 shared translation in model units. `sites.area_hessian(d)` returns a
