@@ -58,3 +58,13 @@ class Checks(unittest.TestCase):
             r = m.check_motion(min_depth=2, max_depth=2, tighten=True)
         self.assertEqual(f.call_count, r.boxes_checked)
         self.assertTrue(r.clear)
+
+    def test_high(self):
+        from unittest.mock import patch
+
+        u, v = np.mgrid[0:7, 0:4]
+        s = SplinePanel(np.stack((u, v, u * v * 0.01), axis=-1), degree=(6, 3))
+        m = InfluenceField(s, [5]).plan_translation([0, 0, 0.001])
+        with patch("mesh_surf._motion_bounds.relative_bound", side_effect=AssertionError):
+            r = m.check_motion(tighten=True)
+        self.assertTrue(r.clear)
