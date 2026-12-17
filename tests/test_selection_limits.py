@@ -22,3 +22,10 @@ class Checks(unittest.TestCase):
         p = self.plane()
         np.testing.assert_allclose(p.projected_limit(ds, min_area_ratio=0.25), [0.75, 0.375, 1, 1])
         self.assertAlmostEqual(p.projected_limit(ds[1]), 0.5)
+
+    def test_angular(self):
+        p = self.plane()
+        self.assertAlmostEqual(p.angle_limit([-1, 0, 2], max_angle=np.pi / 4), 1 / 3)
+        self.assertEqual(p.angle_limit([-2, 0, 0]), 0.5)
+        self.assertEqual(p.angle_limit([-2, 0, 0], max_angle=0), 0.5)
+        self.assertEqual(p.angle_limit([0, 0, 1], max_angle=0), 0)

@@ -106,6 +106,11 @@ class TranslationSites:
         p, _ = self._rates(translation)
         return _projected(p, area)
 
+    def angle_limit(self, translation, *, max_angle=np.pi / 2):
+        """First angular threshold, capped at loss of positive projection."""
+        angle, _, _ = motion_limits(max_angle, 0, None)
+        return _angular(*self._rates(translation), angle)
+
     def extrema(self, translation):
         """Extrema at each prepared site, including intermediate collapses."""
         p, q = self._rates(translation)
@@ -204,3 +209,16 @@ class TranslationSites:
 def _projected(p, area):
     with np.errstate(over="ignore"):
         return np.minimum(1, (1 - area) / np.where(p < 0, -p, 1 - area))
+
+
+def _angular(p, q, angle):
+    if angle == np.pi / 2:
+        return _projected(p, 0)
+    if angle == 0:
+        return np.where(q > 0, 0.0, _projected(p, 0))
+    s, c = np.sin(angle), np.cos(angle)
+    # t q cos(angle) <= (1+t p) sin(angle).
+    scale = np.maximum(1, np.maximum(abs(p), q))
+    lhs = (q / scale) * c - (p / scale) * s
+    rhs = s / scale
+    return np.where(lhs > rhs, rhs / np.where(lhs > rhs, lhs, 1), 1.0)
