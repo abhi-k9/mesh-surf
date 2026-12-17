@@ -43,3 +43,17 @@ class Checks(unittest.TestCase):
         lim = self.plane().limits(ds, min_area_ratio=0.2, max_angle=np.pi / 4, max_area_ratio=1.5)
         np.testing.assert_array_equal(lim.reason, ["area", "angle", "growth", "full"])
         np.testing.assert_allclose(lim.fraction, [0.8, 1 / 3, 0.5, 1])
+
+    def test_reduce(self):
+        f = InfluenceField(grid(), [7])
+        ds = np.ones((3, 2, 3))
+        for sites in (
+            f.translation_sites([[0.11], [0.35]], [0.13, 0.17]),
+            f.translation_sites([], []),
+            self.plane(),
+        ):
+            result = sites.limiting_fraction(ds, max_angle=0.15)
+            self.assertEqual(result.shape, (3, 2))
+            self.assertEqual(
+                result[0, 0], np.min(sites.limits(ds[0, 0], max_angle=0.15).fraction, initial=1.0)
+            )

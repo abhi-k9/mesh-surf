@@ -143,6 +143,12 @@ class TranslationSites:
         )
         return TranslationLimits(fraction, reason)
 
+    def limiting_fraction(self, translation, **limits):
+        """Reduce over only the site axes. An empty grid gives no restriction."""
+        f = self.limits(translation, **limits).fraction
+        axes = tuple(range(f.ndim - len(self.shape), f.ndim))
+        return np.min(f, axis=axes, initial=1.0)
+
     def extrema(self, translation):
         """Extrema at each prepared site, including intermediate collapses."""
         p, q = self._rates(translation)
