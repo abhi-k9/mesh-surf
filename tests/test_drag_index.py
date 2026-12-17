@@ -258,3 +258,10 @@ class DragIndexTests(unittest.TestCase):
         b = m.limit_collisions(against=CollisionIndex(t))
         self.assertEqual(a.fraction, b.fraction)
         self.assertTrue(0.49 < b.fraction < 0.5)
+
+    def test_stale_clearance_partner(self):
+        s, t = grid(), grid()
+        p = drag(t)
+        drag(t).apply()
+        with self.assertRaisesRegex(ValueError, "stale"):
+            drag(s).clearance(p, max_pairs=0)

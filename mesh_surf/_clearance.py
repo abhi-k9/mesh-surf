@@ -46,6 +46,8 @@ def clearance(move, other, partner, max_pairs, max_depth, max_gap):
     depth = count(max_depth, "max_depth")
     target = distance_option(max_gap, "max_gap")
     other, index, frame = resolve_target(move, other)
+    if partner is not None and partner.stale:
+        raise ValueError("stale point move")
     self_query = other is None
     budget = count(max_pairs, "max_pairs")
     first = _Tree(list(sweeps(move, frame)))
