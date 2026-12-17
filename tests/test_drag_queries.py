@@ -70,3 +70,27 @@ class DragIndexTests(unittest.TestCase):
         self.assertEqual(len(c.segment_candidates(p, p)), 4)
         self.assertEqual(len(c.plane_candidates([0, 0, 1], -2)), 4)
         self.assertFalse(c.sphere_candidates([x + 1, 1, 3], 0.9))
+
+    def test_selection_and_staleness(self):
+        if __package__:
+            from .test_nested import nested
+        else:
+            from test_nested import nested
+        s = nested()
+        c = CollisionIndex(s, charts=[4])
+        a = [1, 1, 1]
+        self.assertEqual({b.chart for b in c.sphere_candidates(a, 10)}, {4})
+        with self.assertRaises(ValueError):
+            c.box_candidates(a, [0, 0, 0])
+        for p in ([1, 2], [1, 2, np.inf], [1, 2, 1j]):
+            with self.assertRaises(ValueError):
+                c.sphere_candidates(p, 1)
+        s.insert_face_point(1)
+        for method, args in (
+            (c.box_candidates, (a, a)),
+            (c.segment_candidates, (a, a)),
+            (c.sphere_candidates, (a, 1)),
+            (c.plane_candidates, (a, 0)),
+        ):
+            with self.assertRaisesRegex(ValueError, "stale"):
+                method(*args)
