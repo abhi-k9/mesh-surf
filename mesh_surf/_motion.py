@@ -96,18 +96,14 @@ def orientation_vectors(surface, args, side, allow_poles):
 
 def fold_sample(move, args, side, allow_poles=False):
     """Minimize the quadratic projected Jacobian along each control segment."""
-    a, b = orientation_vectors(move._owner, args, side, allow_poles)
-    c, d = orientation_vectors(displacement(move), args, side, allow_poles)
     with np.errstate(all="ignore"):
-        sx, sy = (np.max(abs(x), axis=-1, keepdims=True) for x in (a, b))
-        a, b = a / sx, b / sy
-        u, v = c / sx, d / sy
-        n = np.cross(a, b)
-        squared = np.sum(n * n, axis=-1)
-        if not np.all(squared > (64 * np.finfo(float).eps) ** 2):
-            raise ValueError("singular initial tangent frame")
-        linear = np.sum(n * (np.cross(u, b) + np.cross(a, v)), axis=-1) / squared
-        quadratic = np.sum(n * np.cross(u, v), axis=-1) / squared
+        return _fold(*_area_path(move, args, side, allow_poles))
+
+
+def _fold(n, a, b):
+    with np.errstate(all="ignore"):
+        linear = np.sum(n * a, axis=-1)
+        quadratic = np.sum(n * b, axis=-1)
         endpoint = np.where(linear + quadratic < 0, 1.0, 0.0)
         t = np.where(quadratic > 0, np.clip(-0.5 * linear / quadratic, 0, 1), endpoint)
         ratio = 1 + t * (linear + t * quadratic)
