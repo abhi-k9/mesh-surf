@@ -177,6 +177,18 @@ def _area_path(move, args, side, allow_poles):
     return result
 
 
+def area_ratio(move, args, side, allow_poles, fraction):
+    if np.ndim(fraction) or np.iscomplexobj(fraction) or not 0 <= float(fraction) <= 1:
+        raise ValueError("fraction must be a scalar in [0,1]")
+    t = float(fraction)
+    with np.errstate(all="ignore"):
+        n, a, b = _area_path(move, args, side, allow_poles)
+        ratio = np.hypot.reduce(n + t * (a + t * b), axis=-1)
+    if not np.isfinite(ratio).all():
+        raise ValueError("area ratio exceeds floating-point range")
+    return ratio
+
+
 def peak_turn(move, args, side, allow_poles=False):
     """Seek interior extrema when the projected area stays positive."""
     n, linear, quad = _area_path(move, args, side, allow_poles)

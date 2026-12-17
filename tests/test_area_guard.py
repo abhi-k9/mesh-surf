@@ -38,3 +38,14 @@ class Checks(unittest.TestCase):
         np.testing.assert_allclose(n[:, 2], 1)
         np.testing.assert_allclose(a[:, 2], 0.3)
         np.testing.assert_allclose(b[:, 2], -0.4)
+
+    def test_fraction(self):
+        m = self.interior()
+        self.assertAlmostEqual(m.area_ratio(0.2, 0.3), 0.9)
+        self.assertAlmostEqual(m.area_ratio(0.2, 0.3, fraction=0.375), 1.05625)
+        for t in (-1, 2, [0.5], np.nan, 1j):
+            with self.assertRaises(ValueError):
+                m.area_ratio(0.2, 0.3, fraction=t)
+        m.apply()
+        with self.assertRaises(ValueError):
+            m.area_ratio(0.2, 0.3)
