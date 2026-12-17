@@ -95,3 +95,19 @@ class DragIndexTests(unittest.TestCase):
         m = plan_control_moves(s, {i: [0, 0, 0.1 * i] for i in s.control_points}, relative=True)
         for t in (0, 0.25, 0.5, 1):
             np.testing.assert_allclose(m.offset_at(t, t), m.offset(t, t))
+
+    def test_isolate_scaled_previews(self):
+        import numpy as np
+
+        s = nested()
+        m = drag(s, 6)
+        args = (4, 0.992, 1)
+        a = s.point(*args)
+        p = m.point(*args)
+        h = m.scaled(0.5)
+        np.testing.assert_allclose(h.point(*args), (a + p) / 2)
+        np.testing.assert_array_equal(a, s.point(*args))
+        m.apply()
+        for f in (h.point, h.normal, h.diagnostics, h.offset, h.derivatives):
+            with self.assertRaisesRegex(ValueError, "stale"):
+                f(*args)
