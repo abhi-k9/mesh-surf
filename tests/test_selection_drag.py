@@ -59,3 +59,13 @@ class Checks(unittest.TestCase):
         p.gradients[:] = 1
         np.testing.assert_array_equal(p.values, v)
         np.testing.assert_array_equal(p.gradients, g)
+
+    def test_one_pass(self):
+        from unittest.mock import patch
+
+        f = InfluenceField(nested(), [6])
+        site = (5, 0.86, 0.91)
+        with patch.object(f._field, "_evaluate", wraps=f._field._evaluate) as e:
+            p = f.translation_sites(*site)
+        self.assertEqual(e.call_count, 1)
+        self.assertAlmostEqual(p.values, f.value(*site))

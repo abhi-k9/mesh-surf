@@ -104,10 +104,18 @@ class InfluenceField:
         cover = panel_windows if isinstance(self._surface, SplinePanel) else mesh_windows
         return cover(self._surface, self._keys)
 
-    def _response(self, args, side, allow_poles):
+    def _response(self, args, side, allow_poles, *, with_value=False):
         self._check()
         a, b = orientation_vectors(self._surface, args, side, allow_poles)
-        da, db = orientation_vectors(self._field, args, side, allow_poles)
+        if with_value and (
+            not allow_poles or isinstance(self._surface, SplinePanel) or not self._surface._singular
+        ):
+            value, da, db = self._field._evaluate(*args, side, 1, local=True)
+            value = value[..., 0].copy()
+        else:
+            da, db = orientation_vectors(self._field, args, side, allow_poles)
+            if with_value:
+                value = self.value(*args, side=side).copy()
         n = unit_normal(a, b)
         x, y = abs(a).max(axis=-1, keepdims=True), abs(b).max(axis=-1, keepdims=True)
         u, v = a / x, b / y
@@ -115,6 +123,8 @@ class InfluenceField:
         # Dual tangents solve grad.a = da and grad.b = db without
         # subtracting nearly equal Gram determinant terms.
         gradient = ((da[..., :1] / x) * np.cross(v, n) + (db[..., :1] / y) * np.cross(n, u)) / det
+        if with_value:
+            return gradient, n, value
         return gradient, n
 
     def gradient(self, *args, side="++", allow_poles=False):

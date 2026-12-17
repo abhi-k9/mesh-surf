@@ -45,8 +45,9 @@ class TranslationSites:
 
     def __init__(self, field, *args, side="++", allow_poles=False):
         self._field = field
-        self._value = field.value(*args, side=side)
-        self._gradient, self._normal = field._response(args, side, allow_poles)
+        self._gradient, self._normal, self._value = field._response(
+            args, side, allow_poles, with_value=True
+        )
 
     @property
     def stale(self):
