@@ -113,3 +113,15 @@ def check_reuse(s, move, report):
     half = move.scaled(0.5)
     assert half.check_motion(motion_index=index, **LIMITS) == half.check_motion(**LIMITS)
     assert index.coefficient_hits == 0
+
+
+def check_collapse(s):
+    from mesh_surf import plan_control_moves
+
+    move = plan_control_moves(s, {i: -p for i, p in s.control_points.items()})
+    r = move.check_motion(**{**LIMITS, "max_boxes": 4096, "max_probes": 32})
+    assert r.status == "violation" and r.witness_region in r.issues
+    w = r.witness
+    assert w.reason == "area" and abs(w.fraction - 0.5) < 1e-10
+    ratio, t = move.fold_sample(*w.site, side=w.side, allow_poles=True)
+    assert abs(w.value - ratio) < 1e-12 and abs(w.fraction - t) < 1e-12
