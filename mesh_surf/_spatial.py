@@ -318,17 +318,31 @@ def common_frame(first, second):
 
 def cage_bounds(surface, frame=0.0):
     """Cheap outer bounds from the live positive rational control basis."""
-    return control_bounds(surface._values.values(), surface._origin - frame)
+    # Evaluation views share revisions with the source, but install
+    # distinct homogeneous mappings. Never reuse their source extrema.
+    saved = getattr(surface, "_control_extrema", None)
+    if saved is None or saved[0] is not surface._revision or saved[1] is not surface._values:
+        saved = surface._revision, surface._values, _extrema(surface._values.values())
+        surface._control_extrema = saved
+    return _translate_bounds(*saved[2], surface._origin - frame)
 
 
 def control_bounds(values, origin):
     """Outward hull for any nonempty subset of homogeneous controls."""
+    return _translate_bounds(*_extrema(values), origin)
+
+
+def _extrema(values):
     h = np.asarray(list(values))
     xyz = h[:, :3] / h[:, 3:]
-    margin = _EPS * (np.abs(origin) + np.abs(xyz).max(axis=0))
+    return xyz.min(axis=0), xyz.max(axis=0)
+
+
+def _translate_bounds(low, high, origin):
+    margin = _EPS * (np.abs(origin) + np.maximum(abs(low), abs(high)))
     return Bounds(
-        np.nextafter(origin + xyz.min(axis=0) - margin, -np.inf),
-        np.nextafter(origin + xyz.max(axis=0) + margin, np.inf),
+        np.nextafter(origin + low - margin, -np.inf),
+        np.nextafter(origin + high + margin, np.inf),
     )
 
 

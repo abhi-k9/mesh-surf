@@ -222,3 +222,19 @@ class DragIndexTests(unittest.TestCase):
         with patch("mesh_surf._collisions.preview", side_effect=AssertionError):
             self.assertTrue(drag(s).check_collisions(against=other).clear)
             self.assertTrue(drag(s, dz=0).check_pair(drag(other)).clear)
+
+    def test_extrema_invalidation(self):
+        from mesh_surf._motion import preview
+        from mesh_surf._spatial import cage_bounds
+
+        for s in (grid(), nested()):
+            first = cage_bounds(s)
+            cache = s._control_extrema
+            self.assertTrue((cage_bounds(s).hi == first.hi).all())
+            self.assertIs(s._control_extrema, cache)
+            m = drag(s, dz=10)
+            second = cage_bounds(preview(m))
+            self.assertGreater(second.hi[2], first.hi[2])
+            self.assertTrue((cage_bounds(s).hi == first.hi).all())
+            m.apply()
+            self.assertTrue((cage_bounds(s).hi == second.hi).all())
