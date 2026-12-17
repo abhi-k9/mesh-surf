@@ -148,3 +148,18 @@ class DragIndexTests(unittest.TestCase):
         with patch.object(type(m), "affected_windows", wraps=m.affected_windows) as calls:
             m.check_collisions(affected_only=True, self_index=c)
         self.assertEqual(calls.call_count, 1)
+
+    def test_nested_start_reuse(self):
+        from unittest.mock import patch
+
+        from mesh_surf._spatial import roots
+
+        s = nested(4)
+        with patch("mesh_surf._sweep.roots", wraps=roots) as calls:
+            drag(s, 8, 1e-7).check_collisions(affected_only=True, self_index=CollisionIndex(s))
+        self.assertEqual(calls.call_count, 1)
+        h = s.insert_face_point(1)
+        m = drag(s, h)
+        with patch("mesh_surf._sweep.roots", wraps=roots) as calls:
+            m.check_collisions(affected_only=True, self_index=CollisionIndex(s))
+        self.assertEqual(calls.call_count, 2)

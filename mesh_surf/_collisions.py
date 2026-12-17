@@ -11,6 +11,7 @@ import numpy as np
 from ._adjacency import shared_boundary
 from ._collision_witness import CollisionWitness, closest
 from ._intersect import _candidates, _Tree
+from ._mesh_bounds import mesh_layout
 from ._motion import bind_check, preview
 from ._spatial import SurfaceBox, cage_bounds, common_frame, count, roots, selection
 from ._support import WindowIndex, sector
@@ -163,11 +164,19 @@ def _indexed_pairs(move, frame, tol, index):
     support = WindowIndex(move._owner, move.affected_windows())
     # Dormant nested profiles can change the dyadic partition. Other
     # edits retain every original root, including central LR cells.
-    stable = not any(
-        d.lr is None and len(d.handles) > 1
+    nested = [
+        key
         for key in support.sectors
-        for d in move._owner._in_cell.get(key, ())
-    )
+        if any(d.lr is None and len(d.handles) > 1 for d in move._owner._in_cell.get(key, ()))
+    ]
+    stable = True
+    if nested:
+        end = preview(move)
+        stable = all(
+            (key[0], cell) in index._cells
+            for key in nested
+            for cell, _ in mesh_layout(move._owner, key, end)[1]
+        )
     parts, fixed = _partition(
         sweeps(move, frame, local=True, snapshot=index._cells if stable else None, support=support)
     )
