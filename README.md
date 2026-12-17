@@ -184,6 +184,19 @@ and fraction. A degenerate initial frame may still leave a stretch bound unresol
 Probe reasons `"compression"` and `"stretch"` identify actual sampled
 violations. A missing witness gives no assurance of passing.
 
+Use `check.status` to distinguish `"clear"`, `"violation"` (a measured
+witness) and `"unresolved"`. Only clear checks authorize a guarded edit.
+`check.reasons()` lists limits the bounds could not establish.
+`check.issue_counts()` counts leaves by reason. One leaf can count toward
+several limits. If the initial windows exceed `max_boxes`, the reason
+is `"unexamined"`. A skipped optional refinement can still leave a clear check.
+
+`check.issues_at(*site)` includes both sides of a knot without requiring
+`keep_regions=True`. Pass any returned leaf to `check.reasons(leaf)`.
+For a witness `w`, use `w.site`, `w.side` and `w.fraction` to repeat the
+measurement. `check.witness_region` selects the corresponding side of a knot.
+`check.probes_checked` counts sampled sites, including undefined frames.
+
 For a cubic mesh, `move.check_motion(allow_poles=True)` permits the built-in zero partials at a pole while checking orientation and rotation throughout the incident sectors. The projected area ratio applies away from the pole. `move.fold_sample(*site, allow_poles=True)` at the pole measures the ratio of the leading spoke frames. Different approach paths can have different area ratios. Check the whole drag before committing.
 
 With `allow_poles=True`, stretch checks can also use a matrix of
