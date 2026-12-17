@@ -130,7 +130,11 @@ class PointMove:
         time_depth=0,
         self_index=None,
     ):
-        """Screen for nonlocal self-contact or collision with another spline."""
+        """Screen for nonlocal self-contact or collision with another spline.
+
+        For affected_only self checks, self_index can reuse a full
+        CollisionIndex of the unedited surface across many previews.
+        """
         return check_collisions(
             self,
             tolerance,
