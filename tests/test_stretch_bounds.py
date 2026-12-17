@@ -97,3 +97,19 @@ class Checks(unittest.TestCase):
         self.assertEqual(w.reason, "compression")
         self.assertEqual(w.fraction, 0.5)
         self.assertAlmostEqual(w.value, np.sqrt(0.5))
+
+    def test_search(self):
+        from mesh_surf import InfluenceField
+
+        m = InfluenceField(grid(2), [2, 3]).plan_translation([1, 0, 0])
+        opts = {"max_stretch": 1.25, "max_probes": 1}
+        self.assertEqual(m.check_motion(**opts).witness.reason, "stretch")
+        r = m.limit_motion(**opts)
+        p = m.limit_collisions(affected_only=True, motion_limits=opts)
+        self.assertEqual(r.fraction, p.fraction)
+        self.assertLessEqual(r.fraction, 0.25)
+        self.assertGreater(r.fraction, 0.24)
+        for opts in ({"min_stretch": 1.1}, {"max_stretch": 0.98}, {"max_stretch": np.inf}):
+            with self.assertRaises(ValueError):
+                m.scaled(0).check_motion(**opts)
+        p.apply()
