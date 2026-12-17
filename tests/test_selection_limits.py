@@ -37,3 +37,9 @@ class Checks(unittest.TestCase):
         np.testing.assert_allclose(p.growth_limit(ds, max_area_ratio=1.25), [0.75, 0.25, 0.75, 1])
         cap = np.nextafter(1.0, 2.0)
         self.assertAlmostEqual(p.growth_limit(ds[1], max_area_ratio=cap) / (cap - 1), 1)
+
+    def test_combined(self):
+        ds = [[-1, 0, 0], [0, 0, 3], [1, 0, 0], [0, 1, 0]]
+        lim = self.plane().limits(ds, min_area_ratio=0.2, max_angle=np.pi / 4, max_area_ratio=1.5)
+        np.testing.assert_array_equal(lim.reason, ["area", "angle", "growth", "full"])
+        np.testing.assert_allclose(lim.fraction, [0.8, 1 / 3, 0.5, 1])

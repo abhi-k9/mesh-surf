@@ -10,6 +10,17 @@ from ._motion import motion_limits
 from ._spatial import count
 
 
+class TranslationLimits(NamedTuple):
+    """Per-site boundary fractions for an ideal common translation.
+
+    A returned fraction is a diagnostic. The strict area boundary may
+    itself be singular. Always guard the resulting rounded plan.
+    """
+
+    fraction: np.ndarray
+    reason: np.ndarray
+
+
 class TranslationExtrema(NamedTuple):
     """Per-site area extrema before rounding, including both endpoints."""
 
@@ -115,6 +126,22 @@ class TranslationSites:
         """Length fraction before reaching the unsigned growth limit."""
         _, _, cap = motion_limits(np.pi / 2, 0, max_area_ratio)
         return _growth(*self._rates(translation), cap)
+
+    def limits(self, translation, *, min_area_ratio=0.0, max_angle=np.pi / 2, max_area_ratio=None):
+        """Clip candidate translations to the first sampled design boundary."""
+        angle, area, cap = motion_limits(max_angle, min_area_ratio, max_area_ratio)
+        p, q = self._rates(translation)
+        a = _projected(p, area)
+        b = _angular(p, q, angle)
+        c = _growth(p, q, cap)
+        fraction = np.minimum(np.minimum(a, b), c)
+        # Compression is strict. The angular and growth limits are inclusive.
+        reason = np.where(
+            (fraction == 1) & (p > area - 1),
+            "full",
+            np.where(fraction == a, "area", np.where(fraction == b, "angle", "growth")),
+        )
+        return TranslationLimits(fraction, reason)
 
     def extrema(self, translation):
         """Extrema at each prepared site, including intermediate collapses."""
