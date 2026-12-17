@@ -254,20 +254,23 @@ def _panel_pairs(fields):
     return pairs
 
 
-def _panel_bounds(pairs, indices, rect, estimates, failed):
+def _panel_bounds(fields, pairs, indices, rect, estimates, failed):
     for i in np.flatnonzero(failed):
         if not estimates.budget.take():
             continue
-        root, base, delta = pairs[indices[i]]
-        parent = Cell(*root)
         child = Cell(*rect[i])
         if estimates.reuse(i, child):
             continue
+        if pairs is None:
+            pairs = _panel_pairs(fields)
+        root, base, delta = pairs[indices[i]]
+        parent = Cell(*root)
         if not _contains(parent, child):
             raise ValueError("inconsistent panel motion rectangle")
         if parent != child:
             base, delta = (_subnet(x, parent, child) for x in (base, delta))
         estimates.tighten(i, base, delta, None, child)
+    return pairs
 
 
 @dataclass
@@ -658,10 +661,8 @@ def check_motion(
                     elif max(move._owner.degree) <= 5:
                         if coefficients.used == coefficients.limit:
                             coefficients.skipped += int(retry.sum())
-                        elif pairs is None:
-                            pairs = _panel_pairs(fields)
-                        if coefficients.used != coefficients.limit:
-                            _panel_bounds(pairs, indices, rect, estimates, retry)
+                        else:
+                            pairs = _panel_bounds(fields, pairs, indices, rect, estimates, retry)
                     failed = (a <= area) | (b > angle) | (g > cap)
                 if length:
                     # sigma_min times sigma_max equals unsigned area.

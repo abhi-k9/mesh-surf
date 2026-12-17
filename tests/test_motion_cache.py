@@ -130,3 +130,13 @@ class Checks(unittest.TestCase):
         self.assertTrue(c.stale)
         with self.assertRaises(ValueError):
             drag(s).check_motion(motion_index=c, tighten=True)
+
+    def test_pairing(self):
+        from unittest.mock import patch
+
+        s = grid()
+        m = drag(s, 7)
+        c = MotionIndex(s)
+        r = m.check_motion(motion_index=c, tighten=True)
+        with patch("mesh_surf._motion_bounds._panel_pairs", side_effect=AssertionError):
+            self.assertEqual(r, m.check_motion(motion_index=c, tighten=True))
