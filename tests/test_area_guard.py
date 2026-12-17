@@ -100,3 +100,11 @@ class Checks(unittest.TestCase):
         self.assertTrue(p.motion.covers(p.move))
         self.assertLessEqual(p.motion.area_upper, 1.04)
         p.apply()
+
+    def test_stale_area(self):
+        m = self.interior()
+        r = m.check_motion(max_area_ratio=1.2)
+        self.assertTrue(r.clear)
+        m.apply(guard=r)
+        with self.assertRaises(ValueError):
+            m.area_ratio(0.5, 0.5)
