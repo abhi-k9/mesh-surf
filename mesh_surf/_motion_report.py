@@ -105,16 +105,28 @@ class MotionCheck:
         """True only for the same still-current preview."""
         return self._plan is not None and self._plan() is move and not move.stale
 
+    def reasons(self, region=None):
+        """Return limits that the given bounds fail to establish, in stable order.
+
+        Omit region for the full check. A single leaf can fail several limits.
+        """
+        r = self if region is None else region
+        return tuple(
+            name
+            for name, passes in (
+                ("area", r.area_lower > self.min_area_ratio),
+                ("angle", r.angle_upper <= self.max_angle),
+                ("growth", r.area_upper <= self.max_area_ratio),
+                ("compression", r.stretch_lower >= self.min_stretch),
+                ("stretch", r.stretch_upper <= self.max_stretch),
+                ("anisotropy", r.anisotropy_upper <= self.max_anisotropy),
+            )
+            if not passes
+        )
+
     @property
     def clear(self):
-        return (
-            self.area_lower > self.min_area_ratio
-            and self.angle_upper <= self.max_angle
-            and self.area_upper <= self.max_area_ratio
-            and self.stretch_lower >= self.min_stretch
-            and self.stretch_upper <= self.max_stretch
-            and self.anisotropy_upper <= self.max_anisotropy
-        )
+        return not self.reasons()
 
     @property
     def status(self):
