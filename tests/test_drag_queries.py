@@ -40,3 +40,9 @@ class DragIndexTests(unittest.TestCase):
             self.assertEqual(len(c.plane_candidates([k, 0, 0], -1.5 * k, tolerance=0.5)), 15)
         with self.assertRaises(ValueError):
             c.plane_candidates([0, 0, 0], 2)
+
+    def test_segment(self):
+        c = CollisionIndex(grid())
+        self.assertEqual(len(c.segment_candidates([2.5, 2.5, -1], [2.5, 2.5, 1])), 1)
+        self.assertFalse(c.segment_candidates([2.5, 2.5, -1], [2.5, 2.5, -0.1]))
+        self.assertEqual(len(c.segment_candidates([1, 1, 0], [1, 1, 0])), 4)

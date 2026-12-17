@@ -2,6 +2,8 @@
 
 import numpy as np
 
+from ._sweep_time import clip
+
 
 def vector(value):
     if np.iscomplexobj(value):
@@ -63,5 +65,15 @@ def plane_test(normal, offset, tolerance):
     def touches(lo, hi):
         margin = limit + 32 * np.finfo(float).eps * (np.maximum(abs(lo), abs(hi)) @ abs(n) + abs(d))
         return lo @ pos + hi @ neg + d <= margin and hi @ pos + lo @ neg + d >= -margin
+
+    return touches
+
+
+def segment_test(start, end, tolerance):
+    a, b = vector(start), vector(end)
+
+    def touches(lo, hi):
+        gaps = (*zip(a - hi, b - hi), *zip(lo - a, lo - b))
+        return clip((0.0, 1.0), gaps, tolerance) is not None
 
     return touches
