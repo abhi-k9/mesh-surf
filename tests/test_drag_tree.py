@@ -59,3 +59,17 @@ class DragIndexTests(unittest.TestCase):
             b = SimpleNamespace(lower=x, upper=x + 1)
             self.assertTrue(_overlap(a, b, 0.125))
             self.assertFalse(_overlap(b, a, np.nextafter(0.125, 0)))
+
+    def test_brute_force_pairs(self):
+        from mesh_surf._intersect import _candidates
+
+        p = boxes(137)
+        tree = _Tree(p)
+        got = [tuple(sorted((id(a), id(b)))) for a, b in _candidates(tree, tree, 0.015)]
+        expected = [
+            tuple(sorted((id(a), id(b))))
+            for i, a in enumerate(p)
+            for b in p[i:]
+            if np.all(a.lower - b.upper <= 0.015) and np.all(b.lower - a.upper <= 0.015)
+        ]
+        self.assertCountEqual(got, expected)

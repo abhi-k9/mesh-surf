@@ -92,19 +92,20 @@ def _overlap(a, b, tol):
 
 
 def _candidates(a, b, tol):
-    if not _overlap(a, b, tol):
-        return
-    if a.size == b.size == 1:
-        yield a.piece, b.piece
-    elif a is b:
-        for first, second in combinations_with_replacement((a.left, a.right), 2):
-            yield from _candidates(first, second, tol)
-    elif a.size >= b.size:
-        yield from _candidates(a.left, b, tol)
-        yield from _candidates(a.right, b, tol)
-    else:
-        yield from _candidates(a, b.left, tol)
-        yield from _candidates(a, b.right, tol)
+    """Keep the recursive visit order so work caps remain reproducible."""
+    pending = [(a, b)]
+    while pending:
+        a, b = pending.pop()
+        if a is not b and not _overlap(a, b, tol):
+            continue
+        if a.size == b.size == 1:
+            yield a.piece, b.piece
+        elif a is b:
+            pending.extend(((a.right, a.right), (a.left, a.right), (a.left, a.left)))
+        elif a.size >= b.size:
+            pending.extend(((a.right, b), (a.left, b)))
+        else:
+            pending.extend(((a, b.right), (a, b.left)))
 
 
 def _axes(a, b):
