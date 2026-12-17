@@ -163,10 +163,31 @@ class _Estimates:
     budget: _CoefficientBudget
     lengths: tuple | None = None
     requests: np.ndarray | None = None
+    cache: CoefficientCache | None = None
+    chart: int = -1
 
-    def tighten(self, i, h, d, pole):
+    def _key(self, i, box):
+        # The chart and closed rectangle uniquely determine the corner,
+        # after excluding disallowed pole sites.
+        return self.chart, box, self.requests is not None and bool(self.requests[i])
+
+    def reuse(self, i, box):
+        if self.cache is None:
+            return False
+        key = self._key(i, box)
+        found, result = self.cache.find(key)
+        if found:
+            self._intersect(i, result, key[-1])
+        return found
+
+    def tighten(self, i, h, d, pole, box=None):
         compute = self.requests is not None and self.requests[i]
         result = relative_bound(h, d, pole, expansion=True, stretch=compute, aspect=compute)
+        if self.cache is not None and box is not None:
+            self.cache.record(self._key(i, box), result)
+        self._intersect(i, result, compute)
+
+    def _intersect(self, i, result, compute):
         if result is not None:
             self.area[i] = max(self.area[i], result[0])
             self.angle[i] = min(self.angle[i], result[1])
@@ -233,11 +254,13 @@ def _panel_bounds(pairs, indices, rect, estimates, failed):
         root, base, delta = pairs[indices[i]]
         parent = Cell(*root)
         child = Cell(*rect[i])
+        if estimates.reuse(i, child):
+            continue
         if not _contains(parent, child):
             raise ValueError("inconsistent panel motion rectangle")
         if parent != child:
             base, delta = (_subnet(x, parent, child) for x in (base, delta))
-        estimates.tighten(i, base, delta, None)
+        estimates.tighten(i, base, delta, None, child)
 
 
 @dataclass
@@ -612,7 +635,14 @@ def check_motion(
                     retry = retry | requests
                 if retry.any():
                     estimates = _Estimates(
-                        a, b, g, coefficients, (small, large, ratio) if length else None, requests
+                        a,
+                        b,
+                        g,
+                        coefficients,
+                        (small, large, ratio) if length else None,
+                        requests,
+                        motion_index._coefficients if motion_index is not None else None,
+                        chart,
                     )
                     if chart >= 0:
                         _cubic_bounds(

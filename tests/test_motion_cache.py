@@ -5,9 +5,9 @@ import unittest
 from mesh_surf import MotionIndex
 
 if __package__:
-    from .test_drag_index import grid
+    from .test_drag_index import drag, grid
 else:
-    from test_drag_index import grid
+    from test_drag_index import drag, grid
 
 
 class Checks(unittest.TestCase):
@@ -33,3 +33,25 @@ class Checks(unittest.TestCase):
                 MotionIndex(s, coefficient_capacity=x)
         c = MotionIndex(s, coefficient_capacity=0)
         self.assertEqual((c.coefficient_hits, c.coefficient_count), (0, 0))
+
+    def test_panel(self):
+        from unittest.mock import patch
+
+        s = grid(2)
+        c = MotionIndex(s)
+        m = drag(s)
+        opts = {
+            "motion_index": c,
+            "tighten": True,
+            "min_depth": 1,
+            "max_depth": 1,
+            "keep_regions": True,
+        }
+        first = m.check_motion(**opts)
+        self.assertEqual(c.coefficient_count, 5)
+        with (
+            patch("mesh_surf._motion_bounds._subnet", side_effect=AssertionError),
+            patch("mesh_surf._motion_bounds.relative_bound", side_effect=AssertionError),
+        ):
+            self.assertEqual(first, m.check_motion(**opts))
+        self.assertEqual(c.coefficient_hits, 5)
