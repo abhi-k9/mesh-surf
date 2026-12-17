@@ -78,3 +78,13 @@ class Checks(unittest.TestCase):
         self.assertEqual(r.trials, 2)
         r.apply()
         self.assertTrue(p.stale)
+
+    def test_blind(self):
+        p = InfluenceField(grid(), [7]).translation_sites(0.95, 0.95)
+        d = [0, 0, 2]
+        self.assertEqual(p.limiting_fraction(d, max_angle=0.1), 1.0)
+        r = p.limit_motion(d, max_angle=0.1, total_boxes=4, steps=8)
+        self.assertTrue(r.budget_exhausted)
+        self.assertEqual(r.fraction, 0)
+        self.assertTrue(r.check.covers(r.move))
+        self.assertEqual(r.move.motions, ())
