@@ -1,36 +1,10 @@
 """Homogeneous normal polynomials and their variation on cubic sectors."""
 
-from functools import lru_cache
-from math import comb
-
 import numpy as np
 
 from ._pole import tangent_net
-
-
-@lru_cache(maxsize=16)
-def _product(shape_a, shape_b):
-    def axis(n, m):
-        i, j = np.arange(n), np.arange(m)
-        k = i[:, None] + j
-        f = np.array([comb(n - 1, x) for x in i], float)
-        g = np.array([comb(m - 1, y) for y in j], float)
-        den = np.array([comb(n + m - 2, x) for x in range(n + m - 1)], float)
-        return k, np.outer(f, g) / den[k]
-
-    h, w = np.add(shape_a, shape_b) - 1
-    u, a = axis(shape_a[0], shape_b[0])
-    v, b = axis(shape_a[1], shape_b[1])
-    rows = u[:, None, :, None] * w + v[None, :, None, :]
-    scale = a[:, None, :, None] * b[None, :, None, :]
-    return rows.ravel(), scale.reshape(-1, 1), (h, w, 3)
-
-
-def cross_net(x, y):
-    """Tensor Bernstein coefficients of the pointwise vector cross product."""
-    rows, scale, shape = _product(x.shape[:2], y.shape[:2])
-    vectors = np.cross(x.reshape(-1, 1, 3), y.reshape(1, -1, 3)).reshape(-1, 3)
-    return np.column_stack([np.bincount(rows, z) for z in (vectors * scale).T]).reshape(shape)
+from ._pole_product import cross_net
+from ._pole_stretch import stretch_bounds
 
 
 def normal_net(h):
@@ -40,8 +14,14 @@ def normal_net(h):
 
 def normal_path(h, d):
     """Initial Jacobian net and two Bernstein controls of its change."""
-    u, v = tangent_net(h, 0), tangent_net(h, 1)
-    a, b = tangent_net(d, 0), tangent_net(d, 1)
+    return _normal_path(*_tangents(h, d))
+
+
+def _tangents(h, d):
+    return tangent_net(h, 0), tangent_net(h, 1), tangent_net(d, 0), tangent_net(d, 1)
+
+
+def _normal_path(u, v, a, b):
     linear = cross_net(a, v) + cross_net(u, b)
     return cross_net(u, v), 0.5 * linear, linear + cross_net(a, b)
 
@@ -54,12 +34,31 @@ def _center(h):
     return local
 
 
-def relative_bound(h, d, corner, *, expansion=False):
+def _collapsed(h, corner):
+    i, j = corner
+    z = h[:: 1 - 2 * i, :: 1 - 2 * j]
+    return np.all(z[:2, :2] == z[0, 0])
+
+
+def _live(shape, corner):
+    """Only discard powers known to vanish for a repeated 2 by 2 block."""
+    live = np.ones(shape, bool)
+    if corner is not None:
+        i, j = corner
+        oriented = live[:: (-1 if i else 1), :: (-1 if j else 1)]
+        oriented[:3, 0] = False
+        oriented[0, :3] = False
+    return live
+
+
+def relative_bound(h, d, corner, *, expansion=False, stretch=False):
     """Bound orientation on the punctured cell, including all approach paths."""
     if (
         h.shape != d.shape
         or h.ndim != 3
         or h.shape[2] != 4
+        or not np.isfinite(h).all()
+        or not np.isfinite(d).all()
         or min(h.shape[:2]) < 2
         or max(h.shape[:2]) > 6
         or (corner is not None and h.shape != (4, 4, 4))
@@ -67,23 +66,16 @@ def relative_bound(h, d, corner, *, expansion=False):
         or np.min(h[..., 3]) <= 0
     ):
         return None
-    if corner is not None:
-        i, j = corner
-        for z in (h, d):
-            local = z[:: (-1 if i else 1), :: (-1 if j else 1)]
-            if not np.all(local[:2, :2] == local[0, 0]):
-                return None
+    if corner is not None and not all(_collapsed(z, corner) for z in (h, d)):
+        return None
     base, local = _center(h), _center(d)
     size = max(abs(base[..., :3]).max(), abs(local[..., :3]).max())
     if not size > 0:
         return None
     scale = np.array([size, size, size, h[..., 3].max()])
-    n, a, b = normal_path(base / scale, local / scale)
-    live = np.ones(n.shape[:2], bool)
-    if corner is not None:
-        oriented = live[:: (-1 if i else 1), :: (-1 if j else 1)]
-        oriented[:3, 0] = False
-        oriented[0, :3] = False
+    tangents = _tangents(base / scale, local / scale)
+    n, a, b = _normal_path(*tangents)
+    live = _live(n.shape[:2], corner)
     n = n[live]
     pad = 32768 * np.finfo(float).eps
     # The displacement error includes subtraction at the original
@@ -135,9 +127,14 @@ def relative_bound(h, d, corner, *, expansion=False):
         lower = max(lower, aligned)
         if lower > 0:
             angle = min(angle, float(np.arctan2(transverse, lower)))
+    result = (lower, angle)
     if expansion:
-        return lower, angle, min(1 + ratio, magnification) * (1 + pad)
-    return lower, angle
+        result += (min(1 + ratio, magnification) * (1 + pad),)
+    if stretch:
+        # Nine entries share the same tangent products as the linear
+        # normal term. Pad the matrix norm as well as the denominator.
+        result += stretch_bounds(tangents, live, projection, 3 * change_pad)
+    return result
 
 
 def normal_hull(h, corner=None):
@@ -154,15 +151,9 @@ def normal_hull(h, corner=None):
     if not amplification < 1e9:
         return None
     net = normal_net(local / np.array([radius, radius, radius, h[..., 3].max()]))
-    live = np.ones(net.shape[:2], bool)
-    if corner is not None:
-        u, v = corner
-        ix = slice(None, None, -1 if u else 1), slice(None, None, -1 if v else 1)
-        block = h[ix][:2, :2]
-        if not np.all(block == block[0, 0]):
-            return None
-        live[ix][:3, 0] = False
-        live[ix][0, :3] = False
+    live = _live(net.shape[:2], corner)
+    if corner is not None and not _collapsed(h, corner):
+        return None
     return np.concatenate((net, live[..., None] * amplification), axis=2)
 
 
