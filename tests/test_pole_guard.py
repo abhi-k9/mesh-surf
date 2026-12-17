@@ -52,3 +52,20 @@ class Checks(unittest.TestCase):
         r = m.check_motion(allow_poles=True, max_anisotropy=1.01)
         self.assertTrue(r.clear)
         self.assertLessEqual(r.anisotropy_upper, 1.01)
+
+    def test_cube(self):
+        if __package__:
+            from .test_g2 import cube
+        else:
+            from test_g2 import cube
+        s = cube("cubic")
+        m = InfluenceField(s, [0]).plan_translation([0.005, 0.004, 0.001])
+        r = m.check_motion(allow_poles=True, keep_regions=True, min_stretch=0.95, max_stretch=1.05)
+        self.assertTrue(r.clear)
+        self.assertEqual(len(s.poles), 8)
+        for pole in s.poles:
+            for f, u, v in pole.sites:
+                a = m.deformation(f, u, v, allow_poles=True)
+                for leaf in r.regions_at(f, u, v):
+                    self.assertGreaterEqual(a.min_stretch, leaf.stretch_lower)
+                    self.assertLessEqual(a.max_stretch, leaf.stretch_upper)
