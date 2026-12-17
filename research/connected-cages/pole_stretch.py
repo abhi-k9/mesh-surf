@@ -67,3 +67,23 @@ def sample_paths(s, move, report):
             assert q.min_stretch.min() >= report.stretch_lower
             assert q.max_stretch.max() <= report.stretch_upper
             assert q.anisotropy.max() <= report.anisotropy_upper
+
+
+def sweep_budget(move, report):
+    previous = None
+    for cap in (0, report.coefficient_boxes // 2, report.coefficient_boxes):
+        check = move.check_motion(**LIMITS, max_coefficient_boxes=cap)
+        assert check.coefficient_boxes == cap
+        assert check.boxes_checked == report.boxes_checked
+        if previous is None:
+            unresolved = len(check.issues)
+            assert check.status == "unresolved"
+        else:
+            assert {(r.chart, r.bounds) for r in check.issues} <= {
+                (r.chart, r.bounds) for r in previous.issues
+            }
+            assert check.stretch_lower >= previous.stretch_lower
+            assert check.stretch_upper <= previous.stretch_upper
+        previous = check
+    assert previous == report
+    return unresolved
