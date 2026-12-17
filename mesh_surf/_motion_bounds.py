@@ -406,7 +406,9 @@ def check_motion(
     # A compact handle can be dormant in just one of the two fields.
     # Use the same dyadic restriction order for both weight components.
     nested = support is not None and any(
-        len(d.handles) > 1 for key in support.sectors for d in move._owner._in_cell.get(key, ())
+        d.lr is None and len(d.handles) > 1
+        for key in support.sectors
+        for d in move._owner._in_cell.get(key, ())
     )
     overlay = delta if nested else None
     changes = native_cells(

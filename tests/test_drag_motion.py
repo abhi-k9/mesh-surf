@@ -45,3 +45,18 @@ class DragIndexTests(unittest.TestCase):
         self.assertTrue(c.stale)
         with self.assertRaises(ValueError):
             drag(s, dz=0).check_motion(motion_index=c)
+
+    def test_lr_partition(self):
+        if __package__:
+            from .test_nested import nested
+        else:
+            from test_nested import nested
+        s = nested(1)
+        h = s.insert_segment(4, "u", 0.42).created[0]
+        m = drag(s, h)
+        c = MotionIndex(s)
+        with patch("mesh_surf._motion_bounds.native_cells", wraps=native_cells) as extract:
+            a = m.check_motion(motion_index=c)
+        self.assertTrue(all(x.kwargs["overlay"] is None for x in extract.call_args_list))
+        self.assertEqual(a, m.check_motion())
+        self.assertEqual(c.cell_count, len(m.affected_windows()))
