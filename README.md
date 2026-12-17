@@ -213,6 +213,15 @@ To search for a shorter drag that passes both checks, pass `motion_limits` to `m
 | Can two planned edits run together? | `first.check_pair(second)` checks equal drag fractions. |
 | How much can both parts move? | `first.limit_pair(second)` returns two plans at a common fraction. |
 
+Use `move.clearance(affected_only=True, self_index=snapshot)` to measure
+the closest approach of disjoint native cells when at least one moves.
+Omit the index for a single query. With a fixture or a second move,
+`affected_only` restricts just the first surface. A local result says
+nothing about skipped pairs. For a design gap `d`, `result.above(d)`
+uses the lower bound and `result.within(d)` uses an evaluated witness.
+If both are false, the comparison is unresolved. An empty scope has
+infinite clearance and no witness.
+
 See [continuous collision checks](research/connected-cages/collisions.md) for tolerances, refinement controls, work limits and the numerical tests.
 
 ### Evaluate a point, tangents and normal together

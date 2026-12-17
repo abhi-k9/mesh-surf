@@ -331,3 +331,13 @@ class DragIndexTests(unittest.TestCase):
         self.assertTrue(empty.empty and empty.converged)
         self.assertFalse(empty.within(1))
         self.assertTrue(empty.above(1))
+
+    def test_paired_scope_and_budget(self):
+        s, t = grid(3), grid(3)
+        m, p = drag(s), drag(t, 1)
+        r = m.clearance(p, affected_only=True, max_pairs=0)
+        self.assertTrue(r.truncated)
+        self.assertFalse(r.above(0.1) or r.within(0.1))
+        self.assertTrue(m.clearance(p, affected_only=True).within(0.01))
+        with self.assertRaises(ValueError):
+            m.clearance(t, affected_only=True, self_index=CollisionIndex(s))
