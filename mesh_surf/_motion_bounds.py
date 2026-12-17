@@ -22,6 +22,7 @@ from ._motion import (
     peak_growth,
     peak_turn,
 )
+from ._motion_coefficients import CoefficientCache
 from ._motion_interval import _condition, swept
 from ._motion_report import MotionCheck, MotionIssue, MotionWitness
 from ._pole import corner_polynomial, iter_profile_cells, polynomial
@@ -162,10 +163,35 @@ class _Estimates:
     budget: _CoefficientBudget
     lengths: tuple | None = None
     requests: np.ndarray | None = None
+    cache: CoefficientCache | None = None
+    chart: int = -1
 
-    def tighten(self, i, h, d, pole):
+    def _key(self, i, box):
+        # The chart and closed rectangle uniquely determine the corner,
+        # after excluding disallowed pole sites.
+        return self.chart, box, self.requests is not None and bool(self.requests[i])
+
+    def reuse(self, i, box):
+        if self.cache is None:
+            return False
+        key = self._key(i, box)
+        found, result = self.cache.find(key)
+        if found:
+            self._intersect(i, result, key[-1])
+        return found
+
+    def unavailable(self, i, box):
+        if self.cache is not None:
+            self.cache.record(self._key(i, box), None)
+
+    def tighten(self, i, h, d, pole, box):
         compute = self.requests is not None and self.requests[i]
         result = relative_bound(h, d, pole, expansion=True, stretch=compute, aspect=compute)
+        if self.cache is not None:
+            self.cache.record(self._key(i, box), result)
+        self._intersect(i, result, compute)
+
+    def _intersect(self, i, result, compute):
         if result is not None:
             self.area[i] = max(self.area[i], result[0])
             self.angle[i] = min(self.angle[i], result[1])
@@ -196,6 +222,8 @@ def _cubic_bounds(surface, delta, fields, chart, rect, estimates, failed, allow_
             if not estimates.budget.take():
                 continue
             box = Cell(*rect[i])
+            if estimates.reuse(i, box):
+                continue
             parts = []
             for q, f in zip((surface, delta), fields, strict=True):
                 group = f[chart][k]
@@ -206,13 +234,14 @@ def _cubic_bounds(surface, delta, fields, chart, rect, estimates, failed, allow_
                     )
                 parts.append(_cubic_box(group, box) if local is None else local)
             if any(p is None for p in parts):
+                estimates.unavailable(i, box)
                 continue
             pole = (
                 (u, v)
                 if (chart, k) in surface._singular and box[u] == u and box[2 + v] == v
                 else None
             )
-            estimates.tighten(i, *parts, pole)
+            estimates.tighten(i, *parts, pole, box)
 
 
 def _panel_pairs(fields):
@@ -225,18 +254,23 @@ def _panel_pairs(fields):
     return pairs
 
 
-def _panel_bounds(pairs, indices, rect, estimates, failed):
+def _panel_bounds(fields, pairs, indices, rect, estimates, failed):
     for i in np.flatnonzero(failed):
         if not estimates.budget.take():
             continue
+        child = Cell(*rect[i])
+        if estimates.reuse(i, child):
+            continue
+        if pairs is None:
+            pairs = _panel_pairs(fields)
         root, base, delta = pairs[indices[i]]
         parent = Cell(*root)
-        child = Cell(*rect[i])
         if not _contains(parent, child):
             raise ValueError("inconsistent panel motion rectangle")
         if parent != child:
             base, delta = (_subnet(x, parent, child) for x in (base, delta))
-        estimates.tighten(i, base, delta, None)
+        estimates.tighten(i, base, delta, None, child)
+    return pairs
 
 
 @dataclass
@@ -352,10 +386,12 @@ class MotionIndex:
     """Lazy starting derivative nets for repeated checks on one revision.
 
     Only the most recent partition and trial field are retained. Every
-    call recomputes the enclosures and checks the requested limits.
+    call recomputes intervals and checks the requested limits. Up to
+    coefficient_capacity scalar bound records are reused on that trial.
     """
 
-    def __init__(self, surface):
+    def __init__(self, surface, *, coefficient_capacity=256):
+        self._coefficients = CoefficientCache(count(coefficient_capacity, "coefficient_capacity"))
         selection(surface, None)
         self._surface = surface
         self._revision = surface._revision
@@ -370,6 +406,17 @@ class MotionIndex:
         """Release the cached partition without changing the surface."""
         self._source.clear()
         self._trial = None
+        self._coefficients.clear()
+
+    @property
+    def coefficient_count(self):
+        """Number of stored box bounds for the current trial."""
+        return len(self._coefficients.results)
+
+    @property
+    def coefficient_hits(self):
+        """Cumulative successful lookups since this trial was extracted."""
+        return self._coefficients.hits
 
     @property
     def cell_count(self):
@@ -536,6 +583,7 @@ def check_motion(
             support=support,
         )
         if motion_index is not None:
+            motion_index._coefficients.clear()
             motion_index._trial = (ref(move), changes)
     # Cache just one source snapshot. A shorter trial can round a
     # displacement to zero and change the common subdivision.
@@ -598,7 +646,14 @@ def check_motion(
                     retry = retry | requests
                 if retry.any():
                     estimates = _Estimates(
-                        a, b, g, coefficients, (small, large, ratio) if length else None, requests
+                        a,
+                        b,
+                        g,
+                        coefficients,
+                        (small, large, ratio) if length else None,
+                        requests,
+                        motion_index._coefficients if motion_index is not None else None,
+                        chart,
                     )
                     if chart >= 0:
                         _cubic_bounds(
@@ -607,10 +662,8 @@ def check_motion(
                     elif max(move._owner.degree) <= 5:
                         if coefficients.used == coefficients.limit:
                             coefficients.skipped += int(retry.sum())
-                        elif pairs is None:
-                            pairs = _panel_pairs(fields)
-                        if coefficients.used != coefficients.limit:
-                            _panel_bounds(pairs, indices, rect, estimates, retry)
+                        else:
+                            pairs = _panel_bounds(fields, pairs, indices, rect, estimates, retry)
                     failed = (a <= area) | (b > angle) | (g > cap)
                 if length:
                     # sigma_min times sigma_max equals unsigned area.
