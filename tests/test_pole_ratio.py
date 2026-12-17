@@ -105,3 +105,17 @@ class Checks(unittest.TestCase):
         r = m.check_motion(allow_poles=True, max_anisotropy=1.25, max_stretch=1.51)
         self.assertTrue(r.clear, (r.stretch_upper, r.anisotropy_upper))
         self.assertGreaterEqual(r.stretch_upper, 1.4)
+
+    def test_reversal(self):
+        from mesh_surf import plan_control_moves
+
+        if __package__:
+            from .test_pole import cage
+        else:
+            from test_pole import cage
+        s = cage()
+        m = plan_control_moves(s, {i: -x for i, x in s.control_points.items()})
+        r = m.check_motion(allow_poles=True, max_anisotropy=1.001, keep_regions=True, max_probes=8)
+        self.assertFalse(r.clear)
+        self.assertTrue(np.isinf(r.anisotropy_upper))
+        self.assertIsNotNone(r.witness)
