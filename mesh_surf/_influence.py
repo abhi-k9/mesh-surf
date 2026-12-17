@@ -7,6 +7,7 @@ import numpy as np
 
 from ._motion import _geometry, orientation_vectors
 from ._patch import unit_normal
+from ._selection import _response, _translation
 from ._spatial import selection
 from ._support import mesh_windows, panel_windows
 from .panel import SplinePanel
@@ -42,19 +43,6 @@ class InfluenceDerivatives(NamedTuple):
     duu: np.ndarray
     duv: np.ndarray
     dvv: np.ndarray
-
-
-class TranslationResponse(NamedTuple):
-    """Sampled endpoint response to one common control displacement.
-
-    Ratios use the starting oriented area vector. Rotation is in radians.
-    At opted-in cubic poles the area vector uses limiting spokes.
-    """
-
-    normal: np.ndarray
-    projected_area_ratio: np.ndarray
-    area_ratio: np.ndarray
-    angle: np.ndarray
 
 
 class InfluenceField:
@@ -150,23 +138,6 @@ class InfluenceField:
         try:
             with np.errstate(over="raise", divide="raise", invalid="raise"):
                 g, n = self._response(args, side, allow_poles)
-                projection = 1 + np.sum(g * d, axis=-1)
-                transverse = -np.sum(n * d, axis=-1, keepdims=True) * g
-                vector = projection[..., None] * n + transverse
-                area = np.hypot.reduce(vector, axis=-1)
-                scale = 1 + np.hypot.reduce(g, axis=-1) * np.hypot.reduce(d)
-                if np.any(area <= 128 * np.finfo(float).eps * scale):
-                    raise ValueError("singular or unresolved translated tangent frame")
-                angle = np.arctan2(np.hypot.reduce(transverse, axis=-1), projection)
-                return TranslationResponse(vector / area[..., None], projection, area, angle)
+                return _response(g, n, d)
         except FloatingPointError as exc:
             raise ValueError("translation response exceeds floating-point range") from exc
-
-
-def _translation(translation):
-    if np.iscomplexobj(translation):
-        raise ValueError("translation must be a finite XYZ displacement")
-    d = np.asarray(translation, dtype=float)
-    if d.shape != (3,) or not np.isfinite(d).all():
-        raise ValueError("translation must be a finite XYZ displacement")
-    return d
