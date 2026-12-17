@@ -5,9 +5,9 @@ import unittest
 from mesh_surf import MotionIndex
 
 if __package__:
-    from .test_drag_index import drag, grid
+    from .test_drag_index import drag, grid, nested
 else:
-    from test_drag_index import drag, grid
+    from test_drag_index import drag, grid, nested
 
 
 class Checks(unittest.TestCase):
@@ -55,3 +55,24 @@ class Checks(unittest.TestCase):
         ):
             self.assertEqual(first, m.check_motion(**opts))
         self.assertEqual(c.coefficient_hits, 5)
+
+    def test_cubic(self):
+        from unittest.mock import patch
+
+        s = nested(3)
+        c = MotionIndex(s)
+        m = drag(s, 7, 1e-8)
+        opts = {
+            "split_profiles": True,
+            "allow_poles": True,
+            "min_stretch": 0.95,
+            "max_stretch": 1.05,
+            "keep_regions": True,
+        }
+        first = m.check_motion(**opts)
+        self.assertTrue(first.clear)
+        self.assertEqual(first, m.check_motion(motion_index=c, **opts))
+        with patch("mesh_surf._motion_bounds.corner_polynomial", side_effect=AssertionError):
+            self.assertEqual(first, m.check_motion(motion_index=c, **opts))
+        self.assertEqual(c.coefficient_hits, first.coefficient_boxes)
+        self.assertGreater(c.coefficient_hits, 0)

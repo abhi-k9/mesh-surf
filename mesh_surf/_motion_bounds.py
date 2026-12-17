@@ -180,10 +180,10 @@ class _Estimates:
             self._intersect(i, result, key[-1])
         return found
 
-    def tighten(self, i, h, d, pole, box=None):
+    def tighten(self, i, h, d, pole, box):
         compute = self.requests is not None and self.requests[i]
         result = relative_bound(h, d, pole, expansion=True, stretch=compute, aspect=compute)
-        if self.cache is not None and box is not None:
+        if self.cache is not None:
             self.cache.record(self._key(i, box), result)
         self._intersect(i, result, compute)
 
@@ -218,6 +218,8 @@ def _cubic_bounds(surface, delta, fields, chart, rect, estimates, failed, allow_
             if not estimates.budget.take():
                 continue
             box = Cell(*rect[i])
+            if estimates.reuse(i, box):
+                continue
             parts = []
             for q, f in zip((surface, delta), fields, strict=True):
                 group = f[chart][k]
@@ -234,7 +236,7 @@ def _cubic_bounds(surface, delta, fields, chart, rect, estimates, failed, allow_
                 if (chart, k) in surface._singular and box[u] == u and box[2 + v] == v
                 else None
             )
-            estimates.tighten(i, *parts, pole)
+            estimates.tighten(i, *parts, pole, box)
 
 
 def _panel_pairs(fields):
