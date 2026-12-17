@@ -33,3 +33,15 @@ class DragIndexTests(unittest.TestCase):
         c.clear()
         self.assertEqual(c.cell_count, 0)
         self.assertTrue(r.covers(m))
+
+    def test_stale(self):
+        s = grid()
+        c = MotionIndex(s)
+        with self.assertRaises(ValueError):
+            drag(grid()).check_motion(motion_index=c)
+        with self.assertRaises(TypeError):
+            drag(s).check_motion(motion_index=s)
+        drag(s).apply()
+        self.assertTrue(c.stale)
+        with self.assertRaises(ValueError):
+            drag(s, dz=0).check_motion(motion_index=c)
