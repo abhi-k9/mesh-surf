@@ -31,3 +31,10 @@ class Checks(unittest.TestCase):
         self.assertAlmostEqual(r.min_area_ratio, 1 / np.sqrt(5))
         self.assertAlmostEqual(r.max_area_ratio, np.sqrt(2))
         self.assertAlmostEqual(r.min_projected_area_ratio, -1)
+
+    def test_small(self):
+        sites = self.plane()
+        ds = [[-7, 0, 1e-22], [-3, 0, 0], [0, 1, 0], [1, 0, 1]]
+        r = sites.extrema(ds)
+        np.testing.assert_allclose(r.min_area_ratio, [1e-22 / 7, 0, 1, 1], atol=0, rtol=1.0e-13)
+        np.testing.assert_allclose(r.min_area_fraction, [1 / 7, 1 / 3, 0, 0])
