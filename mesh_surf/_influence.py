@@ -7,6 +7,7 @@ import numpy as np
 
 from ._motion import _geometry, orientation_vectors
 from ._patch import unit_normal
+from ._selection import TranslationSites, _response, _translation
 from ._spatial import selection
 from ._support import mesh_windows, panel_windows
 from .panel import SplinePanel
@@ -42,19 +43,6 @@ class InfluenceDerivatives(NamedTuple):
     duu: np.ndarray
     duv: np.ndarray
     dvv: np.ndarray
-
-
-class TranslationResponse(NamedTuple):
-    """Sampled endpoint response to one common control displacement.
-
-    Ratios use the starting oriented area vector. Rotation is in radians.
-    At opted-in cubic poles the area vector uses limiting spokes.
-    """
-
-    normal: np.ndarray
-    projected_area_ratio: np.ndarray
-    area_ratio: np.ndarray
-    angle: np.ndarray
 
 
 class InfluenceField:
@@ -116,10 +104,18 @@ class InfluenceField:
         cover = panel_windows if isinstance(self._surface, SplinePanel) else mesh_windows
         return cover(self._surface, self._keys)
 
-    def _response(self, args, side, allow_poles):
+    def _response(self, args, side, allow_poles, *, with_value=False):
         self._check()
         a, b = orientation_vectors(self._surface, args, side, allow_poles)
-        da, db = orientation_vectors(self._field, args, side, allow_poles)
+        if with_value and (
+            not allow_poles or isinstance(self._surface, SplinePanel) or not self._surface._singular
+        ):
+            value, da, db = self._field._evaluate(*args, side, 1, local=True)
+            value = value[..., 0].copy()
+        else:
+            da, db = orientation_vectors(self._field, args, side, allow_poles)
+            if with_value:
+                value = self.value(*args, side=side).copy()
         n = unit_normal(a, b)
         x, y = abs(a).max(axis=-1, keepdims=True), abs(b).max(axis=-1, keepdims=True)
         u, v = a / x, b / y
@@ -127,6 +123,8 @@ class InfluenceField:
         # Dual tangents solve grad.a = da and grad.b = db without
         # subtracting nearly equal Gram determinant terms.
         gradient = ((da[..., :1] / x) * np.cross(v, n) + (db[..., :1] / y) * np.cross(n, u)) / det
+        if with_value:
+            return gradient, n, value
         return gradient, n
 
     def gradient(self, *args, side="++", allow_poles=False):
@@ -137,6 +135,10 @@ class InfluenceField:
         """Map one shared XYZ increment to first-order unit-normal change."""
         g, n = self._response(args, side, allow_poles)
         return -g[..., :, None] * n[..., None, :]
+
+    def translation_sites(self, *args, side="++", allow_poles=False):
+        """Prepare fixed sites for repeated common translations."""
+        return TranslationSites(self, *args, side=side, allow_poles=allow_poles)
 
     def translation_response(self, *args, translation, side="++", allow_poles=False):
         """Compute the finite normal and area response at the queried sites.
@@ -150,23 +152,6 @@ class InfluenceField:
         try:
             with np.errstate(over="raise", divide="raise", invalid="raise"):
                 g, n = self._response(args, side, allow_poles)
-                projection = 1 + np.sum(g * d, axis=-1)
-                transverse = -np.sum(n * d, axis=-1, keepdims=True) * g
-                vector = projection[..., None] * n + transverse
-                area = np.hypot.reduce(vector, axis=-1)
-                scale = 1 + np.hypot.reduce(g, axis=-1) * np.hypot.reduce(d)
-                if np.any(area <= 128 * np.finfo(float).eps * scale):
-                    raise ValueError("singular or unresolved translated tangent frame")
-                angle = np.arctan2(np.hypot.reduce(transverse, axis=-1), projection)
-                return TranslationResponse(vector / area[..., None], projection, area, angle)
+                return _response(g, n, d)
         except FloatingPointError as exc:
             raise ValueError("translation response exceeds floating-point range") from exc
-
-
-def _translation(translation):
-    if np.iscomplexobj(translation):
-        raise ValueError("translation must be a finite XYZ displacement")
-    d = np.asarray(translation, dtype=float)
-    if d.shape != (3,) or not np.isfinite(d).all():
-        raise ValueError("translation must be a finite XYZ displacement")
-    return d

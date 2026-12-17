@@ -1,0 +1,118 @@
+"""Directional response of a common translation at fixed native samples."""
+
+from itertools import islice
+from sys import maxsize
+from typing import NamedTuple
+
+import numpy as np
+
+from ._spatial import count
+
+
+class TranslationResponse(NamedTuple):
+    """Sampled endpoint response to one common control displacement.
+
+    Ratios use the starting oriented area vector. Rotation is in radians.
+    At opted-in cubic poles the area vector uses limiting spokes.
+    """
+
+    normal: np.ndarray
+    projected_area_ratio: np.ndarray
+    area_ratio: np.ndarray
+    angle: np.ndarray
+
+
+def _translation(translation, *, batch=False):
+    if np.iscomplexobj(translation):
+        raise ValueError("translation must be a finite XYZ displacement")
+    d = np.asarray(translation, dtype=float)
+    if d.shape[-1:] != (3,) or (not batch and d.ndim != 1) or not np.isfinite(d).all():
+        raise ValueError("translation must be a finite XYZ displacement")
+    return d
+
+
+def _response(g, n, d):
+    with np.errstate(over="raise", invalid="raise", divide="raise"):
+        projection = 1 + np.sum(g * d, axis=-1)
+        transverse = -np.sum(n * d, axis=-1, keepdims=True) * g
+        vector = projection[..., None] * n + transverse
+        area = np.hypot.reduce(vector, axis=-1)
+        scale = 1 + np.hypot.reduce(g, axis=-1) * np.hypot.reduce(d, axis=-1)
+        if np.any(area <= 128 * np.finfo(float).eps * scale):
+            raise ValueError("singular or unresolved translated tangent frame")
+        angle = np.arctan2(np.hypot.reduce(transverse, axis=-1), projection)
+        return TranslationResponse(vector / area[..., None], projection, area, angle)
+
+
+class TranslationSites:
+    """Response of one selection at a fixed grid of sites on one chart."""
+
+    def __init__(self, field, *args, side="++", allow_poles=False):
+        self._field = field
+        self._gradient, self._normal, self._value = field._response(
+            args, side, allow_poles, with_value=True
+        )
+
+    @property
+    def stale(self):
+        return self._field.stale
+
+    @property
+    def values(self):
+        """Copy of the scalar selection influence at each site."""
+        self._field._check()
+        return self._value.copy()
+
+    @property
+    def gradients(self):
+        """Copy of the tangent gradient in inverse model units."""
+        self._field._check()
+        return self._gradient.copy()
+
+    @property
+    def shape(self):
+        """Broadcast grid shape before any translation batch axes."""
+        return self._normal.shape[:-1]
+
+    def _batch(self, translation):
+        self._field._check()
+        d = _translation(translation, batch=True)
+        return d.reshape(d.shape[:-1] + (1,) * len(self.shape) + (3,))
+
+    def normal_change(self, translation):
+        """First-order change in the normal for each XYZ increment."""
+        d = self._batch(translation)
+        with np.errstate(over="ignore", invalid="ignore"):
+            value = -np.sum(d * self._normal, axis=-1, keepdims=True) * self._gradient
+        if not np.isfinite(value).all():
+            raise ValueError("normal change exceeds floating-point range")
+        return value
+
+    def offset(self, translation):
+        """Position change with translation axes before the site axes."""
+        d = self._batch(translation)
+        with np.errstate(over="ignore"):
+            result = self._value[..., None] * d
+        if not np.isfinite(result).all():
+            raise ValueError("offset exceeds floating-point range")
+        return result
+
+    def iter_responses(self, translations, *, batch_size=16):
+        """Yield one response per chunk of a flat iterable of XYZ triples."""
+        size = count(batch_size, "batch_size")
+        if not 0 < size <= maxsize:
+            raise ValueError("invalid batch_size")
+        self._field._check()
+        source = iter(translations)
+        while chunk := list(islice(source, size)):
+            if np.shape(chunk) != (len(chunk), 3):
+                raise ValueError("expected a sequence of XYZ triples")
+            yield self.response(chunk)
+
+    def response(self, translation):
+        """Evaluate a common increment without reevaluating the spline."""
+        d = self._batch(translation)
+        try:
+            return _response(self._gradient, self._normal, d)
+        except FloatingPointError as exc:
+            raise ValueError("translation response exceeds floating-point range") from exc

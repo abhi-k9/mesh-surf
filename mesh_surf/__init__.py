@@ -21,7 +21,7 @@ from ._graph import (
     intersection_graph,
 )
 from ._inertia_bounds import InertiaBounds, PrincipalBounds
-from ._influence import InfluenceDerivatives, InfluenceField, TranslationResponse
+from ._influence import InfluenceDerivatives, InfluenceField
 from ._intersect import Contact, IntersectionReport, SurfaceSite, intersections
 from ._jet_editor import ControlConstraint, JetConstraint, JetEditor, SiteEditor
 from ._mass import (
@@ -69,6 +69,7 @@ from ._properties import (
 )
 from ._regions import RegionCheck, RegionIssue
 from ._scalar import ScalarBounds
+from ._selection import TranslationResponse, TranslationSites
 from ._sensitivity import normal_jacobian, normal_weight_derivatives, weight_derivatives
 from ._shell import ShellComponent, ShellReport, assemble_shell, check_shell
 from ._shell_intersect import ShellContact, ShellIntersectionReport, shell_intersections
@@ -168,6 +169,7 @@ __all__ = [
     "TraceIssue",
     "TraceReport",
     "TranslationResponse",
+    "TranslationSites",
     "TrimMesh",
     "TrimProjection",
     "TrimSeam",
