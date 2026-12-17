@@ -56,3 +56,13 @@ class Checks(unittest.TestCase):
         self.assertLess(r.area_upper, 1.01)
         self.assertLess(r.regions_at(4, 1, 1)[0].area_upper, 1.00001)
         self.assertGreaterEqual(r.area_upper, 1)
+
+    def test_panel(self):
+        from mesh_surf import SplinePanel
+
+        x, y = np.mgrid[0:4, 0:4]
+        s = SplinePanel(np.stack((x, y, x * y / 10), axis=-1), weights=1 + 0.4 * (x + y))
+        m = InfluenceField(s, [5]).plan_translation([0.01, -0.02, 0.01])
+        r = m.check_motion(tighten=True)
+        self.assertLess(r.area_upper, 1.2)
+        self.assertLessEqual(r.area_upper, m.check_motion().area_upper)
