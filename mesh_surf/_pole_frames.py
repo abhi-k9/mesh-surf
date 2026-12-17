@@ -2,6 +2,8 @@
 
 import numpy as np
 
+from ._bezier import bernstein
+
 
 def _fractions(x, y):
     """Relative contributions of x and y² at a nonzero corner offset."""
@@ -9,3 +11,17 @@ def _fractions(x, y):
     scale = np.maximum(root, y)
     a, b = (root / scale) ** 2, (y / scale) ** 2
     return a / (a + b), b / (a + b)
+
+
+def _partial(net, x, y):
+    """Evaluate a 2 by 3 degree derivative net divided by x+y².
+
+    The collapsed block makes the first two coefficients of the
+    first row identically zero. All other rows contain a factor x.
+    """
+    a, b = _fractions(x, y)
+    rows = (2 * (1 - x)[:, None], x[:, None])
+    weights = bernstein(y, 3)
+    along = rows[0] * (weights @ net[1]) + rows[1] * (weights @ net[2])
+    across = (1 - x)[:, None] ** 2 * (3 * (1 - y)[:, None] * net[0, 2] + y[:, None] * net[0, 3])
+    return a[:, None] * along + b[:, None] * across
