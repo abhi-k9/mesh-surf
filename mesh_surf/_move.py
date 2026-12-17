@@ -205,6 +205,7 @@ class PointMove:
         max_pairs=20000,
         max_depth=0,
         max_probes=0,
+        max_coefficient_boxes=None,
         affected_only=False,
         against=None,
         include_neighbors=False,
@@ -296,6 +297,7 @@ class PointMove:
         max_depth=0,
         max_boxes=4096,
         max_probes=0,
+        max_coefficient_boxes=None,
         allow_poles=False,
         split_profiles=False,
         tighten=False,
@@ -311,6 +313,8 @@ class PointMove:
 
         Set split_profiles to start at active compact knot spans when
         they fit max_boxes. Adaptive depth then counts further splits.
+        Set max_coefficient_boxes to zero for interval checks alone or a
+        positive integer to cap polynomial attempts in this preview.
         With tighten, try additional analytic bounds even on passing
         cells. Use min_depth for extra splits and keep_regions for leaf bounds.
         """
@@ -324,6 +328,7 @@ class PointMove:
             max_probes,
             allow_poles,
             split_profiles,
+            max_coefficient_boxes=max_coefficient_boxes,
             tighten=tighten,
             motion_index=motion_index,
             keep_regions=keep_regions,

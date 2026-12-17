@@ -217,6 +217,19 @@ of a collision search. The index retains one source partition and one
 trial field. Inspect `cell_count` or call `clear()` to release the fields.
 Like a collision index, it expires on any edit.
 
+Use `max_coefficient_boxes` to cap expensive polynomial work per check.
+Zero keeps the interval tests and any requested probes. The default is
+unlimited within `max_boxes`. Each eligible rectangle counts once per
+attempt, including extraction that cannot produce a single polynomial.
+Inspect `coefficient_boxes` and `coefficient_boxes_skipped` on the report.
+Skipping a fallback leaves the current bounds in force. The separate
+`budget_exhausted` flag describes spatial work.
+
+`total_coefficient_boxes` on `limit_motion`, `limit_collisions` or
+`limit_pair` shares the allowance across all trials and moving cages.
+After it runs out, the search can still find a prefix with cheaper tests.
+Search results report cumulative `coefficient_boxes`.
+
 For a tighter estimate on a passing drag, use `move.check_motion(tighten=True)`. This spends more computation per box on analytic bounds even after the design limits are met. By default, only unconfirmed boxes trigger subdivision. The angular limit is still measured in radians.
 
 Pass `guard=check` to `move.apply` to require a clear result for exactly this preview. Use `max_depth` and `max_boxes` in the check to refine uncertain regions, and `max_probes` to seek a reproducible `witness`. A failed guard leaves the cage untouched. Guarding is optional.

@@ -78,6 +78,8 @@ class MotionCheck:
     anisotropy_upper: float = np.inf
     max_anisotropy: float = np.inf
     probes_checked: int = 0
+    coefficient_boxes: int = 0
+    coefficient_boxes_skipped: int = 0
     _domain: Cell | None = field(default=None, repr=False)
     _plan: object = field(init=False, default=None, repr=False, compare=False)
 

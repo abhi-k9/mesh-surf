@@ -139,12 +139,27 @@ def _cubic_box(group, box):
 
 
 @dataclass
+class _CoefficientBudget:
+    limit: int | None
+    used: int = 0
+    skipped: int = 0
+
+    def take(self):
+        if self.used == self.limit:
+            self.skipped += 1
+            return False
+        self.used += 1
+        return True
+
+
+@dataclass
 class _Estimates:
     """Current per-box intersections of independent numerical bounds."""
 
     area: np.ndarray
     angle: np.ndarray
     growth: np.ndarray
+    budget: _CoefficientBudget
     lengths: tuple | None = None
     requests: np.ndarray | None = None
 
@@ -178,6 +193,8 @@ def _cubic_bounds(surface, delta, fields, chart, rect, estimates, failed, allow_
             # support band stays strictly away from the singular site.
             hits &= (rect[:, u] != u) | (rect[:, 2 + v] != v)
         for i in np.flatnonzero(hits):
+            if not estimates.budget.take():
+                continue
             box = Cell(*rect[i])
             parts = []
             for q, f in zip((surface, delta), fields, strict=True):
@@ -210,6 +227,8 @@ def _panel_pairs(fields):
 
 def _panel_bounds(pairs, indices, rect, estimates, failed):
     for i in np.flatnonzero(failed):
+        if not estimates.budget.take():
+            continue
         root, base, delta = pairs[indices[i]]
         parent = Cell(*root)
         child = Cell(*rect[i])
@@ -388,6 +407,7 @@ def check_motion(
     min_stretch=None,
     max_stretch=None,
     max_anisotropy=None,
+    max_coefficient_boxes=None,
     _remaining=None,
 ):
     if not isinstance(keep_regions, (bool, np.bool_)):
@@ -405,6 +425,11 @@ def check_motion(
         raise TypeError("split_profiles must be boolean")
     if not isinstance(allow_poles, (bool, np.bool_)):
         raise TypeError("allow_poles must be boolean")
+    coefficients = _CoefficientBudget(
+        None
+        if max_coefficient_boxes is None
+        else count(max_coefficient_boxes, "max_coefficient_boxes")
+    )
     probes = count(max_probes, "max_probes")
     depth = count(max_depth, "max_depth")
     minimum = count(min_depth, "min_depth")
@@ -573,16 +598,19 @@ def check_motion(
                     retry = retry | requests
                 if retry.any():
                     estimates = _Estimates(
-                        a, b, g, (small, large, ratio) if length else None, requests
+                        a, b, g, coefficients, (small, large, ratio) if length else None, requests
                     )
                     if chart >= 0:
                         _cubic_bounds(
                             move._owner, delta, fields, chart, rect, estimates, retry, allow_poles
                         )
                     elif max(move._owner.degree) <= 5:
-                        if pairs is None:
+                        if coefficients.used == coefficients.limit:
+                            coefficients.skipped += int(retry.sum())
+                        elif pairs is None:
                             pairs = _panel_pairs(fields)
-                        _panel_bounds(pairs, indices, rect, estimates, retry)
+                        if coefficients.used != coefficients.limit:
+                            _panel_bounds(pairs, indices, rect, estimates, retry)
                     failed = (a <= area) | (b > angle) | (g > cap)
                 if length:
                     # sigma_min times sigma_max equals unsigned area.
@@ -671,6 +699,8 @@ def check_motion(
             profile_skipped,
             tighten,
             tuple(regions) if keep_regions else None,
+            coefficient_boxes=coefficients.used,
+            coefficient_boxes_skipped=coefficients.skipped,
             probes_checked=probe_budget.used,
             area_upper=growth,
             stretch_lower=shortest,
@@ -697,6 +727,7 @@ class LimitedMove:
     trials: int
     boxes_checked: int
     budget_exhausted: bool = False
+    coefficient_boxes: int = 0
 
     def apply(self, **limits):
         """Commit just the confirmed prefix."""
@@ -706,11 +737,17 @@ class LimitedMove:
 class MotionBudget:
     """Per-search work allowance and one geometry snapshot per moving cage."""
 
-    def __init__(self, total):
+    def __init__(self, total, total_coefficient_boxes=None):
+        self.coefficient_limit = (
+            None
+            if total_coefficient_boxes is None
+            else count(total_coefficient_boxes, "total_coefficient_boxes")
+        )
         self.limit = None if total is None else count(total, "total_boxes")
         if self.limit == 0:
             raise ValueError("total_boxes must be positive")
         self.checked = 0
+        self.coefficients = 0
         self.blocked = False
         self.sources = {}
 
@@ -723,8 +760,15 @@ class MotionBudget:
             return None
         source = self.sources.setdefault(id(move._owner), {})
         room = None if self.limit is None else self.limit - self.checked
+        if self.coefficient_limit is not None:
+            remaining = self.coefficient_limit - self.coefficients
+            cap = limits.get("max_coefficient_boxes")
+            if cap is not None:
+                remaining = min(remaining, count(cap, "max_coefficient_boxes"))
+            limits = {**limits, "max_coefficient_boxes": remaining}
         report = check_motion(move, source, _remaining=room, **limits)
         self.checked += report.boxes_checked
+        self.coefficients += report.coefficient_boxes
         if (
             room is not None
             and room < count(limits.get("max_boxes", 4096), "max_boxes")
@@ -735,13 +779,17 @@ class MotionBudget:
         return report
 
 
-def limit_motion(move, steps, total_boxes=None, initial_fraction=None, **options):
+def limit_motion(
+    move, steps, total_boxes=None, initial_fraction=None, total_coefficient_boxes=None, **options
+):
     steps = count(steps, "steps")
     hint = 0.5 if initial_fraction is None else _limit(initial_fraction, "initial_fraction", 1.0)
-    budget = MotionBudget(total_boxes)
+    budget = MotionBudget(total_boxes, total_coefficient_boxes)
     full = budget.check(move, options)
     if full.clear:
-        return LimitedMove(move, full, 1.0, None, 1, budget.checked)
+        return LimitedMove(
+            move, full, 1.0, None, 1, budget.checked, coefficient_boxes=budget.coefficients
+        )
     left, right = 0.0, 1.0
     best = move.scaled(0.0)
     guard = budget.check(best, options)
@@ -761,4 +809,13 @@ def limit_motion(move, steps, total_boxes=None, initial_fraction=None, **options
             best, guard, left = trial, report, mid
         else:
             right = mid
-    return LimitedMove(best, guard, left, right, trials, budget.checked, limited or budget.blocked)
+    return LimitedMove(
+        best,
+        guard,
+        left,
+        right,
+        trials,
+        budget.checked,
+        limited or budget.blocked,
+        budget.coefficients,
+    )
