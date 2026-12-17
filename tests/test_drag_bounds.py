@@ -75,3 +75,15 @@ class DragIndexTests(unittest.TestCase):
             m.swept_bounds(depth=18, max_boxes=3)
         self.assertEqual(len(m.swept_bounds(depth=1, max_boxes=4)), 4)
         self.assertEqual(m.scaled(0).swept_bounds(max_boxes=0, affected_only=True), ())
+
+    def test_snapshot_boxes(self):
+        from mesh_surf import CollisionIndex
+
+        s = nested()
+        c = CollisionIndex(s, charts=[6, 4])
+        boxes = c.bounds()
+        self.assertEqual(len(boxes), c.cell_count)
+        self.assertEqual(list(dict.fromkeys(b.chart for b in boxes)), [6, 4])
+        drag(s).apply()
+        with self.assertRaises(ValueError):
+            c.bounds()
