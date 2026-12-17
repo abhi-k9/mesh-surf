@@ -20,3 +20,13 @@ def affine_path(L, error, pad):
     low = max(0.0, min(1.0, 1 + slow - error - slack))
     high = max(1.0, largest + error + slack)
     return low, high
+
+
+def _metric_controls(L, spans):
+    """Three Bernstein ordinates of (I+tL)ᵀ(I+tL) in each time span."""
+    times = np.linspace(0.0, 1.0, spans + 1)
+    frames = np.eye(3) + times[:, None, None] * L
+    grams = frames.swapaxes(1, 2) @ frames
+    cross = frames[:-1].swapaxes(1, 2) @ frames[1:]
+    mixed = 0.5 * cross + 0.5 * cross.swapaxes(1, 2)
+    return times, grams, mixed
