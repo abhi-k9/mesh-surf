@@ -5,7 +5,7 @@ from typing import NamedTuple
 
 import numpy as np
 
-from ._motion import _geometry, orientation_vectors
+from ._motion import _geometry, motion_jet, orientation_vectors
 from ._patch import unit_normal
 from ._selection import TranslationSites, _response, _translation
 from ._spatial import selection
@@ -107,15 +107,11 @@ class InfluenceField:
     def _response(self, args, side, allow_poles, *, with_value=False):
         self._check()
         a, b = orientation_vectors(self._surface, args, side, allow_poles)
-        if with_value and (
-            not allow_poles or isinstance(self._surface, SplinePanel) or not self._surface._singular
-        ):
-            value, da, db = self._field._evaluate(*args, side, 1, local=True)
+        if with_value:
+            value, da, db = motion_jet(self._field, args, side, allow_poles)
             value = value[..., 0].copy()
         else:
             da, db = orientation_vectors(self._field, args, side, allow_poles)
-            if with_value:
-                value = self.value(*args, side=side).copy()
         n = unit_normal(a, b)
         x, y = abs(a).max(axis=-1, keepdims=True), abs(b).max(axis=-1, keepdims=True)
         u, v = a / x, b / y

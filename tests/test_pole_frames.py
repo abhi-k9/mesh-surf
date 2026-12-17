@@ -80,3 +80,16 @@ class Checks(unittest.TestCase):
             )
         with self.assertRaises(ValueError):
             m.deformation(0, 0, 0)
+
+    def test_selection(self):
+        from unittest.mock import patch
+
+        from mesh_surf import InfluenceField
+
+        f = InfluenceField(cube("cubic"), [0])
+        for allow, x in ((False, 1e-300), (True, 0)):
+            with patch.object(f._field, "_evaluate", wraps=f._field._evaluate) as evaluate:
+                p = f.translation_sites(0, x, 0, allow_poles=allow)
+            self.assertEqual(evaluate.call_count, 1)
+            np.testing.assert_allclose(p.gradients, f.gradient(0, x, 0, allow_poles=allow))
+            self.assertAlmostEqual(p.values, f.value(0, x, 0))
