@@ -113,3 +113,20 @@ class Checks(unittest.TestCase):
             opts = {"tighten": True, "max_coefficient_boxes": n, "keep_regions": True}
             self.assertEqual(m.check_motion(motion_index=c, **opts), m.check_motion(**opts))
             self.assertEqual(c.coefficient_hits - before, n)
+
+    def test_invalidation(self):
+        s = grid()
+        c = MotionIndex(s, coefficient_capacity=2)
+        for h in (7, 0, 7):
+            m = drag(s, h)
+            r = m.check_motion(motion_index=c, tighten=True)
+            self.assertEqual(r, m.check_motion(tighten=True))
+            self.assertEqual(c.coefficient_count, min(2, r.coefficient_boxes))
+            self.assertEqual(c.coefficient_hits, 0)
+        c.clear()
+        self.assertEqual(c.coefficient_count, 0)
+        m.check_motion(motion_index=c, tighten=True)
+        m.apply()
+        self.assertTrue(c.stale)
+        with self.assertRaises(ValueError):
+            drag(s).check_motion(motion_index=c, tighten=True)
