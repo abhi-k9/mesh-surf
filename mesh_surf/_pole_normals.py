@@ -54,6 +54,17 @@ def _center(h):
     return local
 
 
+def _live(shape, corner):
+    """Only discard powers known to vanish for a repeated 2 by 2 block."""
+    live = np.ones(shape, bool)
+    if corner is not None:
+        i, j = corner
+        oriented = live[:: (-1 if i else 1), :: (-1 if j else 1)]
+        oriented[:3, 0] = False
+        oriented[0, :3] = False
+    return live
+
+
 def relative_bound(h, d, corner, *, expansion=False):
     """Bound orientation on the punctured cell, including all approach paths."""
     if (
@@ -79,11 +90,7 @@ def relative_bound(h, d, corner, *, expansion=False):
         return None
     scale = np.array([size, size, size, h[..., 3].max()])
     n, a, b = normal_path(base / scale, local / scale)
-    live = np.ones(n.shape[:2], bool)
-    if corner is not None:
-        oriented = live[:: (-1 if i else 1), :: (-1 if j else 1)]
-        oriented[:3, 0] = False
-        oriented[0, :3] = False
+    live = _live(n.shape[:2], corner)
     n = n[live]
     pad = 32768 * np.finfo(float).eps
     # The displacement error includes subtraction at the original
@@ -154,15 +161,13 @@ def normal_hull(h, corner=None):
     if not amplification < 1e9:
         return None
     net = normal_net(local / np.array([radius, radius, radius, h[..., 3].max()]))
-    live = np.ones(net.shape[:2], bool)
+    live = _live(net.shape[:2], corner)
     if corner is not None:
         u, v = corner
         ix = slice(None, None, -1 if u else 1), slice(None, None, -1 if v else 1)
         block = h[ix][:2, :2]
         if not np.all(block == block[0, 0]):
             return None
-        live[ix][:3, 0] = False
-        live[ix][0, :3] = False
     return np.concatenate((net, live[..., None] * amplification), axis=2)
 
 
