@@ -99,3 +99,13 @@ class Checks(unittest.TestCase):
         self.assertLessEqual(r.angle_upper, m.check_motion().angle_upper)
         with self.assertRaises(ValueError):
             m.check_motion(min_depth=1)
+
+    def test_partial(self):
+        m = InfluenceField(grid(2), [0]).plan_translation([0, 0, 1])
+        r = m.check_motion(keep_regions=True, min_depth=2, max_depth=2, max_boxes=9, max_angle=0.9)
+        self.assertTrue(r.budget_exhausted)
+        self.assertEqual(len(r.regions), 7)
+        self.assertEqual(
+            sum((b - a) * (d - c) for a, b, c, d in (x.bounds for x in r.regions)), 1.0
+        )
+        self.assertTrue(set(r.issues) <= set(r.regions))

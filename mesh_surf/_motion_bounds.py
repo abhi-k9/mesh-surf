@@ -545,6 +545,8 @@ def check_motion(
                 )
                 take = np.flatnonzero(split)
                 room = (budget - checked) // 4
+                if level < minimum and len(take) > room:
+                    take = take[np.argsort(~failed[take], kind="stable")]
                 if len(take) > room:
                     limited = True
                     split[take[room:]] = False
