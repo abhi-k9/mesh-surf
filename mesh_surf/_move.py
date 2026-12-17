@@ -298,7 +298,7 @@ class PointMove:
         Set split_profiles to start at active compact knot spans when
         they fit max_boxes. Adaptive depth then counts further splits.
         With tighten, try additional analytic bounds even on passing
-        cells. Only unconfirmed cells can trigger spatial subdivision.
+        cells. Use min_depth for extra splits and keep_regions for leaf bounds.
         """
         return check_motion(
             self,

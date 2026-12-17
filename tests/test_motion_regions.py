@@ -109,3 +109,10 @@ class Checks(unittest.TestCase):
             sum((b - a) * (d - c) for a, b, c, d in (x.bounds for x in r.regions)), 1.0
         )
         self.assertTrue(set(r.issues) <= set(r.regions))
+
+    def test_applied(self):
+        m = InfluenceField(grid(2), [0]).plan_translation([0, 0, 0.01])
+        r = m.check_motion(keep_regions=True)
+        m.apply(guard=r)
+        self.assertFalse(r.covers(m))
+        self.assertEqual(r.regions_at(0.5, 0.5), r.regions)
