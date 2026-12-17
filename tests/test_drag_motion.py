@@ -95,3 +95,17 @@ class DragIndexTests(unittest.TestCase):
             m.check_motion(motion_index=c)
             self.assertEqual(extract.call_count, 4)
         self.assertEqual(m.check_motion(max_angle=1e-6), r)
+
+    def test_search_reuse(self):
+        s = grid(2)
+        c = MotionIndex(s)
+        m = drag(s, 0, 1)
+        opts = {"max_angle": 0.2, "motion_index": c}
+        with patch("mesh_surf._motion_bounds.native_cells", wraps=native_cells) as extract:
+            a = m.limit_motion(**opts)
+            b = m.limit_collisions(affected_only=True, motion_limits=opts)
+            self.assertEqual(sum(x.args[0] is s for x in extract.call_args_list), 1)
+        self.assertEqual(a.fraction, b.fraction)
+        self.assertTrue(b.motion.covers(b.move))
+        b.apply()
+        self.assertTrue(c.stale)
