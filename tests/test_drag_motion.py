@@ -109,3 +109,16 @@ class DragIndexTests(unittest.TestCase):
         self.assertTrue(b.motion.covers(b.move))
         b.apply()
         self.assertTrue(c.stale)
+
+    def test_replace_partition(self):
+        if __package__:
+            from .test_nested import nested
+        else:
+            from test_nested import nested
+        s = nested(4)
+        c = MotionIndex(s)
+        for h in (5, 8, 6, 8):
+            m = drag(s, h, 1e-7)
+            opts = {"allow_poles": True, "split_profiles": True}
+            self.assertEqual(m.check_motion(motion_index=c, **opts), m.check_motion(**opts))
+            self.assertEqual(len(c._source), 1)
