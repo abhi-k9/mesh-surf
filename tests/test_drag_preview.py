@@ -77,3 +77,11 @@ class DragIndexTests(unittest.TestCase):
         self.assertEqual(r, s.check_region(reference_normal=[0, 0, 1]))
         with self.assertRaisesRegex(ValueError, "stale"):
             m.check_region()
+
+    def test_window_reuse(self):
+        m = drag(nested(), 5)
+        self.assertIs(m.affected_windows(), m.affected_windows())
+        self.assertEqual(m.scaled(0).affected_windows(), ())
+        m.apply()
+        with self.assertRaises(ValueError):
+            m.affected_windows()

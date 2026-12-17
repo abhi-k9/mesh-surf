@@ -152,6 +152,10 @@ class PointMove:
         """Cover all possible changes using closed rectangles in native coordinates."""
         if self.stale:
             raise ValueError("stale point move")
+        return self._windows
+
+    @cached_property
+    def _windows(self):
         return windows(self._owner, self._updates)
 
     def offset_derivatives(self, *args, side="++"):
