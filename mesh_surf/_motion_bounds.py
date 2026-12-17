@@ -241,7 +241,38 @@ def _cubic_box(group, box):
     return None
 
 
-def _cubic_bounds(surface, delta, fields, chart, rect, area, angle, growth, failed, allow_poles):
+@dataclass
+class _Estimates:
+    """Current per-box intersections of independent numerical bounds."""
+
+    area: np.ndarray
+    angle: np.ndarray
+    growth: np.ndarray
+    lengths: tuple | None = None
+    requests: np.ndarray | None = None
+
+    def tighten(self, i, h, d, pole):
+        compute = self.requests is not None and self.requests[i]
+        result = relative_bound(h, d, pole, expansion=True, stretch=compute)
+        if result is not None:
+            self.area[i] = max(self.area[i], result[0])
+            self.angle[i] = min(self.angle[i], result[1])
+            self.growth[i] = min(self.growth[i], result[2])
+            if compute:
+                small, large = self.lengths
+                small[i] = max(small[i], result[3])
+                large[i] = min(large[i], result[4])
+
+
+def _outside(small, large, floor, ceiling, aspect):
+    """Length constraints requiring further work."""
+    result = (small < floor) | (large > ceiling)
+    if np.isfinite(aspect):
+        result |= np.where(small > 0, large / small, np.inf) > aspect
+    return result
+
+
+def _cubic_bounds(surface, delta, fields, chart, rect, estimates, failed, allow_poles):
     for k, (u, v) in enumerate(CORNERS):
         hits = failed & ((rect[:, 0] >= 0.5) == bool(u)) & ((rect[:, 2] >= 0.5) == bool(v))
         if (chart, k) in surface._singular and not allow_poles:
@@ -266,11 +297,7 @@ def _cubic_bounds(surface, delta, fields, chart, rect, area, angle, growth, fail
                 if (chart, k) in surface._singular and box[u] == u and box[2 + v] == v
                 else None
             )
-            result = relative_bound(*parts, pole, expansion=True)
-            if result is not None:
-                growth[i] = min(growth[i], result[2])
-                area[i] = max(area[i], result[0])
-                angle[i] = min(angle[i], result[1])
+            estimates.tighten(i, *parts, pole)
 
 
 def _panel_pairs(fields):
@@ -283,7 +310,7 @@ def _panel_pairs(fields):
     return pairs
 
 
-def _panel_bounds(pairs, indices, rect, area, angle, growth, failed):
+def _panel_bounds(pairs, indices, rect, estimates, failed):
     for i in np.flatnonzero(failed):
         root, base, delta = pairs[indices[i]]
         parent = Cell(*root)
@@ -292,11 +319,7 @@ def _panel_bounds(pairs, indices, rect, area, angle, growth, failed):
             raise ValueError("inconsistent panel motion rectangle")
         if parent != child:
             base, delta = (_subnet(x, parent, child) for x in (base, delta))
-        bound = relative_bound(base, delta, None, expansion=True)
-        if bound is not None:
-            growth[i] = min(growth[i], bound[2])
-            area[i] = max(area[i], bound[0])
-            angle[i] = min(angle[i], bound[1])
+        estimates.tighten(i, base, delta, None)
 
 
 def _probe(
@@ -633,19 +656,25 @@ def check_motion(
                 # A loose design limit can otherwise suppress useful
                 # coefficient bounds on already accepted spans.
                 retry = np.ones_like(failed) if tighten else failed
+                requests = None
+                if length:
+                    small = np.maximum(small, np.maximum(0.0, a) / large)
+                    requests = retry if tighten else _outside(small, large, floor, ceiling, aspect)
+                    retry = retry | requests
                 if retry.any():
+                    estimates = _Estimates(a, b, g, (small, large) if length else None, requests)
                     if chart >= 0:
                         _cubic_bounds(
-                            move._owner, delta, fields, chart, rect, a, b, g, retry, allow_poles
+                            move._owner, delta, fields, chart, rect, estimates, retry, allow_poles
                         )
                     elif max(move._owner.degree) <= 5:
                         if pairs is None:
                             pairs = _panel_pairs(fields)
-                        _panel_bounds(pairs, indices, rect, a, b, g, retry)
+                        _panel_bounds(pairs, indices, rect, estimates, retry)
                     failed = (a <= area) | (b > angle) | (g > cap)
                 if length:
                     # sigma_min times sigma_max equals unsigned area.
-                    small = np.maximum(small, a / large)
+                    small = np.maximum(small, np.maximum(0.0, a) / large)
                     # Compare on each leaf. Taking global extrema could pair
                     # the compression of one cell with expansion elsewhere.
                     ratio = np.where(small > 0, large / small, np.inf)
