@@ -54,7 +54,7 @@ def _center(h):
     return local
 
 
-def relative_bound(h, d, corner):
+def relative_bound(h, d, corner, *, expansion=False):
     """Bound orientation on the punctured cell, including all approach paths."""
     if h.shape != (4, 4, 4) or not np.array_equal(h[..., 3], d[..., 3]) or np.min(h[..., 3]) <= 0:
         return None
@@ -106,11 +106,15 @@ def relative_bound(h, d, corner):
     # Factor a uniform component out of each time ordinate. Only the
     # residual can turn the normal, even for a large area change.
     ordinates = []
+    magnification = 1.0
     transverse = 0.0
     for delta in (a[live], b[live]):
         scalar = float(np.median(np.sum(n * delta, axis=1) / lengths**2))
         residual = np.hypot.reduce(delta - scalar * n, axis=1)
         r = float(np.max((residual + change_pad + pad * abs(scalar)) / projection))
+        magnification = (
+            max(magnification, abs(1 + scalar) + r) if np.isfinite(r + abs(scalar)) else np.inf
+        )
         ordinates.append(scalar - r)
         transverse = max(transverse, r)
     # Minimize the quadratic minorant including its interior extremum.
@@ -122,6 +126,8 @@ def relative_bound(h, d, corner):
         lower = max(lower, aligned)
         if lower > 0:
             angle = min(angle, float(np.arctan2(transverse, lower)))
+    if expansion:
+        return lower, angle, min(1 + ratio, magnification) * (1 + pad)
     return lower, angle
 
 

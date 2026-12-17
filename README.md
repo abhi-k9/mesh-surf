@@ -137,6 +137,13 @@ extra splits for display. The box budget can limit their resolution.
 Unexamined windows carry infinite bounds. Use `move.apply(guard=report)`
 only when the check clears. Rebuild the field after committing.
 
+The upper bound `area_upper` on each leaf and on the full report limits
+the **unsigned** area ratio over the drag. For example, a unit square
+lifted into the plane z = u keeps projected ratio 1 while its actual
+area grows by a factor of √2. A positive `area_lower` also bounds the
+unsigned ratio from below. Infinite bounds indicate unresolved geometry.
+These are numerical enclosures with roundoff margins.
+
 For a cubic mesh, `move.check_motion(allow_poles=True)` permits the built-in zero partials at a pole while checking orientation and rotation throughout the incident sectors. The projected area ratio applies away from the pole. `move.fold_sample(*site, allow_poles=True)` at the pole measures the ratio of the leading spoke frames. Different approach paths can have different area ratios. Check the whole drag before committing.
 
 On a cage with local handles, `split_profiles=True` starts motion checks at active profile knots. The initial spans count toward `max_boxes`. Further subdivision uses `max_depth`. Inspect `profile_boxes_added` for the extra initial work and `profile_windows_skipped` for windows whose replacement covers exceeded the budget. A skipped window still gets checked as a whole. See the [nested edit audit](research/connected-cages/nested.md).
