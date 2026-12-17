@@ -215,8 +215,12 @@ def _panel_tangents(groups, indices, rect):
     lo = np.empty((2, len(indices), 3))
     hi = np.empty_like(lo)
     start = 0
+    first, last = indices.min(), indices.max()
     for roots, nets, source in groups:
         stop = start + len(roots)
+        if stop <= first:
+            start = stop
+            continue
         rows = np.flatnonzero((indices >= start) & (indices < stop))
         if len(rows):
             ids = indices[rows] - start
@@ -228,7 +232,9 @@ def _panel_tangents(groups, indices, rect):
             for k, values in enumerate(fields[1:3]):
                 lo[k, rows], hi[k, rows] = values.lo, values.hi
         start = stop
-    if np.any(indices < 0) or np.any(indices >= start):
+        if start > last:
+            break
+    if first < 0 or last >= start:
         raise ValueError("missing panel motion cell")
     return tuple(Bounds(a, b) for a, b in zip(lo, hi, strict=True))
 
