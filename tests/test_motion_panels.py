@@ -1,0 +1,27 @@
+"""Degree-aware motion checks."""
+
+import unittest
+
+import numpy as np
+
+if __package__:
+    pass
+else:
+    pass
+
+
+class Checks(unittest.TestCase):
+    def test_degrees(self):
+        from mesh_surf._pole_normals import relative_bound
+
+        for p, q in ((1, 1), (2, 3), (4, 1), (5, 5)):
+            u, v = np.mgrid[0 : p + 1, 0 : q + 1]
+            h = np.stack((u, v, u * 0, np.ones_like(u)), axis=-1).astype(float)
+            d = h.copy()
+            d[..., :3] *= 0.1
+            a, b, c = relative_bound(h, d, None, expansion=True)
+            self.assertAlmostEqual(a, 1)
+            self.assertAlmostEqual(b, 0)
+            self.assertAlmostEqual(c, 1.21)
+            if p != 3:
+                self.assertIsNone(relative_bound(h, d, (1, 1)))
