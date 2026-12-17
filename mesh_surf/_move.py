@@ -305,6 +305,7 @@ class PointMove:
         max_area_ratio=None,
         min_stretch=None,
         max_stretch=None,
+        max_anisotropy=None,
     ):
         """Enclose normal turn and projected area on affected windows.
 
@@ -330,6 +331,7 @@ class PointMove:
             max_area_ratio=max_area_ratio,
             min_stretch=min_stretch,
             max_stretch=max_stretch,
+            max_anisotropy=max_anisotropy,
         )
 
     def limit_motion(self, *, steps=8, initial_fraction=None, **options):

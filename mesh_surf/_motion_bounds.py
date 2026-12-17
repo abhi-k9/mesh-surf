@@ -42,6 +42,11 @@ class MotionIssue:
     stretch_lower: float = 0.0
     stretch_upper: float = np.inf
 
+    @property
+    def anisotropy_upper(self):
+        """Conservative local bound on the ratio of principal stretches."""
+        return self.stretch_upper / self.stretch_lower if self.stretch_lower > 0 else np.inf
+
 
 @dataclass(frozen=True)
 class MotionWitness:
@@ -81,6 +86,8 @@ class MotionCheck:
     max_area_ratio: float = np.inf
     min_stretch: float = 0.0
     max_stretch: float = np.inf
+    anisotropy_upper: float = np.inf
+    max_anisotropy: float = np.inf
     _domain: Cell | None = field(default=None, repr=False)
     _plan: object = field(init=False, default=None, repr=False, compare=False)
 
@@ -123,6 +130,7 @@ class MotionCheck:
             and self.area_upper <= self.max_area_ratio
             and self.stretch_lower >= self.min_stretch
             and self.stretch_upper <= self.max_stretch
+            and self.anisotropy_upper <= self.max_anisotropy
         )
 
 
@@ -291,7 +299,18 @@ def _panel_bounds(pairs, indices, rect, area, angle, growth, failed):
             angle[i] = min(angle[i], bound[1])
 
 
-def _probe(move, issues, area, angle, limit, allow_poles, cap=np.inf, floor=0.0, ceiling=np.inf):
+def _probe(
+    move,
+    issues,
+    area,
+    angle,
+    limit,
+    allow_poles,
+    cap=np.inf,
+    floor=0.0,
+    ceiling=np.inf,
+    aspect=np.inf,
+):
     for issue in issues:
         prefix = () if issue.chart is None else (issue.chart,)
         a, b, c, d = issue.bounds
@@ -337,7 +356,11 @@ def _probe(move, issues, area, angle, limit, allow_poles, cap=np.inf, floor=0.0,
                         )
                 except (ValueError, np.linalg.LinAlgError):
                     pass
-            if issue.stretch_lower < floor or issue.stretch_upper > ceiling:
+            if (
+                issue.stretch_lower < floor
+                or issue.stretch_upper > ceiling
+                or issue.anisotropy_upper > aspect
+            ):
                 # Endpoint extension is maximal by convexity. Interior
                 # compression samples are witnesses only.
                 for t in (1.0, 0.5, 0.25, 0.75):
@@ -354,7 +377,17 @@ def _probe(move, issues, area, angle, limit, allow_poles, cap=np.inf, floor=0.0,
                         return MotionWitness(
                             issue.chart, (u, v), side, t, reason, float(value), (u, v) in poles
                         )
-                    if issue.stretch_lower >= floor:
+                    if r.anisotropy > aspect:
+                        return MotionWitness(
+                            issue.chart,
+                            (u, v),
+                            side,
+                            t,
+                            "anisotropy",
+                            float(r.anisotropy),
+                            (u, v) in poles,
+                        )
+                    if issue.stretch_lower >= floor and issue.anisotropy_upper <= aspect:
                         break
             if issue.angle_upper <= angle:
                 continue
@@ -426,6 +459,7 @@ def check_motion(
     max_area_ratio=None,
     min_stretch=None,
     max_stretch=None,
+    max_anisotropy=None,
     _remaining=None,
 ):
     if not isinstance(keep_regions, (bool, np.bool_)):
@@ -454,7 +488,14 @@ def check_motion(
     if _remaining is not None:
         budget = min(budget, _remaining)
     angle, area, cap = motion_limits(max_angle, min_area_ratio, max_area_ratio)
-    length = min_stretch is not None or max_stretch is not None
+    length = min_stretch is not None or max_stretch is not None or max_anisotropy is not None
+    aspect = (
+        np.inf
+        if max_anisotropy is None
+        else _limit(max_anisotropy, "max_anisotropy", np.inf, False)
+    )
+    if aspect < 1:
+        raise ValueError("max_anisotropy must be at least one")
     floor = 0.0 if min_stretch is None else _limit(min_stretch, "min_stretch", 1)
     ceiling = np.inf if max_stretch is None else _limit(max_stretch, "max_stretch", np.inf, False)
     if ceiling < 1:
@@ -477,9 +518,11 @@ def check_motion(
                 max_area_ratio=cap,
                 min_stretch=floor,
                 max_stretch=ceiling,
+                max_anisotropy=aspect,
                 area_upper=1.0,
                 stretch_lower=1.0,
                 stretch_upper=1.0,
+                anisotropy_upper=1.0,
                 regions=() if keep_regions else None,
             ),
         )
@@ -503,6 +546,7 @@ def check_motion(
                 max_area_ratio=cap,
                 min_stretch=floor,
                 max_stretch=ceiling,
+                max_anisotropy=aspect,
                 regions=issues if keep_regions else None,
             ),
         )
@@ -562,6 +606,7 @@ def check_motion(
     fields = base, changes
     issues = []
     shortest, longest = 1.0, 1.0
+    distortion = 1.0 if length else np.inf
     lower, upper, growth = 1.0, 0.0, 1.0
     target = 0.0 if tighten else angle
     growth_target = 1.0 if tighten else cap
@@ -601,7 +646,10 @@ def check_motion(
                 if length:
                     # sigma_min times sigma_max equals unsigned area.
                     small = np.maximum(small, a / large)
-                    failed |= (small < floor) | (large > ceiling)
+                    # Compare on each leaf. Taking global extrema could pair
+                    # the compression of one cell with expansion elsewhere.
+                    ratio = np.where(small > 0, large / small, np.inf)
+                    failed |= (small < floor) | (large > ceiling) | (ratio > aspect)
                 lo, hi = rect[:, ::2], rect[:, 1::2]
                 mid = lo * 0.5 + hi * 0.5
                 split = (
@@ -618,6 +666,8 @@ def check_motion(
                     split[take[room:]] = False
                     take = take[:room]
                 done = np.logical_not(split)
+                if length:
+                    distortion = max(distortion, float(ratio[done].max(initial=1.0)))
                 shortest = min(shortest, float(small[done].min(initial=1.0)))
                 longest = max(longest, float(large[done].max(initial=1.0)))
                 growth = max(growth, float(g[done].max(initial=1.0)))
@@ -654,7 +704,7 @@ def check_motion(
                 g = np.minimum(z, g[take].repeat(4))
                 a = np.maximum(x, a[take].repeat(4))
                 b = np.minimum(y, b[take].repeat(4))
-    witness = _probe(move, issues, area, angle, probes, allow_poles, cap, floor, ceiling)
+    witness = _probe(move, issues, area, angle, probes, allow_poles, cap, floor, ceiling, aspect)
     return bind_check(
         move,
         MotionCheck(
@@ -675,11 +725,13 @@ def check_motion(
             area_upper=growth,
             stretch_lower=shortest,
             stretch_upper=longest,
+            anisotropy_upper=distortion,
             _domain=domain,
             _chart_count=chart_count,
             max_area_ratio=cap,
             min_stretch=floor,
             max_stretch=ceiling,
+            max_anisotropy=aspect,
         ),
     )
 
