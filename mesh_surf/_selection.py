@@ -75,6 +75,15 @@ class TranslationSites:
         d = _translation(translation, batch=True)
         return d.reshape(d.shape[:-1] + (1,) * len(self.shape) + (3,))
 
+    def normal_change(self, translation):
+        """First-order change in the normal for each XYZ increment."""
+        d = self._batch(translation)
+        with np.errstate(over="ignore", invalid="ignore"):
+            value = -np.sum(d * self._normal, axis=-1, keepdims=True) * self._gradient
+        if not np.isfinite(value).all():
+            raise ValueError("normal change exceeds floating-point range")
+        return value
+
     def offset(self, translation):
         """Position change with translation axes before the site axes."""
         d = self._batch(translation)

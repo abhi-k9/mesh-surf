@@ -69,3 +69,11 @@ class Checks(unittest.TestCase):
             p = f.translation_sites(*site)
         self.assertEqual(e.call_count, 1)
         self.assertAlmostEqual(p.values, f.value(*site))
+
+    def test_linear(self):
+        f = InfluenceField(nested(), [1, 6])
+        site = (4, [0.88, 0.93], 0.92)
+        p = f.translation_sites(*site)
+        np.testing.assert_allclose(
+            p.normal_change(np.eye(3)), np.moveaxis(f.normal_jacobian(*site), -1, 0)
+        )
