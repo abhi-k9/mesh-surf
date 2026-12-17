@@ -605,9 +605,12 @@ def check_motion(
                             move._owner, delta, fields, chart, rect, estimates, retry, allow_poles
                         )
                     elif max(move._owner.degree) <= 5:
-                        if pairs is None:
+                        if coefficients.used == coefficients.limit:
+                            coefficients.skipped += int(retry.sum())
+                        elif pairs is None:
                             pairs = _panel_pairs(fields)
-                        _panel_bounds(pairs, indices, rect, estimates, retry)
+                        if coefficients.used != coefficients.limit:
+                            _panel_bounds(pairs, indices, rect, estimates, retry)
                     failed = (a <= area) | (b > angle) | (g > cap)
                 if length:
                     # sigma_min times sigma_max equals unsigned area.

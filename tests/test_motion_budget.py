@@ -63,3 +63,12 @@ class Checks(unittest.TestCase):
         self.assertEqual(r.coefficient_boxes_skipped, 16)
         self.assertTrue(r.clear)
         self.assertEqual(len(r.regions), 16)
+
+    def test_pairing(self):
+        from unittest.mock import patch
+
+        m = drag(grid(2))
+        with patch("mesh_surf._motion_bounds._panel_pairs", side_effect=AssertionError):
+            r = m.check_motion(max_coefficient_boxes=0, max_angle=0.001, max_probes=5)
+        self.assertEqual(r.status, "violation")
+        self.assertEqual(r.coefficient_boxes_skipped, 1)
