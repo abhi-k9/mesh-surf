@@ -1,6 +1,8 @@
 """Verify the scope and cost of repeated local edits."""
 
 import argparse
+from statistics import median
+from time import perf_counter
 
 import numpy as np
 from nested import example
@@ -87,11 +89,37 @@ def audit():
         )
 
 
+def benchmark():
+    """Wall time is informational. The audit makes no speed assertions."""
+    for n in (8, 16, 32):
+        s = panel(n)
+        h = (n // 2) * (n + 1)
+        # Warm the surface extraction cache equally for both query paths.
+        trial(s, h, 0.01).check_collisions(affected_only=True)
+        start = perf_counter()
+        c = CollisionIndex(s)
+        build = 1000 * (perf_counter() - start)
+        samples = [[], []]
+        for i in range(8):
+            for mode in (i % 2, 1 - i % 2):
+                move = trial(s, h, 0.01 * (i + 1))
+                start = perf_counter()
+                check = move.check_collisions(affected_only=True, self_index=c if mode else None)
+                samples[mode].append(1000 * (perf_counter() - start))
+                assert check.clear
+        print(
+            f"{n} per axis, build {build:.2f} ms, direct {median(samples[0]):.2f} ms, indexed {median(samples[1]):.2f} ms"
+        )
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--audit", action="store_true")
+    parser.add_argument("--benchmark", action="store_true")
     args = parser.parse_args()
     if args.audit:
         audit()
-    else:
+    if args.benchmark:
+        benchmark()
+    if not args.benchmark and not args.audit:
         parser.print_help()
