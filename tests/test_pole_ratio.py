@@ -92,3 +92,16 @@ class Checks(unittest.TestCase):
             self.assertGreaterEqual(values[:, 2].min(), a)
             self.assertLessEqual(values[:, 0].max(), b)
             self.assertLessEqual((values[:, 0] / values[:, 2]).max(), k)
+
+    def test_anisotropic(self):
+        from mesh_surf import plan_control_moves
+
+        if __package__:
+            from .test_pole import cage
+        else:
+            from test_pole import cage
+        s = cage()
+        m = plan_control_moves(s, {i: x * [1.5, 1.4, 1.3] for i, x in s.control_points.items()})
+        r = m.check_motion(allow_poles=True, max_anisotropy=1.25, max_stretch=1.51)
+        self.assertTrue(r.clear, (r.stretch_upper, r.anisotropy_upper))
+        self.assertGreaterEqual(r.stretch_upper, 1.4)

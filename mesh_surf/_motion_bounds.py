@@ -689,6 +689,9 @@ def check_motion(
                     # Compare on each leaf. Taking global extrema could pair
                     # the compression of one cell with expansion elsewhere.
                     ratio = np.minimum(ratio, np.where(small > 0, large / small, np.inf))
+                    # At the same point, s_max² = area * anisotropy.
+                    large = np.minimum(large, np.sqrt(g) * np.sqrt(ratio))
+                    small = np.maximum(small, np.sqrt(np.maximum(a, 0.0)) / np.sqrt(ratio))
                     failed |= (small < floor) | (large > ceiling) | (ratio > aspect)
                 lo, hi = rect[:, ::2], rect[:, 1::2]
                 mid = lo * 0.5 + hi * 0.5
