@@ -646,6 +646,13 @@ def check_motion(
                 # A loose design limit can otherwise suppress useful
                 # coefficient bounds on already accepted spans.
                 retry = np.ones_like(failed) if tighten else failed
+                if length and not tighten:
+                    retry = (
+                        retry
+                        | (small < floor)
+                        | (large > ceiling)
+                        | (np.where(small > 0, large / small, np.inf) > aspect)
+                    )
                 if retry.any():
                     estimates = _Estimates(a, b, g, (small, large) if length else None)
                     if chart >= 0:

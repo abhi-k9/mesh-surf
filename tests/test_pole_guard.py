@@ -2,6 +2,8 @@
 
 import unittest
 
+from mesh_surf import InfluenceField
+
 if __package__:
     from .test_pole import cage, shift
 else:
@@ -19,3 +21,21 @@ class Checks(unittest.TestCase):
         self.assertAlmostEqual(r.stretch_upper, 1, places=6)
         self.assertAlmostEqual(r.stretch_lower, 1, places=6)
         self.assertTrue(r.regions_at(4, 1, 1))
+
+    def test_compact(self):
+        if __package__:
+            from .test_nested import nested
+        else:
+            from test_nested import nested
+        for level in (1, 2, 5, 8):
+            s = nested(level)
+            m = InfluenceField(s, [4 + level]).plan_translation([0, 0, 1e-5 * 16.0 ** (1 - level)])
+            r = m.check_motion(
+                allow_poles=True,
+                split_profiles=True,
+                min_stretch=0.95,
+                max_stretch=1.05,
+                max_boxes=48,
+            )
+            self.assertEqual(r.boxes_checked, 48)
+            self.assertTrue(r.clear, (level, r.stretch_lower, r.stretch_upper, len(r.issues)))
