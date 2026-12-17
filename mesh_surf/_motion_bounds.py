@@ -122,6 +122,25 @@ class MotionCheck:
     regions: tuple[MotionIssue, ...] | None = None
     _plan: object = field(init=False, default=None, repr=False, compare=False)
 
+    def regions_at(self, *site):
+        """Return incident closed leaves, including both sides of a knot."""
+        if self.regions is None:
+            raise ValueError("request keep_regions=True when checking motion")
+        if len(site) == 2:
+            chart = None
+        elif len(site) == 3:
+            chart = count(site[0], "chart")
+        else:
+            raise ValueError("expected u, v and an optional leading chart")
+        u, v = (_limit(x, "parameter", 1) for x in site[-2:])
+        return tuple(
+            r
+            for r in self.regions
+            if r.chart == chart
+            and r.bounds.u0 <= u <= r.bounds.u1
+            and r.bounds.v0 <= v <= r.bounds.v1
+        )
+
     def covers(self, move):
         """True only for the same still-current preview."""
         return self._plan is not None and self._plan() is move and not move.stale

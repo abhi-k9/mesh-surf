@@ -53,3 +53,13 @@ class Checks(unittest.TestCase):
         self.assertEqual(len(r.regions), len(m.affected_windows()))
         self.assertTrue(all(np.isneginf(x.area_lower) for x in r.regions))
         self.assertEqual(m.scaled(0).check_motion(keep_regions=True).regions, ())
+
+    def test_knot(self):
+        m = InfluenceField(grid(), [7]).plan_translation([0, 0, 0.1])
+        r = m.check_motion(keep_regions=True)
+        self.assertEqual(len(r.regions_at(0.2, 0.2)), 4)
+        self.assertEqual(r.regions_at(1, 1), ())
+        with self.assertRaises(ValueError):
+            r.regions_at(-0.1, 0.2)
+        with self.assertRaises(ValueError):
+            m.check_motion().regions_at(0.2, 0.2)
