@@ -26,3 +26,10 @@ class Checks(unittest.TestCase):
         )
         self.assertAlmostEqual(a[0], -0.5)
         self.assertAlmostEqual(b[0], 0.25)
+
+    def test_shear(self):
+        from mesh_surf._strain_bounds import _eigenvalues
+
+        a, b = _eigenvalues(tuple(map(self.box, [1, 0, 1, 1])), tuple(map(self.box, [0, 1, 1])))
+        self.assertAlmostEqual(b[0], (1 + np.sqrt(5)) / 2)
+        self.assertAlmostEqual(a[0], (1 - np.sqrt(5)) / 2)
