@@ -21,7 +21,7 @@ from ._graph import (
     intersection_graph,
 )
 from ._inertia_bounds import InertiaBounds, PrincipalBounds
-from ._influence import InfluenceDerivatives, InfluenceField
+from ._influence import InfluenceDerivatives, InfluenceField, TranslationResponse
 from ._intersect import Contact, IntersectionReport, SurfaceSite, intersections
 from ._jet_editor import ControlConstraint, JetConstraint, JetEditor, SiteEditor
 from ._mass import (
@@ -167,6 +167,7 @@ __all__ = [
     "TangentFrame",
     "TraceIssue",
     "TraceReport",
+    "TranslationResponse",
     "TrimMesh",
     "TrimProjection",
     "TrimSeam",

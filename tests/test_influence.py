@@ -121,3 +121,49 @@ class InfluenceFieldTests(unittest.TestCase):
                 table = s.basis_derivatives(f, u, v)
                 expected = sum(np.array(table[h]) for h in ids if h in table)
                 np.testing.assert_allclose(field.derivatives(f, u, v), expected, atol=1e-10)
+
+    def test_finite_translation(self):
+        from mesh_surf import plan_control_moves
+
+        s = nested(3)
+        ids = (1, 5, 7)
+        d = [0.03, -0.05, 0.02]
+        move = plan_control_moves(s, {i: d for i in ids}, relative=True)
+        field = InfluenceField(s, ids)
+        for f in (4, 5, 6):
+            sites = (f, np.array([0.62, 0.86, 0.99]), np.array([0.71, 0.92, 0.987]))
+            r = field.translation_response(*sites, translation=d)
+            before = s.frame(*sites)
+            after = move.frame(*sites)
+            area = np.cross(after.du, after.dv)
+            relative = area / np.linalg.norm(np.cross(before.du, before.dv), axis=-1, keepdims=True)
+            np.testing.assert_allclose(r.normal, after.normal, atol=1e-11)
+            np.testing.assert_allclose(r.angle, move.normal_rotation(*sites), atol=1e-11)
+            np.testing.assert_allclose(
+                r.projected_area_ratio, np.sum(relative * before.normal, axis=-1), atol=1e-11
+            )
+            np.testing.assert_allclose(r.area_ratio, np.linalg.norm(relative, axis=-1), atol=1e-11)
+            pole = field.translation_response(f, 1, 1, translation=d, allow_poles=True)
+            np.testing.assert_allclose(pole.normal, move.normal(f, 1, 1), atol=1e-11)
+
+    def test_in_plane_collapse_and_reversal(self):
+        s = grid(2)
+        field = InfluenceField(s, [2, 3])
+        with self.assertRaisesRegex(ValueError, "singular"):
+            field.translation_response(0.5, 0.5, translation=[-1, 0, 0])
+        result = field.translation_response(0.5, 0.5, translation=[-2, 0, 0])
+        self.assertAlmostEqual(result.projected_area_ratio, -1)
+        self.assertAlmostEqual(result.angle, np.pi)
+        np.testing.assert_allclose(result.normal, [0, 0, -1])
+
+    def test_translation_inputs_and_staleness(self):
+        s = grid(2)
+        f = InfluenceField(s, [])
+        for d in ([1, 2], [0, 0, 1j], [1, np.nan, 0]):
+            with self.assertRaises(ValueError):
+                f.translation_response(0, 0, translation=d)
+        response = f.translation_response([], [], translation=np.zeros(3))
+        self.assertEqual(response.normal.shape, (0, 3))
+        s.set_control_point(0, [1, 1, 1])
+        with self.assertRaisesRegex(ValueError, "stale"):
+            f.translation_response(0, 0, translation=np.zeros(3))
