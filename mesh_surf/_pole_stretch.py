@@ -28,11 +28,21 @@ def radius(matrices, projection, error):
     return float(np.max((lengths + error) / projection))
 
 
-def stretch_bounds(tangents, live, projection, error):
+def stretch_bounds(tangents, live, projection, error, n, pad):
     """Enclose all singular values of I + tD on the starting tangent plane."""
     matrices = transport(*tangents)[live]
     r = radius(matrices, projection, error)
-    return max(0.0, 1 - r), 1 + r
+    low, high = max(0.0, 1 - r), 1 + r
+    if not np.isfinite(r) or r == 0:
+        return low, high
+    base = skew(n)
+    scale = dilation(matrices, base)
+    e = radius(matrices - scale * base, projection, error + pad * abs(scale))
+    if np.isfinite(e):
+        # Reverse triangle inequality while 1+t*scale remains positive.
+        low = max(low, min(1.0, 1 + scale - e) - pad)
+        high = min(high, max(1.0, abs(1 + scale) + e) + pad)
+    return low, high
 
 
 def skew(n):

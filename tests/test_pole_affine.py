@@ -4,6 +4,13 @@ import unittest
 
 import numpy as np
 
+from mesh_surf import plan_control_moves
+
+if __package__:
+    from .test_pole import cage
+else:
+    from test_pole import cage
+
 
 class Checks(unittest.TestCase):
     def test_skew(self):
@@ -20,3 +27,12 @@ class Checks(unittest.TestCase):
         t = -0.4 * b
         t[0] *= 10
         self.assertAlmostEqual(dilation(t, b), -0.4)
+
+    def test_uniform(self):
+        s = cage()
+        for a in (0.5, 1.5, 3):
+            m = plan_control_moves(s, {i: a * x for i, x in s.control_points.items()})
+            r = m.check_motion(allow_poles=True, min_stretch=0.49, max_stretch=3.01, tighten=True)
+            self.assertTrue(r.clear)
+            self.assertAlmostEqual(r.stretch_lower, min(1, a), places=6)
+            self.assertAlmostEqual(r.stretch_upper, max(1, a), places=6)
