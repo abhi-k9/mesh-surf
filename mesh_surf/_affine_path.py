@@ -12,6 +12,8 @@ def affine_path(L, error, pad):
         slow = np.linalg.eigvalsh(0.5 * L + 0.5 * L.T)[0]
     except np.linalg.LinAlgError:
         return 0.0, np.inf
+    if not np.isfinite(largest) or not np.isfinite(slow):
+        return 0.0, np.inf
     slack = pad * (1 + np.linalg.norm(L) + error)
     # Project along the initial vector. Its projected speed is bounded
     # below by the minimum eigenvalue of the symmetric part of L.

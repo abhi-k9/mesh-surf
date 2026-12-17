@@ -62,3 +62,15 @@ class Checks(unittest.TestCase):
             allow_poles=True, min_stretch=0.94, max_stretch=1.41, tighten=True, max_depth=2
         )
         self.assertTrue(r.clear, (r.area_lower, r.stretch_lower, r.stretch_upper))
+
+    def test_failure(self):
+        from unittest.mock import patch
+
+        from mesh_surf._affine_path import affine_path
+        from mesh_surf._pole_stretch import affine
+
+        x = np.eye(3)
+        with patch("numpy.linalg.lstsq", side_effect=np.linalg.LinAlgError):
+            self.assertIsNone(affine(x[None], x[None], np.ones(1), 0))
+        with patch("numpy.linalg.eigvalsh", return_value=np.full(3, np.nan)):
+            self.assertEqual(affine_path(x, 0, 1.0e-12), (0, np.inf))

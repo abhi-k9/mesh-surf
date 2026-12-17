@@ -17,7 +17,7 @@ def transport(u, v, a, b):
 
 def radius(matrices, projection, error):
     """Bound ||T||₂ / |N| by the worst projected coefficient quotient."""
-    if not np.all(projection > 0) or not np.isfinite(matrices).all():
+    if not np.all(projection > 0) or not np.isfinite(matrices).all() or not np.isfinite(error):
         return np.inf
     lengths = np.hypot.reduce(matrices.reshape(-1, 9), axis=1)
     try:
@@ -79,4 +79,5 @@ def affine(matrices, base, projection, scale):
         fit = np.linalg.lstsq(rows(base), rows(residual), rcond=1.0e-8)[0].T
     except np.linalg.LinAlgError:
         return None
-    return prior + fit if np.isfinite(fit).all() else None
+    result = prior + fit
+    return result if np.isfinite(result).all() else None
