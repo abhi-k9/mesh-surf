@@ -33,3 +33,22 @@ previous bounds. Fits can be discarded when the solver fails.
 The implementation uses floating-point margins. A missing normal cone,
 a profile crossing the box, or unresolved geometry can prevent a finite
 answer. The caller must opt in to treatment of cubic poles.
+
+## A rotation can temporarily shorten the surface
+
+The editor follows straight control displacements. For a planar rotation
+of angle θ, a unit length perpendicular to the rotation axis reaches
+|cos(θ/2)| at the midpoint before recovering its starting length.
+Checking the endpoints misses this compression.
+
+For an affine velocity L, the metric of I + tL is quadratic in time.
+Its three matrix Bernstein coefficients on a time span give a lower
+bound from their smallest eigenvalues. We also use the endpoint chord
+minus a bound on the interpolation error, h² ||L||² / 4 for span length h.
+The maximum length occurs at an endpoint by convexity. Residual velocity
+contributes at most the right endpoint time times r to the length error.
+
+On a planar span the fit leaves one normal direction undetermined.
+We extend the tangent image by an oriented normal with the geometric
+mean of the two stretches. This recovers a rigid rotation or similarity
+on a plane. The residual check still measures all three components.
