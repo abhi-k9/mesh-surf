@@ -99,3 +99,14 @@ class Checks(unittest.TestCase):
                 max_stretch=1.001,
             )
             self.assertTrue(r.clear, (angle, r.stretch_lower, r.stretch_upper))
+
+    def test_rotated_panel(self):
+        from mesh_surf import SplinePanel, plan_control_moves
+
+        x, y = np.mgrid[:4, :4]
+        s = SplinePanel(np.stack((x, y, 0.3 * x - 0.5 * y), -1), weights=1 + 0.14 * x)
+        m = plan_control_moves(s, {i: [-p[1], p[0], p[2]] for i, p in s.control_points.items()})
+        r = m.check_motion(min_stretch=0.7, max_stretch=1.001, tighten=True, max_depth=1)
+        self.assertTrue(r.clear, r)
+        self.assertAlmostEqual(r.stretch_lower, np.sqrt(0.5), places=6)
+        self.assertFalse(m.check_motion(min_stretch=0.8, max_stretch=1.001).clear)
