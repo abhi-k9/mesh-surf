@@ -13,7 +13,15 @@ from ._collision_witness import CollisionWitness, closest
 from ._intersect import _candidates, _Tree
 from ._mesh_bounds import mesh_layout
 from ._motion import bind_check, preview
-from ._spatial import SurfaceBox, cage_bounds, common_frame, count, roots, selection
+from ._spatial import (
+    SurfaceBox,
+    cage_bounds,
+    common_frame,
+    control_bounds,
+    count,
+    roots,
+    selection,
+)
 from ._support import WindowIndex, sector
 from ._sweep import Sweep, checked_range, sweeps
 from ._sweep_time import clip, times, witness_support
@@ -216,7 +224,9 @@ def _pairs(move, frame, tol, affected_only, against, partner, index, self_index)
         # including all intermediate fixed-weight positions.
         def envelope(plan):
             x = cage_bounds(plan._owner, frame)
-            y = cage_bounds(preview(plan), frame)
+            if not plan._updates:
+                return x.lo, x.hi
+            y = control_bounds((h for _, h in plan._updates), plan._owner._origin - frame)
             return np.minimum(x.lo, y.lo), np.maximum(x.hi, y.hi)
 
         low, high = envelope(move)

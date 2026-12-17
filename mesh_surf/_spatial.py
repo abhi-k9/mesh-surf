@@ -318,9 +318,13 @@ def common_frame(first, second):
 
 def cage_bounds(surface, frame=0.0):
     """Cheap outer bounds from the live positive rational control basis."""
-    h = np.asarray(list(surface._values.values()))
+    return control_bounds(surface._values.values(), surface._origin - frame)
+
+
+def control_bounds(values, origin):
+    """Outward hull for any nonempty subset of homogeneous controls."""
+    h = np.asarray(list(values))
     xyz = h[:, :3] / h[:, 3:]
-    origin = surface._origin - frame
     margin = _EPS * (np.abs(origin) + np.abs(xyz).max(axis=0))
     return Bounds(
         np.nextafter(origin + xyz.min(axis=0) - margin, -np.inf),

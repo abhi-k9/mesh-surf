@@ -213,3 +213,12 @@ class DragIndexTests(unittest.TestCase):
         with patch("mesh_surf._collision_limit.CollisionIndex", side_effect=AssertionError):
             self.assertTrue(m.limit_collisions(affected_only=True, total_pairs=0).budget_exhausted)
             self.assertEqual(m.limit_collisions(affected_only=True, steps=0).fraction, 0)
+
+    def test_hull_exclusion_without_preview(self):
+        from unittest.mock import patch
+
+        s = grid()
+        other = SplinePanel([[[i, j, 10] for j in range(2)] for i in range(2)], degree=1)
+        with patch("mesh_surf._collisions.preview", side_effect=AssertionError):
+            self.assertTrue(drag(s).check_collisions(against=other).clear)
+            self.assertTrue(drag(s, dz=0).check_pair(drag(other)).clear)
