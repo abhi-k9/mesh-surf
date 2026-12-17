@@ -16,3 +16,10 @@ class DragIndexTests(unittest.TestCase):
             self.assertEqual(len(boxes), n)
             self.assertTrue(set(boxes) <= set(m.swept_bounds()))
             self.assertEqual(m.scaled(0).swept_bounds(affected_only=True), ())
+
+    def test_subdivide_sweep(self):
+        m = drag(grid())
+        boxes = m.swept_bounds(affected_only=True, depth=2)
+        self.assertEqual(len(boxes), 16)
+        with self.assertRaises(ValueError):
+            m.swept_bounds(depth=-1)
