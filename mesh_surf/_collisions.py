@@ -161,7 +161,16 @@ class CollisionIndex:
 def _indexed_pairs(move, frame, tol, index):
     """Rebuild touched sectors and query the stationary tree for all others."""
     support = WindowIndex(move._owner, move.affected_windows())
-    parts, fixed = _partition(sweeps(move, frame, local=True, snapshot=index._cells))
+    # Dormant nested profiles can change the dyadic partition. Other
+    # edits retain every original root, including central LR cells.
+    stable = not any(
+        d.lr is None and len(d.handles) > 1
+        for key in support.sectors
+        for d in move._owner._in_cell.get(key, ())
+    )
+    parts, fixed = _partition(
+        sweeps(move, frame, local=True, snapshot=index._cells if stable else None)
+    )
     if not parts:
         return
     tree = _Tree(parts)
@@ -171,9 +180,7 @@ def _indexed_pairs(move, frame, tol, index):
     cache = {}
     for a, b in _candidates(tree, index._tree, tol):
         f = b.source.chart
-        replaced = (
-            support.touches(None, b.cell) if f is None else sector(f, b.cell) in support.sectors
-        )
+        replaced = support.touches(f, b.cell) if stable else sector(f, b.cell) in support.sectors
         if not replaced:
             yield a, index._local(b, cache)
 

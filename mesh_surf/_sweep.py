@@ -175,6 +175,10 @@ def sweeps(move, frame, *, moving_only=False, local=False, snapshot=None):
 
     support = WindowIndex(a, move.affected_windows())
     selected = sorted({f for f, _ in support.sectors})
+    if snapshot is not None:
+        for end in roots(b, selected, frame=frame, support=support):
+            yield Sweep(copy(snapshot[end.source.chart, end.cell]), end)
+        return
     old = roots(
         a,
         selected if moving_only or local else None,

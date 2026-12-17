@@ -103,3 +103,20 @@ class DragIndexTests(unittest.TestCase):
                 drag(s, h).check_collisions(affected_only=True, self_index=index)
         self.assertEqual(extract.call_count, 3)
         self.assertTrue(all(c.args[0] is not s for c in extract.call_args_list))
+
+    def test_lr_start_reuse(self):
+        from unittest.mock import patch
+
+        from mesh_surf._spatial import roots
+
+        s = nested(1)
+        h = s.insert_segment(4, "u", 0.4).created[0]
+        c = CollisionIndex(s)
+        m = drag(s, h)
+        opts = {"affected_only": True, "include_neighbors": True}
+        a = m.check_collisions(**opts)
+        with patch("mesh_surf._sweep.roots", wraps=roots) as calls:
+            b = m.check_collisions(**opts, self_index=c)
+        self.assertEqual(calls.call_count, 1)
+        self.assertEqual(a.pairs_checked, b.pairs_checked)
+        self.assertEqual(a.clear, b.clear)
