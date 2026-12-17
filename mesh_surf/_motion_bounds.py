@@ -573,6 +573,8 @@ def check_motion(
                         _panel_bounds(pairs, indices, rect, a, b, g, retry)
                     failed = (a <= area) | (b > angle) | (g > cap)
                 if length:
+                    # sigma_min times sigma_max equals unsigned area.
+                    small = np.maximum(small, a / large)
                     failed |= (small < floor) | (large > ceiling)
                 lo, hi = rect[:, ::2], rect[:, 1::2]
                 mid = lo * 0.5 + hi * 0.5

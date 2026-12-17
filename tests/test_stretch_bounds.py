@@ -82,3 +82,10 @@ class Checks(unittest.TestCase):
         self.assertFalse(m.check_motion(min_stretch=0.51).clear)
         self.assertFalse(m.check_motion(max_stretch=1.99).clear)
         self.assertTrue(m.check_motion().clear)
+
+    def test_product(self):
+        s = grid(2)
+        m = plan_control_moves(s, {i: [p[0] + p[1], p[1], 0] for i, p in s.control_points.items()})
+        r = m.check_motion(min_stretch=0.61, max_stretch=1.62)
+        self.assertTrue(r.clear)
+        self.assertAlmostEqual(r.stretch_lower, (np.sqrt(5) - 1) / 2)
