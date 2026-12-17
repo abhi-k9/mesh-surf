@@ -3,6 +3,7 @@
 from dataclasses import dataclass, field
 from itertools import islice
 from sys import maxsize
+from weakref import ref
 
 import numpy as np
 
@@ -14,7 +15,7 @@ from ._mesh_bounds import _contains, pole_subnet
 from ._motion import bind_check, displacement, peak_turn
 from ._pole import corner_polynomial, iter_profile_cells, polynomial
 from ._pole_normals import relative_bound
-from ._spatial import count
+from ._spatial import count, selection
 from ._support import WindowIndex
 
 
@@ -117,6 +118,7 @@ class MotionCheck:
     split_profiles: bool = False
     profile_boxes_added: int = 0
     profile_windows_skipped: int = 0
+    tighten: bool = False
     _plan: object = field(init=False, default=None, repr=False, compare=False)
 
     def covers(self, move):
@@ -298,6 +300,45 @@ def _probe(move, issues, area, angle, limit, allow_poles):
     return None
 
 
+class MotionIndex:
+    """Lazy starting derivative nets for repeated checks on one revision.
+
+    Only the most recent partition and trial field are retained. Every
+    call recomputes the enclosures and checks the requested limits.
+    """
+
+    def __init__(self, surface):
+        selection(surface, None)
+        self._surface = surface
+        self._revision = surface._revision
+        self._source = {}
+        self._trial = None
+
+    @property
+    def stale(self):
+        return self._surface._revision is not self._revision
+
+    def clear(self):
+        """Release the cached partition without changing the surface."""
+        self._source.clear()
+        self._trial = None
+
+    @property
+    def cell_count(self):
+        """Number of cached starting rectangles, zero before extraction."""
+        return sum(
+            len(roots)
+            for data in self._source.values()
+            for groups in data.values()
+            for roots, _, _ in groups
+        )
+
+    def _for(self, move):
+        if self.stale or self._surface is not move._owner:
+            raise ValueError("motion index must match the current surface")
+        return self._source
+
+
 def check_motion(
     move,
     source,
@@ -311,8 +352,13 @@ def check_motion(
     split_profiles=False,
     *,
     tighten=False,
+    motion_index=None,
     _remaining=None,
 ):
+    if motion_index is not None:
+        if not isinstance(motion_index, MotionIndex):
+            raise TypeError("expected a MotionIndex")
+        source = motion_index._for(move)
     if not isinstance(tighten, (bool, np.bool_)):
         raise TypeError("tighten must be boolean")
     if not isinstance(split_profiles, (bool, np.bool_)):
@@ -333,7 +379,14 @@ def check_motion(
         return bind_check(
             move,
             MotionCheck(
-                1.0, 0.0, 0, angle, area, allow_poles=allow_poles, split_profiles=split_profiles
+                1.0,
+                0.0,
+                0,
+                angle,
+                area,
+                allow_poles=allow_poles,
+                split_profiles=split_profiles,
+                tighten=tighten,
             ),
         )
     if len(windows) > budget:
@@ -350,6 +403,7 @@ def check_motion(
                 True,
                 allow_poles=allow_poles,
                 split_profiles=split_profiles,
+                tighten=tighten,
             ),
         )
     groups = {}
@@ -364,18 +418,26 @@ def check_motion(
     # A compact handle can be dormant in just one of the two fields.
     # Use the same dyadic restriction order for both weight components.
     nested = support is not None and any(
-        len(d.handles) > 1 for key in support.sectors for d in move._owner._in_cell.get(key, ())
+        d.lr is None and len(d.handles) > 1
+        for key in support.sectors
+        for d in move._owner._in_cell.get(key, ())
     )
     overlay = delta if nested else None
-    changes = native_cells(
-        delta,
-        charts,
-        delta._origin,
-        second_order=False,
-        panel_ids=ids,
-        overlay=move._owner if nested else None,
-        support=support,
-    )
+    trial = motion_index._trial if motion_index is not None else None
+    if trial is not None and trial[0]() is move:
+        changes = trial[1]
+    else:
+        changes = native_cells(
+            delta,
+            charts,
+            delta._origin,
+            second_order=False,
+            panel_ids=ids,
+            overlay=move._owner if nested else None,
+            support=support,
+        )
+        if motion_index is not None:
+            motion_index._trial = (ref(move), changes)
     # Cache just one source snapshot. A shorter trial can round a
     # displacement to zero and change the common subdivision.
     layout = (
@@ -384,9 +446,9 @@ def check_motion(
         else None
     )
     key = charts, ids, windows, layout
-    if key not in source:
-        source.clear()
-        source[key] = native_cells(
+    base = source.get(key)
+    if base is None:
+        base = native_cells(
             move._owner,
             charts,
             move._owner._origin,
@@ -395,7 +457,9 @@ def check_motion(
             overlay=overlay,
             support=support,
         )
-    fields = source[key], changes
+        source.clear()
+        source[key] = base
+    fields = base, changes
     issues = []
     lower, upper = 1.0, 0.0
     target = 0.0 if tighten else angle
@@ -473,6 +537,7 @@ def check_motion(
             split_profiles,
             profile_added,
             profile_skipped,
+            tighten,
         ),
     )
 

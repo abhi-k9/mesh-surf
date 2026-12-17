@@ -289,6 +289,7 @@ class PointMove:
         allow_poles=False,
         split_profiles=False,
         tighten=False,
+        motion_index=None,
     ):
         """Enclose normal turn and projected area on affected windows.
 
@@ -308,6 +309,7 @@ class PointMove:
             allow_poles,
             split_profiles,
             tighten=tighten,
+            motion_index=motion_index,
         )
 
     def limit_motion(self, *, steps=8, **options):

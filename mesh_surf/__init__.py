@@ -31,7 +31,13 @@ from ._mass import (
     solid_mass_properties,
 )
 from ._motion import FoldSample
-from ._motion_bounds import LimitedMove, MotionCheck, MotionIssue, MotionWitness
+from ._motion_bounds import (
+    LimitedMove,
+    MotionCheck,
+    MotionIndex,
+    MotionIssue,
+    MotionWitness,
+)
 from ._move import (
     PointEditor,
     PointMove,
@@ -116,6 +122,7 @@ __all__ = [
     "MassProperties",
     "MeshSurface",
     "MotionCheck",
+    "MotionIndex",
     "MotionIssue",
     "MotionWitness",
     "MoveWindow",
