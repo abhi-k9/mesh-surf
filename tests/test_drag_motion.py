@@ -22,3 +22,14 @@ class DragIndexTests(unittest.TestCase):
                 r = m.check_motion(motion_index=index)
                 self.assertTrue(r.covers(m))
             self.assertEqual(sum(c.args[0] is s for c in extract.call_args_list), 1)
+
+    def test_release(self):
+        s = grid()
+        c = MotionIndex(s)
+        self.assertEqual(c.cell_count, 0)
+        m = drag(s, 7)
+        r = m.check_motion(motion_index=c)
+        self.assertEqual(c.cell_count, 4)
+        c.clear()
+        self.assertEqual(c.cell_count, 0)
+        self.assertTrue(r.covers(m))

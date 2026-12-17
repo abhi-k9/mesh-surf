@@ -315,6 +315,20 @@ class MotionIndex:
     def stale(self):
         return self._surface._revision is not self._revision
 
+    def clear(self):
+        """Release the cached partition without changing the surface."""
+        self._source.clear()
+
+    @property
+    def cell_count(self):
+        """Number of cached starting rectangles, zero before extraction."""
+        return sum(
+            len(roots)
+            for data in self._source.values()
+            for groups in data.values()
+            for roots, _, _ in groups
+        )
+
     def _for(self, move):
         if self.stale or self._surface is not move._owner:
             raise ValueError("motion index must match the current surface")
