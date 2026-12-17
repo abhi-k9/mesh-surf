@@ -9,6 +9,7 @@ from ._corner import add_transformed, detail_coordinates
 from ._detail import _ORDERS, _basis_orders, _profile
 from ._fan import CORNERS
 from ._lr import extract_1d
+from ._pole_frames import directions, offsets
 
 
 class BasisDerivatives(NamedTuple):
@@ -31,15 +32,20 @@ def tangent_components(surface, site):
     return (("du", 1.0), ("dv", 1.0))
 
 
-def _project(ids, weights, raw):
+class _DirectionRow(NamedTuple):
+    value: float
+    du: float
+    dv: float
+
+
+def _project(ids, weights, raw, *, first_only=False):
     controls = tuple(ids)
     values = np.asarray(raw) * np.asarray(weights)
     fields = dict(zip(_ORDERS, np.column_stack((values, values.sum(axis=1)))))
-    jets = rational_jet(lambda i, j: fields[i, j][None], 2)
+    jets = rational_jet(lambda i, j: fields[i, j][None], 1 if first_only else 2)
+    row_type = _DirectionRow if first_only else BasisDerivatives
     return {
-        i: BasisDerivatives(*map(float, row))
-        for i, row in zip(controls, np.vstack(jets).T)
-        if row.any()
+        i: row_type(*map(float, row)) for i, row in zip(controls, np.vstack(jets).T) if row.any()
     }
 
 
@@ -114,12 +120,19 @@ def _base_columns(matrix, u, v):
     return np.array(rows)
 
 
-def mesh_jet(s, chart, u, v, side):
+def mesh_jet(s, chart, u, v, side, *, scaled=False):
     f, u, v, _, q = s._locate(chart, float(u), float(v), side)
     key = f, q[0]
     a, b = CORNERS[q[0]]
     ids, matrix = s._cells[key]
     raw = _base_columns(matrix, 2 * u - a, 2 * v - b)
+    if scaled and key in s._singular:
+        sites, x, y = offsets(key, (a, b), s._in_cell.get(key, ()), u, v)
+        if len(sites):
+            # The compact additions are constant here. Keep their value
+            # in the rational denominator while factoring only the base.
+            nets = {(1, 0): 6 * np.diff(matrix, axis=0), (0, 1): 6 * np.diff(matrix, axis=1)}
+            raw[1:3] = np.vstack(tuple(directions(nets, (a, b), x, y)))
     columns = dict(zip(ids, raw.T))
     transformed = None
     for detail in s._in_cell.get(key, ()):
@@ -152,4 +165,4 @@ def mesh_jet(s, chart, u, v, side):
     data = np.array(list(columns.values())).T
     if key in s._singular and u[0] == a and v[0] == b:
         data[[1, 2, 4]] = 0.0
-    return _project(columns, [s._values[i][3] for i in columns], data)
+    return _project(columns, [s._values[i][3] for i in columns], data, first_only=scaled)

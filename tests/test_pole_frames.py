@@ -115,3 +115,29 @@ class Checks(unittest.TestCase):
             a = m.deformation(0, x, y)
             b = m.deformation(0, np.where(x > 0, 1e-12, x), np.where(y > 0, 1e-12, y))
             np.testing.assert_allclose(a.gradient, b.gradient, atol=2e-12)
+
+    def test_sensitivity(self):
+        from mesh_surf import InfluenceField, normal_jacobian, normal_weight_derivatives
+
+        s = cube("cubic")
+        tiny = np.nextafter(0.0, 1.0)
+        for level in range(3):
+            if level:
+                h = s.insert_vertex_point(0)
+                s.set_weight(h, 1.3)
+            for x, y in ((1e-300, 0), (0, tiny), (tiny, tiny), (1e-300, 1e-150)):
+                site = (0, x, y)
+                with np.errstate(under="raise"):
+                    jac = normal_jacobian(s, *site)
+                    log = normal_weight_derivatives(s, *site)
+                np.testing.assert_allclose(sum(jac.values()), 0, atol=1e-12)
+                np.testing.assert_allclose(sum(log.values()), 0, atol=1e-12)
+                for i, J in jac.items():
+                    expected = InfluenceField(s, [i]).normal_jacobian(*site)
+                    np.testing.assert_allclose(J, expected, atol=1e-12)
+                    np.testing.assert_allclose(
+                        log[i], J @ (s.control_points[i] - s.point(*site)), atol=1e-12
+                    )
+        with self.assertRaises(ValueError):
+            normal_jacobian(s, 0, 0, 0)
+        self.assertTrue(normal_weight_derivatives(s, 0, 0, 0, allow_poles=True))
