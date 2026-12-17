@@ -140,3 +140,14 @@ class Checks(unittest.TestCase):
         r = m.check_motion(motion_index=c, tighten=True)
         with patch("mesh_surf._motion_bounds._panel_pairs", side_effect=AssertionError):
             self.assertEqual(r, m.check_motion(motion_index=c, tighten=True))
+
+    def test_disabled(self):
+        s = grid()
+        m = drag(s, 7)
+        c = MotionIndex(s, coefficient_capacity=0)
+        for _ in range(2):
+            self.assertEqual(
+                m.check_motion(motion_index=c, tighten=True), m.check_motion(tighten=True)
+            )
+            self.assertEqual(c.coefficient_count, 0)
+            self.assertEqual(c.coefficient_hits, 0)

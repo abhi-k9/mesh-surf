@@ -211,7 +211,12 @@ On a cage with local handles, `split_profiles=True` starts motion checks at acti
 
 Create `MotionIndex(surface)` to reuse starting derivative nets when the
 affected cells stay the same. A second check of the same plan also
-reuses its displacement nets. Each check recomputes the requested limits.
+reuses its displacement nets and up to 256 recent polynomial bounds.
+Set `coefficient_capacity=0` on the index to disable bound reuse.
+Each check recomputes the intervals and applies its own limits. Cached
+boxes count against the same allowance so a previous check cannot change
+the result. Inspect `coefficient_count` for stored entries and
+`coefficient_hits` for cumulative reuse on the current trial.
 Use `motion_index=` in `check_motion`, `limit_motion`, or the motion options
 of a collision search. The index retains one source partition and one
 trial field. Inspect `cell_count` or call `clear()` to release the fields.

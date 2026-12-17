@@ -386,7 +386,8 @@ class MotionIndex:
     """Lazy starting derivative nets for repeated checks on one revision.
 
     Only the most recent partition and trial field are retained. Every
-    call recomputes the enclosures and checks the requested limits.
+    call recomputes intervals and checks the requested limits. Up to
+    coefficient_capacity scalar bound records are reused on that trial.
     """
 
     def __init__(self, surface, *, coefficient_capacity=256):
