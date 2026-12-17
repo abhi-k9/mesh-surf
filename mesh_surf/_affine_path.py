@@ -46,3 +46,12 @@ def _spectrum(L, spans):
     lo = np.maximum(np.minimum(lo, mixed_lower), lo - sag)
     hi = np.maximum(start[:, 2], end[:, 2])
     return times, lo, hi
+
+
+def time_bounds(L, error, pad, spans=16):
+    """Enclose stretches under an unknown error in the fitted derivative."""
+    t, lo, hi = _spectrum(L, spans)
+    slack = pad * (1 + np.sum(L * L))
+    low = np.maximum(0.0, np.sqrt(np.maximum(0.0, lo - slack)) - t[1:] * error)
+    high = np.sqrt(np.maximum(0.0, hi + slack)) + t[1:] * error
+    return low, high

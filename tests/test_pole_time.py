@@ -44,3 +44,17 @@ class Checks(unittest.TestCase):
                 a = np.linalg.svd(f, compute_uv=False)
                 self.assertTrue((lo <= a[:, 2] ** 2 + 1.0e-12).all())
                 self.assertTrue((hi >= a[:, 0] ** 2 - 1.0e-12).all())
+
+    def test_residual(self):
+        from mesh_surf._affine_path import time_bounds
+
+        rng = np.random.default_rng(29)
+        for _ in range(16):
+            L = 0.6 * rng.normal(size=(3, 3))
+            noise = rng.normal(size=(3, 3))
+            noise *= 0.07 / np.linalg.norm(noise)
+            lo, hi = time_bounds(L, 0.07, 1e-12)
+            for x in (0, 0.29, 1):
+                t = (np.arange(16) + x) / 16
+                s = np.linalg.svd(np.eye(3) + t[:, None, None] * (L + noise), compute_uv=False)
+                self.assertTrue((lo <= s[:, 2]).all() and (hi >= s[:, 0]).all())
