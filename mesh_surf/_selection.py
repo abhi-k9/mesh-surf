@@ -9,6 +9,16 @@ import numpy as np
 from ._spatial import count
 
 
+class TranslationExtrema(NamedTuple):
+    """Per-site area extrema before rounding, including both endpoints."""
+
+    min_area_ratio: np.ndarray
+    min_area_fraction: np.ndarray
+    max_area_ratio: np.ndarray
+    min_projected_area_ratio: np.ndarray
+    max_angle: np.ndarray
+
+
 class TranslationResponse(NamedTuple):
     """Sampled endpoint response to one common control displacement.
 
@@ -78,6 +88,72 @@ class TranslationSites:
         self._field._check()
         d = _translation(translation, batch=True)
         return d.reshape(d.shape[:-1] + (1,) * len(self.shape) + (3,))
+
+    def _rates(self, translation):
+        """At fraction t the relative area coordinates are (1 + t p, t q)."""
+        d = self._batch(translation)
+        with np.errstate(all="ignore"):
+            p = np.sum(d * self._gradient, axis=-1)
+            q = abs(np.sum(d * self._normal, axis=-1)) * np.hypot.reduce(self._gradient, axis=-1)
+        if not (np.isfinite(p).all() and np.isfinite(q).all()):
+            raise ValueError("area components exceed floating-point range")
+        return p, q
+
+    def extrema(self, translation):
+        """Extrema at each prepared site, including intermediate collapses."""
+        p, q = self._rates(translation)
+        with np.errstate(over="ignore"):
+            speed = np.hypot(p, q)
+        if not np.isfinite(speed).all():
+            raise ValueError("area speed exceeds floating-point range")
+        # Minimize distance to the origin on a segment in the area plane.
+        # Normalize twice to avoid squaring a large speed.
+        with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
+            t = np.where(p < 0, np.minimum(1, (-p / speed) / speed), 0.0)
+        # At an interior closest point the distance is the absolute
+        # determinant of the endpoint vectors divided by path speed.
+        inside = (t > 0) & (t < 1)
+        minimum = np.where(inside, q / np.where(inside, speed, 1), np.hypot(1 + t * p, t * q))
+        maximum = np.maximum(1, np.hypot(1 + p, q))
+        # Polar angle evolves monotonically with derivative q / area².
+        # A normalized direction cannot pass continuously through zero.
+        angle = np.where(minimum > 128 * np.finfo(float).eps, np.arctan2(q, 1 + p), np.inf)
+        return TranslationExtrema(minimum, t, maximum, 1 + np.minimum(p, 0), angle)
+
+    def area_gradient(self, translation):
+        """Derivative of the endpoint area ratio with respect to XYZ."""
+        n = self.response(translation).normal
+        a, b = self._normal, self._gradient
+        # J = a bᵀ - b aᵀ maps a translation to an area-vector change.
+        return np.sum(n * a, axis=-1, keepdims=True) * b - np.sum(n * b, axis=-1, keepdims=True) * a
+
+    @property
+    def area_vector_jacobian(self):
+        """Constant derivative of the area vector in starting area units."""
+        self._field._check()
+        n, g = self._normal, self._gradient
+        return n[..., :, None] * g[..., None, :] - g[..., :, None] * n[..., None, :]
+
+    def normal_jacobian(self, translation):
+        """Derivative of endpoint normal with respect to XYZ translation."""
+        r = self.response(translation)
+        skew = self.area_vector_jacobian
+        # Orthogonal projection onto the new tangent plane differentiates
+        # normalization. Candidate axes broadcast against the site grid.
+        radial = np.sum(r.normal[..., :, None] * skew, axis=-2)
+        return (skew - r.normal[..., :, None] * radial[..., None, :]) / r.area_ratio[
+            ..., None, None
+        ]
+
+    def area_hessian(self, translation):
+        """Second derivative of the endpoint area ratio, in inverse length squared."""
+        jacobian = self.normal_jacobian(translation)
+        # Hessian = Jᵀ times the derivative of the unit area vector.
+        with np.errstate(over="ignore", invalid="ignore"):
+            h = self.area_vector_jacobian.swapaxes(-1, -2) @ jacobian
+        if not np.isfinite(h).all():
+            raise ValueError("area Hessian exceeds floating-point range")
+        return 0.5 * h + 0.5 * h.swapaxes(-1, -2)
 
     def normal_change(self, translation):
         """First-order change in the normal for each XYZ increment."""

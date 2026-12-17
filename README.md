@@ -231,6 +231,18 @@ translations at a 12 × 9 grid give normals of shape `(8, 12, 9, 3)`.
 `sites.iter_responses(vectors, batch_size=8)` streams batches of XYZ
 triples. Rebuild after editing. These previews describe sampled sites.
 
+Use `sites.extrema(d)` to inspect the entire segment at each sampled
+site. The minimum unsigned area can occur between endpoints. Its
+fraction is zero for a constant area. A collapse can lead to an
+apparently regular reversed endpoint. At a collapse or an unresolved
+minimum, `max_angle` is infinite. The sampled maxima and minima do
+not cover the UV gaps between sites.
+
+For fitting, `sites.area_gradient(d)` and `sites.normal_jacobian(d)`
+differentiate the endpoint area ratio and normal with respect to the
+shared translation in model units. `sites.area_hessian(d)` returns a
+symmetric 3 × 3 matrix per site. A singular endpoint has no unit normal.
+
 For a finite common translation, `field.translation_response(*site, translation=xyz)`
 gives the proposed normal, angle in radians, area ratio and signed
 projected area ratio at the supplied sites. The scaled area vector is
