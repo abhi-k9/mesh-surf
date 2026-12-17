@@ -66,3 +66,12 @@ class DragIndexTests(unittest.TestCase):
             for t in [0.1, 0.35, 0.6]:
                 p = s.point(*args) + t * m.offset_at(*args)
                 self.assertTrue(np.all(p >= b.lower) and np.all(p <= b.upper))
+
+    def test_box_cap(self):
+        from mesh_surf import RefinementError
+
+        m = drag(grid(2))
+        with self.assertRaisesRegex(RefinementError, "max_boxes"):
+            m.swept_bounds(depth=18, max_boxes=3)
+        self.assertEqual(len(m.swept_bounds(depth=1, max_boxes=4)), 4)
+        self.assertEqual(m.scaled(0).swept_bounds(max_boxes=0, affected_only=True), ())

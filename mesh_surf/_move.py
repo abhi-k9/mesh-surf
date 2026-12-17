@@ -117,12 +117,15 @@ class PointMove:
         return displacement(self).derivatives(*args, side=side)
 
     @checked_range
-    def swept_bounds(self, *, affected_only=False, depth=0, self_index=None, interval=(0.0, 1.0)):
+    def swept_bounds(
+        self, *, affected_only=False, depth=0, self_index=None, interval=(0.0, 1.0), max_boxes=None
+    ):
         """World boxes covering each native region throughout a straight drag."""
         frame = self._owner._origin
         validate_scope(self, affected_only, None, self_index)
         depth = count(depth, "depth")
         interval = time_range(interval)
+        limit = None if max_boxes is None else count(max_boxes, "max_boxes")
         boxes = []
         parts = (
             sweeps(self, frame, moving_only=affected_only)
@@ -132,6 +135,8 @@ class PointMove:
         for p in parts:
             stack = [p]
             while stack:
+                if limit is not None and len(boxes) + len(stack) > limit:
+                    raise RefinementError("swept bounds exceed max_boxes")
                 part = stack.pop()
                 if part.start.depth < depth and part.children:
                     stack.extend(reversed(part.children))
