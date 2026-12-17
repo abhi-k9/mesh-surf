@@ -83,3 +83,12 @@ class Checks(unittest.TestCase):
         for x, y in zip(a, b, strict=True):
             np.testing.assert_allclose(x.lo, y.lo, atol=1e-12)
             np.testing.assert_allclose(x.hi, y.hi, atol=1e-12)
+
+    def test_direct(self):
+        from unittest.mock import patch
+
+        u, v = np.mgrid[0:4, 0:5]
+        s = SplinePanel(np.stack((u, v, 0 * v), axis=-1), degree=2)
+        m = InfluenceField(s, [7]).plan_translation([0, 0, 0.01])
+        with patch("mesh_surf._motion_bounds.overlaps", side_effect=AssertionError):
+            self.assertTrue(m.check_motion(min_depth=1, max_depth=1).clear)

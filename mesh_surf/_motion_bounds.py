@@ -242,17 +242,19 @@ def _limit(value, name, upper, inclusive=True):
     return x
 
 
-def _enclose(fields, chart, boxes, target, growth_target=np.inf):
+def _enclose(fields, chart, boxes, target, growth_target=np.inf, indices=None):
     results = []
     for start in range(0, len(boxes), 256):
         rect = boxes[start : start + 256]
+
+        def tangents(groups, start=start, rect=rect):
+            if indices is None:
+                return _tangents(groups, rect[:, ::2], rect[:, 1::2])
+            return _panel_tangents(groups, indices[start : start + len(rect)], rect)
+
         results.append(
             swept(
-                *[
-                    t
-                    for cells in fields
-                    for t in _tangents(cells[chart], rect[:, ::2], rect[:, 1::2])
-                ],
+                *[t for cells in fields for t in tangents(cells[chart])],
                 target=target,
                 growth_target=growth_target,
                 expansion=True,
@@ -621,7 +623,7 @@ def check_motion(
             rect = np.asarray(boxes)
             pairs = None
             indices = np.arange(len(rect)) if chart < 0 else None
-            a, b, g = _enclose(fields, chart, rect, target, 1.0 if tighten else cap)
+            a, b, g = _enclose(fields, chart, rect, target, 1.0 if tighten else cap, indices)
             for level in range(depth + 1):
                 failed = (a <= area) | (b > angle) | (g > cap)
                 # A loose design limit can otherwise suppress useful
@@ -677,7 +679,7 @@ def check_motion(
                 if indices is not None:
                     indices = indices[take].repeat(4)
                 checked += len(rect)
-                x, y, z = _enclose(fields, chart, rect, target, 1.0 if tighten else cap)
+                x, y, z = _enclose(fields, chart, rect, target, 1.0 if tighten else cap, indices)
                 g = np.minimum(z, g[take].repeat(4))
                 a = np.maximum(x, a[take].repeat(4))
                 b = np.minimum(y, b[take].repeat(4))
