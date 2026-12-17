@@ -40,3 +40,12 @@ class DragIndexTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 time_range(bad)
         self.assertEqual(time_range((0.5, 0.5)), (0.5, 0.5))
+
+    def test_partial_sweep(self):
+        from mesh_surf import plan_control_moves
+
+        s = grid(2)
+        m = plan_control_moves(s, {i: [0, 0, 4] for i in s.control_points}, relative=True)
+        (b,) = m.swept_bounds(interval=(0.25, 0.625))
+        self.assertAlmostEqual(b.lower[2], 1)
+        self.assertAlmostEqual(b.upper[2], 2.5)

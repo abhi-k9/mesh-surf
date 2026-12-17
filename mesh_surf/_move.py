@@ -20,7 +20,7 @@ from ._motion import displacement, fold_sample, panel_motion_bound, preview, win
 from ._motion_bounds import MotionCheck, check_motion, limit_motion
 from ._spatial import count, roots
 from ._support import WindowIndex
-from ._sweep import checked_range, sweeps
+from ._sweep import checked_range, sweeps, time_range
 from .panel import SplinePanel
 from .spline_mesh import SplineMesh
 
@@ -117,11 +117,12 @@ class PointMove:
         return displacement(self).derivatives(*args, side=side)
 
     @checked_range
-    def swept_bounds(self, *, affected_only=False, depth=0, self_index=None):
+    def swept_bounds(self, *, affected_only=False, depth=0, self_index=None, interval=(0.0, 1.0)):
         """World boxes covering each native region throughout a straight drag."""
         frame = self._owner._origin
         validate_scope(self, affected_only, None, self_index)
         depth = count(depth, "depth")
+        interval = time_range(interval)
         boxes = []
         parts = (
             sweeps(self, frame, moving_only=affected_only)
@@ -135,7 +136,7 @@ class PointMove:
                 if part.start.depth < depth and part.children:
                     stack.extend(reversed(part.children))
                 else:
-                    boxes.append(part.box(frame))
+                    boxes.append(part.box(frame, interval))
         return tuple(boxes)
 
     def check_collisions(

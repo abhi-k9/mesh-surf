@@ -142,12 +142,22 @@ class Sweep:
             Sweep(x, y) for x, y in zip(self.start.children, self.end.children, strict=True)
         )
 
-    def box(self, frame):
+    def box(self, frame, interval=(0.0, 1.0)):
+        low, high = self.lower, self.upper
+        if interval != (0.0, 1.0) and self.start is not self.end:
+            # At a fixed UV site the trajectory is affine in time.
+            def interpolate(a, b, sign):
+                x, y = ((1 - t) * a + t * b for t in interval)
+                pad = _EPS * np.maximum(abs(a), abs(b))
+                return np.minimum(x, y) - pad if sign < 0 else np.maximum(x, y) + pad
+
+            low = interpolate(self.start.lower, self.end.lower, -1)
+            high = interpolate(self.start.upper, self.end.upper, 1)
         return SurfaceBox(
             self.start.source.chart,
             self.start.cell,
-            tuple(map(float, np.nextafter(self.lower + frame, -np.inf))),
-            tuple(map(float, np.nextafter(self.upper + frame, np.inf))),
+            tuple(map(float, np.nextafter(low + frame, -np.inf))),
+            tuple(map(float, np.nextafter(high + frame, np.inf))),
         )
 
 
