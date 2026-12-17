@@ -4,7 +4,7 @@ from typing import NamedTuple
 
 import numpy as np
 
-from ._motion import displacement, orientation_vectors
+from ._motion import _fraction, displacement, orientation_vectors
 from ._patch import unit_normal
 
 
@@ -41,8 +41,9 @@ def _deformation(D, n):
     return SurfaceDeformation(F, n, values[..., 1], values[..., 0])
 
 
-def deformation(move, args, side, allow_poles):
+def deformation(move, args, side, allow_poles, fraction):
+    t = _fraction(fraction)
     delta = displacement(move)
     u, v = orientation_vectors(move._owner, args, side, allow_poles)
     a, b = orientation_vectors(delta, args, side, allow_poles)
-    return _deformation(*_gradient(u, v, a, b))
+    return _deformation(*_gradient(u, v, t * a, t * b))

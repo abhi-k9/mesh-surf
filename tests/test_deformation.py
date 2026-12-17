@@ -35,3 +35,12 @@ class Checks(unittest.TestCase):
         self.assertAlmostEqual(a.min_stretch, 0.5)
         self.assertAlmostEqual(a.max_stretch, 2.0)
         self.assertAlmostEqual(m.area_ratio(0.5, 0.4), 1)
+
+    def test_collapse(self):
+        s = grid(2)
+        m = plan_control_moves(s, {i: -p for i, p in s.control_points.items()})
+        for t in (0, 0.1, 0.5, 1):
+            a = m.deformation(0.5, 0.5, fraction=t)
+            self.assertAlmostEqual(a.max_stretch, abs(1 - 2 * t))
+        with self.assertRaises(ValueError):
+            m.deformation(0.5, 0.5, fraction=1.1)

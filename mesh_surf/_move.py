@@ -134,9 +134,9 @@ class PointMove:
         b = self.normal(*args, side=side)
         return np.arctan2(np.hypot.reduce(np.cross(a, b), axis=-1), np.sum(a * b, axis=-1))
 
-    def deformation(self, *args, side="++", allow_poles=False):
-        """Physical tangent mapping and principal length ratios at the endpoint."""
-        return deformation(self, args, side, allow_poles)
+    def deformation(self, *args, fraction=1.0, side="++", allow_poles=False):
+        """Physical tangent mapping and principal length ratios at a drag fraction."""
+        return deformation(self, args, side, allow_poles, fraction)
 
     def area_ratio(self, *args, fraction=1.0, side="++", allow_poles=False):
         """Unsigned area ratio on the rounded plan at a scalar drag fraction."""
