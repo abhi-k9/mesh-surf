@@ -79,3 +79,23 @@ class Checks(unittest.TestCase):
             R = np.array([[0, 0, -1], [0, 1, 0], [1, 0, 0]]) * scale
             L = (R - np.eye(3)) @ (np.eye(3) - np.outer(n, n))
             np.testing.assert_allclose(_complete(L, b), R - np.eye(3), atol=1e-14)
+
+    def test_mixed_rotation(self):
+        from mesh_surf import plan_control_moves
+
+        if __package__:
+            from .test_pole import cage
+        else:
+            from test_pole import cage
+        s = cage()
+        for angle in (0.15, 0.5, 1.0, 1.2):
+            c, z = np.cos(angle), np.sin(angle)
+            R = np.array([[c, -z, 0], [z, c, 0], [0, 0, 1]])
+            m = plan_control_moves(s, {i: R @ x for i, x in s.control_points.items()})
+            r = m.check_motion(
+                allow_poles=True,
+                tighten=True,
+                min_stretch=np.cos(angle / 2) - 0.001,
+                max_stretch=1.001,
+            )
+            self.assertTrue(r.clear, (angle, r.stretch_lower, r.stretch_upper))

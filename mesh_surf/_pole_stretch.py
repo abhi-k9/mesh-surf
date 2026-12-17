@@ -76,10 +76,12 @@ def affine(matrices, base, projection, scale):
     prior = np.eye(3) * scale
     residual = matrices - scale * base
     try:
-        fit = np.linalg.lstsq(rows(base), rows(residual), rcond=1.0e-8)[0].T
+        fit, _, rank, _ = np.linalg.lstsq(rows(base), rows(residual), rcond=1.0e-8)
     except np.linalg.LinAlgError:
         return None
-    result = prior + fit
+    result = prior + fit.T
+    if rank == 2:
+        result = _complete(result, base)
     return result if np.isfinite(result).all() else None
 
 
