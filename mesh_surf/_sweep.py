@@ -78,8 +78,11 @@ class Sweep:
         if start.cell != end.cell or start.source.chart != end.source.chart:
             raise ValueError("inconsistent motion cells")
         self.start, self.end = start, end
-        self.lower = np.minimum(start.lower, end.lower)
-        self.upper = np.maximum(start.upper, end.upper)
+        if start is end:
+            self.lower, self.upper = start.lower, start.upper
+        else:
+            self.lower = np.minimum(start.lower, end.lower)
+            self.upper = np.maximum(start.upper, end.upper)
 
     @property
     def source(self):

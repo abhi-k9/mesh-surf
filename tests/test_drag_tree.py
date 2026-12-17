@@ -73,3 +73,13 @@ class DragIndexTests(unittest.TestCase):
             if np.all(a.lower - b.upper <= 0.015) and np.all(b.lower - a.upper <= 0.015)
         ]
         self.assertCountEqual(got, expected)
+
+    def test_stationary_storage(self):
+        from mesh_surf._sweep import Sweep
+
+        p = SimpleNamespace(
+            cell=None, source=SimpleNamespace(chart=0), lower=np.zeros(3), upper=np.ones(3)
+        )
+        a = Sweep(p, p)
+        self.assertIs(a.lower, p.lower)
+        self.assertIs(a.upper, p.upper)
