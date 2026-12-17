@@ -75,7 +75,15 @@ def _deformation(D, n):
     # The starting unit normal is annihilated. The two leading singular
     # values are independent of the chart speed and of the UV shear.
     F = np.eye(3) - n[..., :, None] * n[..., None, :] + D
-    values = np.linalg.svd(F, compute_uv=False)
+    if F.size <= 9 * 4096:
+        values = np.linalg.svd(F, compute_uv=False)
+    else:
+        flat = F.reshape(-1, 3, 3)
+        values = np.empty((len(flat), 3))
+        for start in range(0, len(flat), 4096):
+            block = slice(start, start + 4096)
+            values[block] = np.linalg.svd(flat[block], compute_uv=False)
+        values = values.reshape(F.shape[:-1])
     if not np.isfinite(values).all():
         raise ValueError("stretch exceeds floating-point range")
     return SurfaceDeformation(F, n, values[..., 1], values[..., 0])

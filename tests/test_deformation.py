@@ -86,3 +86,16 @@ class Checks(unittest.TestCase):
         self.assertAlmostEqual(a.anisotropy, 4)
         m = plan_control_moves(s, {i: [0, 0, 0] for i in s.control_points})
         self.assertTrue(np.isinf(m.deformation(0.3, 0.5).anisotropy))
+
+    def test_chunk(self):
+        from unittest.mock import patch
+
+        from mesh_surf import InfluenceField
+
+        p = InfluenceField(grid(2), [2, 3]).translation_sites(np.linspace(0, 1, 2050), 0.4)
+        with patch("numpy.linalg.svd", wraps=np.linalg.svd) as svd:
+            a = p.deformation([[2, 0, 0], [0, 0, 1]])
+        self.assertEqual(svd.call_count, 2)
+        self.assertEqual(a.max_stretch.shape, (2, 2050))
+        np.testing.assert_allclose(a.area_ratio[:, 0], [3, np.sqrt(2)])
+        self.assertEqual(p.deformation(np.empty((0, 3))).max_stretch.shape, (0, 2050))
