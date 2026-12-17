@@ -1,6 +1,8 @@
 """Test and time repeated translations of selected rational controls."""
 
 import argparse
+from statistics import median
+from time import perf_counter
 
 import numpy as np
 from drags import panel
@@ -75,9 +77,41 @@ def audit():
     triangle()
 
 
+def benchmark():
+    """Report median wall times separately from the audit assertions."""
+    s, handle = example(3)
+    field = InfluenceField(s, [1, handle])
+    trials = np.random.default_rng(12).normal(size=(8, 3)) * 0.001
+    for n in (16, 32, 64):
+        site = 4, *np.mgrid[0.77 : 0.999 : complex(0, n), 0.81 : 0.999 : complex(0, n)]
+        prep = []
+        elapsed = [[], []]
+        field.translation_response(*site, translation=trials[0])
+        for i in range(7):
+            start = perf_counter()
+            p = field.translation_sites(*site)
+            prep.append((perf_counter() - start) * 1000)
+            for mode in (i % 2, 1 - i % 2):
+                start = perf_counter()
+                for d in trials:
+                    if mode:
+                        p.response(d)
+                    else:
+                        field.translation_response(*site, translation=d)
+                elapsed[mode].append((perf_counter() - start) * 1000 / len(trials))
+        print(
+            f"{n} per axis, prepare {median(prep):.3f} ms, direct {median(elapsed[0]):.3f} ms, prepared {median(elapsed[1]):.3f} ms"
+        )
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--audit", action="store_true")
+    parser.add_argument("--benchmark", action="store_true")
     args = parser.parse_args()
+    if args.benchmark:
+        benchmark()
+    if not args.audit and not args.benchmark:
+        parser.print_help()
     if args.audit:
         audit()
