@@ -4,6 +4,11 @@ import unittest
 
 import numpy as np
 
+if __package__:
+    from .test_g2 import cube
+else:
+    from test_g2 import cube
+
 
 class Checks(unittest.TestCase):
     def test_fractions(self):
@@ -26,3 +31,14 @@ class Checks(unittest.TestCase):
         x, y = rng.random((2, 24))
         expected = tensor_field(bernstein(x, 2), bernstein(y, 3), net) / (x + y * y)[:, None]
         np.testing.assert_allclose(_partial(net, x, y), expected, atol=1.0e-14)
+
+    def test_detail(self):
+        from mesh_surf._pole_frames import _core
+
+        s = cube("cubic")
+        for _ in range(3):
+            s.insert_vertex_point(0)
+        key = (0, 0)
+        x = np.array([1.0e-300, 0.3])
+        ok = _core(s._in_cell[key], key, (0, 0), x, x)
+        np.testing.assert_array_equal(ok, [True, False])

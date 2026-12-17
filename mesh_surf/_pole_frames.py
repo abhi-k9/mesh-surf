@@ -25,3 +25,17 @@ def _partial(net, x, y):
     along = rows[0] * (weights @ net[1]) + rows[1] * (weights @ net[2])
     across = (1 - x)[:, None] ** 2 * (3 * (1 - y)[:, None] * net[0, 2] + y[:, None] * net[0, 3])
     return a[:, None] * along + b[:, None] * across
+
+
+def _core(details, key, corner, u, v):
+    """Exclude windows whose derivative could enter the factored expression."""
+    mask = np.ones(len(u), bool)
+    for detail in details:
+        window = detail.windows[key]
+        if detail.lr is not None or max(window.distances(*corner)) > 1:
+            continue
+        if window.anchor != corner or window.sharp_axis is not None:
+            return np.zeros_like(mask)
+        a, b = window.distances(u, v)
+        mask &= np.maximum(a, b) < 4.0 ** (-len(detail.handles))
+    return mask
