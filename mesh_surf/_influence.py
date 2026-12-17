@@ -44,6 +44,19 @@ class InfluenceDerivatives(NamedTuple):
     dvv: np.ndarray
 
 
+class TranslationResponse(NamedTuple):
+    """Sampled endpoint response to one common control displacement.
+
+    Ratios use the starting oriented area vector. Rotation is in radians.
+    At opted-in cubic poles the area vector uses limiting spokes.
+    """
+
+    normal: np.ndarray
+    projected_area_ratio: np.ndarray
+    area_ratio: np.ndarray
+    angle: np.ndarray
+
+
 class InfluenceField:
     """Sum of the rational basis functions of a set of active control IDs.
 
@@ -107,3 +120,31 @@ class InfluenceField:
         """Map one shared XYZ increment to first-order unit-normal change."""
         g, n = self._response(args, side, allow_poles)
         return -g[..., :, None] * n[..., None, :]
+
+    def translation_response(self, *args, translation, side="++", allow_poles=False):
+        """Compute the finite normal and area response at the queried sites.
+
+        For displacement d and total influence F, the surface becomes
+        S + F d. The term quadratic in d vanishes in the cross product.
+        This evaluates the specified translation before any control rounding.
+        A singular or numerically unresolved endpoint raises ValueError.
+        """
+        if np.iscomplexobj(translation):
+            raise ValueError("translation must be a finite XYZ displacement")
+        d = np.asarray(translation, dtype=float)
+        if d.shape != (3,) or not np.isfinite(d).all():
+            raise ValueError("translation must be a finite XYZ displacement")
+        try:
+            with np.errstate(over="raise", divide="raise", invalid="raise"):
+                g, n = self._response(args, side, allow_poles)
+                projection = 1 + np.sum(g * d, axis=-1)
+                transverse = -np.sum(n * d, axis=-1, keepdims=True) * g
+                vector = projection[..., None] * n + transverse
+                area = np.hypot.reduce(vector, axis=-1)
+                scale = 1 + np.hypot.reduce(g, axis=-1) * np.hypot.reduce(d)
+                if np.any(area <= 128 * np.finfo(float).eps * scale):
+                    raise ValueError("singular or unresolved translated tangent frame")
+                angle = np.arctan2(np.hypot.reduce(transverse, axis=-1), projection)
+                return TranslationResponse(vector / area[..., None], projection, area, angle)
+        except FloatingPointError as exc:
+            raise ValueError("translation response exceeds floating-point range") from exc

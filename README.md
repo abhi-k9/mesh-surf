@@ -190,6 +190,17 @@ normal change. For the last two queries, use `allow_poles=True` to
 use the oriented limiting spokes at cubic poles. Choose `side` at knots.
 Omit the chart argument on a panel. Rebuild after editing the surface.
 
+For a finite common translation, `field.translation_response(*site, translation=xyz)`
+gives the proposed normal, angle in radians, area ratio and signed
+projected area ratio at the supplied sites. The scaled area vector is
+`(1 + g·d)n − (n·d)g`, where `g` is the physical influence gradient,
+`n` is the original unit normal and `d` is the XYZ translation.
+The projected ratio varies linearly from 1 to its endpoint value.
+At cubic poles `allow_poles=True` selects the limiting spoke frame.
+An unresolved endpoint raises `ValueError`. These samples describe the
+ideal displacement before control rounding. For a whole-drag guard,
+check the actual plan with `move.check_motion()`.
+
 `panel.basis_derivatives(u, v, side="++")` returns a `BasisDerivatives` tuple per active control ID with `value`, `du`, `dv`, `duu`, `duv` and `dvv`. A control with zero influence on position can still contribute to a tangent or curvature.
 
 For a connected cage call `mesh.basis_derivatives(chart, u, v, side="++")`. The rows include shared controls, nested profiles, creases and locally refined chart handles. At an irregular cubic pole the native tangent rows vanish, even when a limiting normal exists.
