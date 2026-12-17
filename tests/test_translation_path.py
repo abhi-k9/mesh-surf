@@ -102,3 +102,9 @@ class Checks(unittest.TestCase):
                 (p.area_hessian(d), p.area_gradient(a), p.area_gradient(b)),
             ]:
                 np.testing.assert_allclose(j @ step, (x - y) / (2 * eps), rtol=1.0e-6, atol=1.0e-7)
+
+    def test_edge(self):
+        p = self.plane()
+        with self.assertRaises(ValueError):
+            p.extrema([np.inf, 0, 0])
+        self.assertEqual(p.extrema(np.empty((0, 3))).min_area_ratio.shape, (0,))
