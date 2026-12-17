@@ -161,7 +161,7 @@ class CollisionIndex:
 def _indexed_pairs(move, frame, tol, index):
     """Rebuild touched sectors and query the stationary tree for all others."""
     support = WindowIndex(move._owner, move.affected_windows())
-    parts, fixed = _partition(sweeps(move, frame, local=True))
+    parts, fixed = _partition(sweeps(move, frame, local=True, snapshot=index._cells))
     if not parts:
         return
     tree = _Tree(parts)

@@ -1,5 +1,6 @@
 """Continuous spatial bounds for straight, fixed-weight cage edits."""
 
+from copy import copy
 from functools import cached_property, wraps
 from types import SimpleNamespace
 
@@ -156,12 +157,16 @@ def _generators(a, b):
     return Bounds(np.stack((a.lo, b.lo)), np.stack((a.hi, b.hi)))
 
 
-def sweeps(move, frame, *, moving_only=False, local=False):
+def sweeps(move, frame, *, moving_only=False, local=False, snapshot=None):
     if move.stale:
         raise ValueError("stale point move")
     a, b = move._owner, preview(move)
     if isinstance(a, SplinePanel):
         ids = panel_ids(a, (key for key, _ in move._updates))
+        if snapshot is not None:
+            for end in roots(b, frame=frame, panel_ids=ids):
+                yield Sweep(copy(snapshot[None, end.cell]), end)
+            return
         changed = {a.cells[i] for i in ids}
         it = iter(roots(b, frame=frame, panel_ids=ids))
         for p in roots(a, frame=frame, panel_ids=ids if moving_only or local else None):

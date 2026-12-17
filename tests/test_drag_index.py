@@ -90,3 +90,16 @@ class DragIndexTests(unittest.TestCase):
             CollisionIndex(s).cell_count,
             sum(CollisionIndex(s, charts=[f]).cell_count for f in range(7)),
         )
+
+    def test_panel_start_reuse(self):
+        from unittest.mock import patch
+
+        from mesh_surf._spatial import roots
+
+        s = grid(12)
+        index = CollisionIndex(s)
+        with patch("mesh_surf._sweep.roots", wraps=roots) as extract:
+            for h in (0, 7, 11):
+                drag(s, h).check_collisions(affected_only=True, self_index=index)
+        self.assertEqual(extract.call_count, 3)
+        self.assertTrue(all(c.args[0] is not s for c in extract.call_args_list))
