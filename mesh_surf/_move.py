@@ -292,6 +292,7 @@ class PointMove:
         motion_index=None,
         keep_regions=False,
         min_depth=0,
+        max_area_ratio=None,
     ):
         """Enclose normal turn and projected area on affected windows.
 
@@ -314,6 +315,7 @@ class PointMove:
             motion_index=motion_index,
             keep_regions=keep_regions,
             min_depth=min_depth,
+            max_area_ratio=max_area_ratio,
         )
 
     def limit_motion(self, *, steps=8, **options):

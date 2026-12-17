@@ -1,0 +1,32 @@
+"""Physical area guard and witnesses."""
+
+import unittest
+
+import numpy as np
+
+from mesh_surf import plan_control_moves
+
+if __package__:
+    from .test_drag_index import grid
+else:
+    from test_drag_index import grid
+
+
+class Checks(unittest.TestCase):
+    @staticmethod
+    def interior():
+        s = grid(2)
+        return plan_control_moves(
+            s, {i: x * [0.8, -0.5, 0] for i, x in s.control_points.items()}, relative=True
+        )
+
+    def test_limit(self):
+        m = self.interior()
+        self.assertTrue(m.check_motion(max_area_ratio=1.06).clear)
+        r = m.check_motion(max_area_ratio=1.04)
+        self.assertFalse(r.clear)
+        self.assertEqual(len(r.issues), 1)
+        self.assertTrue(r.covers(m))
+        for cap in (0, 0.99, np.inf, np.nan, 1j, [1.2]):
+            with self.assertRaises(ValueError):
+                m.scaled(0).check_motion(max_area_ratio=cap)
