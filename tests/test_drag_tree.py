@@ -92,3 +92,18 @@ class DragIndexTests(unittest.TestCase):
         g = _generators(a, a)
         self.assertTrue(np.shares_memory(a.lo, g.lo))
         self.assertEqual(g.hi.shape, (2, 3))
+
+    def test_candidate_order(self):
+        from itertools import islice
+
+        from mesh_surf._intersect import _candidates
+
+        p = [SimpleNamespace(lower=np.zeros(3), upper=np.ones(3), i=i) for i in range(8)]
+        tree = _Tree(p)
+        pairs = _candidates(tree, tree, 0.0)
+        self.assertEqual(
+            [(a.i, b.i) for a, b in islice(pairs, 6)],
+            [(0, 0), (0, 1), (1, 1), (0, 2), (0, 3), (1, 2)],
+        )
+        second = _Tree(p[:2])
+        self.assertEqual(len(list(_candidates(tree, second, 0.0))), 16)
