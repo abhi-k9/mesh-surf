@@ -284,3 +284,13 @@ class DragIndexTests(unittest.TestCase):
         self.assertAlmostEqual(r.lower, 1)
         self.assertAlmostEqual(r.upper, 1)
         self.assertTrue(drag(grid(2)).clearance(affected_only=True).empty)
+
+    def test_cached_clearance(self):
+        s = grid()
+        m = drag(s)
+        a = m.clearance(affected_only=True)
+        b = m.clearance(affected_only=True, self_index=CollisionIndex(s))
+        self.assertEqual((a.lower, a.upper), (b.lower, b.upper))
+        self.assertTrue(b.converged)
+        with self.assertRaises(ValueError):
+            m.clearance(self_index=CollisionIndex(s))
