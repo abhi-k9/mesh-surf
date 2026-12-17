@@ -78,8 +78,11 @@ class Sweep:
         if start.cell != end.cell or start.source.chart != end.source.chart:
             raise ValueError("inconsistent motion cells")
         self.start, self.end = start, end
-        self.lower = np.minimum(start.lower, end.lower)
-        self.upper = np.maximum(start.upper, end.upper)
+        if start is end:
+            self.lower, self.upper = start.lower, start.upper
+        else:
+            self.lower = np.minimum(start.lower, end.lower)
+            self.upper = np.maximum(start.upper, end.upper)
 
     @property
     def source(self):
@@ -174,6 +177,9 @@ def time_range(interval):
 def _generators(a, b):
     # S_u(t) is affine in t, so each intermediate tangent is a positive
     # combination of the two independently normalized endpoint generators.
+    if a is b:
+        shape = (2, *a.lo.shape)
+        return Bounds(np.broadcast_to(a.lo, shape), np.broadcast_to(a.hi, shape))
     return Bounds(np.stack((a.lo, b.lo)), np.stack((a.hi, b.hi)))
 
 

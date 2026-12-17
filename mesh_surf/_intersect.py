@@ -57,37 +57,55 @@ class IntersectionReport:
 class _Tree:
     """Balanced median tree used only for the initial piece pairs."""
 
+    __slots__ = ("left", "lower", "piece", "right", "size", "upper")
+
     def __init__(self, items):
-        self.lower = np.minimum.reduce([p.lower for p in items])
-        self.upper = np.maximum.reduce([p.upper for p in items])
         self.size = len(items)
         if self.size == 1:
             self.piece = items[0]
+            self.lower, self.upper = self.piece.lower, self.piece.upper
         else:
+            if self.size == 2:
+                a, b = items
+                self.lower = np.minimum(a.lower, b.lower)
+                self.upper = np.maximum(a.upper, b.upper)
+            else:
+                lows = np.asarray([p.lower for p in items])
+                highs = np.asarray([p.upper for p in items])
+                self.lower = lows.min(axis=0)
+                self.upper = highs.max(axis=0)
             axis = np.argmax(self.upper - self.lower)
-            items.sort(key=lambda p: 0.5 * p.lower[axis] + 0.5 * p.upper[axis])
+            if self.size >= 64:
+                centers = 0.5 * lows[:, axis] + 0.5 * highs[:, axis]
+                items = [items[i] for i in np.argsort(centers, kind="stable")]
+            else:
+                items = sorted(items, key=lambda p: 0.5 * p.lower[axis] + 0.5 * p.upper[axis])
             mid = len(items) // 2
             self.left, self.right = _Tree(items[:mid]), _Tree(items[mid:])
 
 
 def _overlap(a, b, tol):
-    return not (np.any(a.lower - b.upper > tol) or np.any(b.lower - a.upper > tol))
+    for axis in range(3):
+        if a.lower[axis] - b.upper[axis] > tol or b.lower[axis] - a.upper[axis] > tol:
+            return False
+    return True
 
 
 def _candidates(a, b, tol):
-    if not _overlap(a, b, tol):
-        return
-    if a.size == b.size == 1:
-        yield a.piece, b.piece
-    elif a is b:
-        for first, second in combinations_with_replacement((a.left, a.right), 2):
-            yield from _candidates(first, second, tol)
-    elif a.size >= b.size:
-        yield from _candidates(a.left, b, tol)
-        yield from _candidates(a.right, b, tol)
-    else:
-        yield from _candidates(a, b.left, tol)
-        yield from _candidates(a, b.right, tol)
+    """Keep the recursive visit order so work caps remain reproducible."""
+    pending = [(a, b)]
+    while pending:
+        a, b = pending.pop()
+        if a is not b and not _overlap(a, b, tol):
+            continue
+        if a.size == b.size == 1:
+            yield a.piece, b.piece
+        elif a is b:
+            pending.extend(((a.right, a.right), (a.left, a.right), (a.left, a.left)))
+        elif a.size >= b.size:
+            pending.extend(((a.right, b), (a.left, b)))
+        else:
+            pending.extend(((a, b.right), (a, b.left)))
 
 
 def _axes(a, b):
