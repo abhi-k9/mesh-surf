@@ -44,3 +44,11 @@ class Checks(unittest.TestCase):
             self.assertAlmostEqual(a.max_stretch, abs(1 - 2 * t))
         with self.assertRaises(ValueError):
             m.deformation(0.5, 0.5, fraction=1.1)
+
+    def test_rigid(self):
+        s = grid(2)
+        m = plan_control_moves(s, {i: [p[0], 0, p[1]] for i, p in s.control_points.items()})
+        np.testing.assert_allclose(m.deformation(0.5, 0.5).green_strain, 0, atol=1.0e-14)
+        np.testing.assert_allclose(
+            m.deformation(0.5, 0.5, fraction=0.5).green_strain, np.diag([0, -0.25, 0])
+        )

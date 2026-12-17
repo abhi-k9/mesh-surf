@@ -30,6 +30,17 @@ class SurfaceDeformation(NamedTuple):
     min_stretch: np.ndarray
     max_stretch: np.ndarray
 
+    @property
+    def green_strain(self):
+        """Green-Lagrange strain, extended by zero on the starting normal."""
+        n = self.initial_normal
+        with np.errstate(over="ignore", invalid="ignore"):
+            gram = self.gradient.swapaxes(-1, -2) @ self.gradient
+            result = 0.5 * (gram - np.eye(3) + n[..., :, None] * n[..., None, :])
+        if not np.isfinite(result).all():
+            raise ValueError("strain exceeds floating-point range")
+        return result
+
 
 def _deformation(D, n):
     # The starting unit normal is annihilated. The two leading singular
