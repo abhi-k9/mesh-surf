@@ -68,3 +68,18 @@ class Checks(unittest.TestCase):
         with patch("mesh_surf._motion_bounds.relative_bound", side_effect=AssertionError):
             r = m.check_motion(tighten=True)
         self.assertTrue(r.clear)
+
+    def test_tangents(self):
+        from mesh_surf._motion_bounds import _panel_tangents, _tangents, native_cells
+
+        u, v = np.mgrid[0:15, 0:15]
+        s = SplinePanel(np.stack((u, v, 0.01 * u * v), axis=-1), degree=2)
+        groups = native_cells(s, None, s._origin, second_order=False)[-1]
+        ids = np.array([135, 0, 128, 135, 1])
+        boxes = np.concatenate([x[0] for x in groups])[ids]
+        boxes[:, 1] = boxes[:, :2].mean(axis=1)
+        a = _tangents(groups, boxes[:, ::2], boxes[:, 1::2])
+        b = _panel_tangents(groups, ids, boxes)
+        for x, y in zip(a, b, strict=True):
+            np.testing.assert_allclose(x.lo, y.lo, atol=1e-12)
+            np.testing.assert_allclose(x.hi, y.hi, atol=1e-12)

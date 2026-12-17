@@ -8,7 +8,7 @@ from weakref import ref
 import numpy as np
 
 from ._bounds import Bounds
-from ._cell_bounds import _PAD, native_cells, overlaps
+from ._cell_bounds import _PAD, _fields, native_cells, overlaps
 from ._fan import CORNERS
 from ._lr import Cell
 from ._mesh_bounds import _contains, _subnet, pole_subnet
@@ -208,6 +208,29 @@ def _tangents(cells, lo, hi):
     lower[missing] = np.nan
     upper[missing] = np.nan
     return tuple(Bounds(a, b) for a, b in zip(lower, upper))
+
+
+def _panel_tangents(groups, indices, rect):
+    """Evaluate one containing cell per row, preserving the inward side."""
+    lo = np.empty((2, len(indices), 3))
+    hi = np.empty_like(lo)
+    start = 0
+    for roots, nets, source in groups:
+        stop = start + len(roots)
+        rows = np.flatnonzero((indices >= start) & (indices < stop))
+        if len(rows):
+            ids = indices[rows] - start
+            parent = roots[ids]
+            boxes = rect[rows]
+            if np.any(parent[:, ::2] > boxes[:, ::2]) or np.any(parent[:, 1::2] < boxes[:, 1::2]):
+                raise ValueError("inconsistent panel motion layout")
+            fields = _fields(parent, nets, source, boxes, ids, weighted=True)
+            for k, values in enumerate(fields[1:3]):
+                lo[k, rows], hi[k, rows] = values.lo, values.hi
+        start = stop
+    if np.any(indices < 0) or np.any(indices >= start):
+        raise ValueError("missing panel motion cell")
+    return tuple(Bounds(a, b) for a, b in zip(lo, hi, strict=True))
 
 
 def _limit(value, name, upper, inclusive=True):
