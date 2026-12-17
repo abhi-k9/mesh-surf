@@ -30,3 +30,13 @@ class DragIndexTests(unittest.TestCase):
         m.apply()
         with self.assertRaises(ValueError):
             displacement(m)
+
+    def test_point_only(self):
+        import numpy as np
+
+        m = drag(grid())
+        x = m.point([0, 0.5], 0)
+        self.assertEqual(x.shape, (2, 3))
+        s = m._owner
+        m.apply()
+        np.testing.assert_equal(x, s.point([0, 0.5], 0))

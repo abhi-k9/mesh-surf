@@ -82,6 +82,10 @@ class PointMove:
         row = self._owner.basis(*site)
         return _offset(row, dict(self.motions))
 
+    def point(self, *args, side="++"):
+        """Proposed position at scalar or broadcast native sites."""
+        return preview(self).point(*args, side=side)
+
     def frame(self, *args, side="++"):
         """Proposed point, partials and unit normal at scalar or broadcast sites."""
         if self.stale:
