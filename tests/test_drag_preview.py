@@ -54,3 +54,16 @@ class DragIndexTests(unittest.TestCase):
         m = drag(nested(), 6)
         t = np.array([0, 0.93, 0.98, 1])
         np.testing.assert_allclose(m.offset(4, t, 1), [m.offset_at(4, x, 1) for x in t], atol=1e-14)
+
+    def test_preview_risk(self):
+        import numpy as np
+
+        s = nested()
+        m = drag(s, 6)
+        args = (4, [0.97, 1], 1)
+        result = m.diagnostics(*args, offset=0.05)
+        m.apply()
+        np.testing.assert_allclose(
+            result.offset_factors, s.diagnostics(*args, offset=0.05).offset_factors
+        )
+        self.assertFalse(result.regular[-1])

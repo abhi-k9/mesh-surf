@@ -116,6 +116,12 @@ class PointMove:
         """Signed principal curvatures of the proposed surface."""
         return principal_curvatures(self.derivatives(*args, side=side))
 
+    def diagnostics(self, *args, offset=0.0, reference_normal=None, side="++"):
+        """Endpoint differential diagnostics at regular or degenerate samples."""
+        return preview(self).diagnostics(
+            *args, offset=offset, reference_normal=reference_normal, side=side
+        )
+
     def shape_operator(self, *args, side="++"):
         """Proposed shape operator in world coordinates."""
         return shape_operator(self.derivatives(*args, side=side))
