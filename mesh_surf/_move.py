@@ -8,14 +8,19 @@ from ._blocks import matrix_blocks
 from ._chart_coarsen import compact_motion_bound
 from ._clearance import clearance
 from ._collision_limit import limit_collisions
-from ._collisions import CollisionCheck, check_collisions
+from ._collisions import (
+    CollisionCheck,
+    _indexed_parts,
+    check_collisions,
+    validate_scope,
+)
 from ._curvature import principal_curvatures, shape_operator
 from ._lr import RefinementError
 from ._motion import displacement, fold_sample, panel_motion_bound, preview, windows
 from ._motion_bounds import MotionCheck, check_motion, limit_motion
-from ._spatial import roots
+from ._spatial import count, roots
 from ._support import WindowIndex
-from ._sweep import checked_range, sweeps
+from ._sweep import checked_range, sweeps, time_range
 from .panel import SplinePanel
 from .spline_mesh import SplineMesh
 
@@ -99,6 +104,14 @@ class PointMove:
             raise ValueError("stale point move")
         return fold_sample(self, args, side, allow_poles)
 
+    def affected_charts(self):
+        """Sorted chart IDs for mesh redraw, or None on a panel."""
+        if self.stale:
+            raise ValueError("stale point move")
+        if isinstance(self._owner, SplinePanel):
+            return None
+        return tuple(sorted({f for i, _ in self._updates for f in self._owner.control_charts(i)}))
+
     def affected_windows(self):
         """Cover all possible changes using closed rectangles in native coordinates."""
         if self.stale:
@@ -112,10 +125,32 @@ class PointMove:
         return displacement(self).derivatives(*args, side=side)
 
     @checked_range
-    def swept_bounds(self):
+    def swept_bounds(
+        self, *, affected_only=False, depth=0, self_index=None, interval=(0.0, 1.0), max_boxes=None
+    ):
         """World boxes covering each native region throughout a straight drag."""
         frame = self._owner._origin
-        return tuple(p.box(frame) for p in sweeps(self, frame))
+        validate_scope(self, affected_only, None, self_index)
+        depth = count(depth, "depth")
+        interval = time_range(interval)
+        limit = None if max_boxes is None else count(max_boxes, "max_boxes")
+        boxes = []
+        parts = (
+            sweeps(self, frame, moving_only=affected_only)
+            if self_index is None
+            else _indexed_parts(self, frame, self_index)[0]
+        )
+        for p in parts:
+            stack = [p]
+            while stack:
+                if limit is not None and len(boxes) + len(stack) > limit:
+                    raise RefinementError("swept bounds exceed max_boxes")
+                part = stack.pop()
+                if part.start.depth < depth and part.children:
+                    stack.extend(reversed(part.children))
+                else:
+                    boxes.append(part.box(frame, interval))
+        return tuple(boxes)
 
     def check_collisions(
         self,

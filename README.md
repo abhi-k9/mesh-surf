@@ -208,10 +208,18 @@ To search for a shorter drag that passes both checks, pass `motion_limits` to `m
 
 | Editing question | Query |
 | --- | --- |
+| Which charts need a redraw? | `move.affected_charts()` returns mesh chart IDs. Use `affected_windows()` for native rectangles. |
 | Where can the surface travel? | `move.swept_bounds()` returns world boxes over the entire drag. |
 | How close do two moving parts get? | `first.clearance(second)` gives lower and measured upper bounds. |
 | Can two planned edits run together? | `first.check_pair(second)` checks equal drag fractions. |
 | How much can both parts move? | `first.limit_pair(second)` returns two plans at a common fraction. |
+
+For incremental redraw use `move.swept_bounds(affected_only=True, interval=(0.25, 0.5))`.
+The interval selects fractions of the same straight drag. A single time is
+valid. Optional `depth` quarters each splittable UV cell per level. Exceeding
+`max_boxes` raises `RefinementError` before returning a partial cover.
+A full `self_index` can supply starting geometry for a local redraw.
+Use `snapshot.bounds()` for the original indexed world boxes.
 
 Use `move.clearance(affected_only=True, self_index=snapshot)` to measure
 the closest approach of disjoint native cells when at least one moves.

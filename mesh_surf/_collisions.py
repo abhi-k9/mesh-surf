@@ -157,6 +157,13 @@ class CollisionIndex:
     def charts(self):
         return self._charts
 
+    @checked_range
+    def bounds(self):
+        """World-space boxes in the native order of the indexed charts."""
+        if self.stale:
+            raise ValueError("stale collision index")
+        return tuple(p.box(self._frame) for p in self._cells.values())
+
     def covers(self, surface):
         """Whether the snapshot covers the entire current surface."""
         return (
