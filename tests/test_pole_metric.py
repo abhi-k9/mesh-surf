@@ -66,3 +66,16 @@ class Checks(unittest.TestCase):
             jac = np.cross(u, v)
             mat = np.outer(a, v) - np.outer(b, u)
             np.testing.assert_allclose(mat @ np.cross(jac, u), a * (jac @ jac), atol=1e-14)
+
+    def test_cone(self):
+        from mesh_surf._pole_stretch import radius
+
+        rng = np.random.default_rng(1)
+        M = rng.normal(size=(12, 3, 3))
+        q = rng.uniform(0.3, 1.1, 12)
+        r = radius(M, q, 0.0)
+        weights = rng.random((60, 12))
+        values = np.einsum("ki,imn->kmn", weights, M)
+        self.assertTrue((np.linalg.norm(values, ord=2, axis=(1, 2)) <= r * (weights @ q)).all())
+        q[4] = 0
+        self.assertEqual(radius(M, q, 0), np.inf)

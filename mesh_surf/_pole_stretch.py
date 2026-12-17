@@ -12,3 +12,18 @@ def transport(u, v, a, b):
     v, b = (z.reshape(1, -1, 1, 3) for z in (v, b))
     values = (a * v - (u * b).swapaxes(-1, -2)).reshape(-1, 9)
     return np.column_stack([np.bincount(rows, w) for w in (values * factors).T]).reshape(*shape, 3)
+
+
+def radius(matrices, projection, error):
+    """Bound ||T||₂ / |N| by the worst projected coefficient quotient."""
+    if not np.all(projection > 0) or not np.isfinite(matrices).all():
+        return np.inf
+    lengths = np.hypot.reduce(matrices.reshape(-1, 9), axis=1)
+    return float(np.max((lengths + error) / projection))
+
+
+def stretch_bounds(tangents, live, projection, error):
+    """Enclose all singular values of I + tD on the starting tangent plane."""
+    matrices = transport(*tangents)[live]
+    r = radius(matrices, projection, error)
+    return max(0.0, 1 - r), 1 + r
