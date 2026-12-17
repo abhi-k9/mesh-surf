@@ -11,7 +11,7 @@ from ._bounds import Bounds
 from ._cell_bounds import _PAD, native_cells, overlaps
 from ._fan import CORNERS
 from ._lr import Cell
-from ._mesh_bounds import _contains, pole_subnet
+from ._mesh_bounds import _contains, _subnet, pole_subnet
 from ._motion import _area_path, _fold, bind_check, displacement, peak_growth, peak_turn
 from ._pole import corner_polynomial, iter_profile_cells, polynomial
 from ._pole_normals import relative_bound
@@ -321,11 +321,15 @@ def _panel_pairs(fields):
     return pairs
 
 
-def _panel_bounds(pairs, rect, area, angle, growth, failed):
+def _panel_bounds(pairs, indices, rect, area, angle, growth, failed):
     for i in np.flatnonzero(failed):
-        root, base, delta = pairs[i]
-        if not np.array_equal(root, rect[i]):
+        root, base, delta = pairs[indices[i]]
+        parent = Cell(*root)
+        child = Cell(*rect[i])
+        if not _contains(parent, child):
             raise ValueError("inconsistent panel motion rectangle")
+        if parent != child:
+            base, delta = (_subnet(x, parent, child) for x in (base, delta))
         bound = relative_bound(base, delta, None, expansion=True)
         if bound is not None:
             growth[i] = min(growth[i], bound[2])
@@ -592,6 +596,8 @@ def check_motion(
                 limited |= bool(skipped)
                 boxes = seeds
             rect = np.asarray(boxes)
+            pairs = None
+            indices = np.arange(len(rect)) if chart < 0 else None
             a, b, g = _enclose(fields, chart, rect, target, 1.0 if tighten else cap)
             for level in range(depth + 1):
                 failed = (a <= area) | (b > angle) | (g > cap)
@@ -603,8 +609,10 @@ def check_motion(
                         _cubic_bounds(
                             move._owner, delta, fields, chart, rect, a, b, g, retry, allow_poles
                         )
-                    elif level == 0 and max(move._owner.degree) <= 5:
-                        _panel_bounds(_panel_pairs(fields), rect, a, b, g, retry)
+                    elif max(move._owner.degree) <= 5:
+                        if pairs is None:
+                            pairs = _panel_pairs(fields)
+                        _panel_bounds(pairs, indices, rect, a, b, g, retry)
                     failed = (a <= area) | (b > angle) | (g > cap)
                 lo, hi = rect[:, ::2], rect[:, 1::2]
                 mid = lo * 0.5 + hi * 0.5
@@ -643,6 +651,8 @@ def check_motion(
                 starts = np.where(pattern, mid[take, None], lo[take, None])
                 ends = np.where(pattern, hi[take, None], mid[take, None])
                 rect = np.stack([starts, ends], axis=3).reshape(-1, 4)
+                if indices is not None:
+                    indices = indices[take].repeat(4)
                 checked += len(rect)
                 x, y, z = _enclose(fields, chart, rect, target, 1.0 if tighten else cap)
                 g = np.minimum(z, g[take].repeat(4))
