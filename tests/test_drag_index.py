@@ -316,3 +316,18 @@ class DragIndexTests(unittest.TestCase):
         cells = list(sweeps(drag(s), s._origin))
         with patch("mesh_surf._sweep_time._supports", side_effect=AssertionError):
             self.assertGreater(path_distance(cells[0], cells[-1], cutoff=1), 1)
+
+    def test_nested_clearance_overlay(self):
+        s = nested(1)
+        h = s.insert_face_point(1)
+        c = CollisionIndex(s)
+        m = drag(s, h, 1e-6)
+        a = m.clearance(affected_only=True)
+        b = m.clearance(affected_only=True, self_index=c)
+        self.assertFalse(b.empty)
+        self.assertAlmostEqual(a.lower, b.lower)
+        self.assertAlmostEqual(a.upper, b.upper)
+        empty = m.scaled(0).clearance(affected_only=True, self_index=c)
+        self.assertTrue(empty.empty and empty.converged)
+        self.assertFalse(empty.within(1))
+        self.assertTrue(empty.above(1))
