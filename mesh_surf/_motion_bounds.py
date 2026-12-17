@@ -61,12 +61,13 @@ def swept(u, v, du, dv, *, target=0.0, expansion=False):
         projected = 1 + (n * change).sum() / squared
         lower = np.minimum(lower, projected.lo)
         cross = _cross(n, change)
-        transverse = np.maximum(transverse, np.hypot.reduce(cross.max_abs(), axis=1) / squared.lo)
+        lateral = np.hypot.reduce(cross.max_abs(), axis=1) / squared.lo
+        transverse = np.maximum(transverse, lateral)
         if expansion:
             # A quadratic vector stays in its time control hull. Split
             # each ordinate into components along and across N(0).
-            lateral = np.hypot.reduce(cross.max_abs(), axis=1) / squared.lo
-            growth = np.maximum(growth, np.hypot(projected.max_abs(), lateral))
+            direct = np.hypot.reduce((n + change).max_abs(), axis=1) / np.sqrt(squared.lo)
+            growth = np.maximum(growth, np.minimum(direct, np.hypot(projected.max_abs(), lateral)))
     # Keep the correlation between t and t^2. Their nonnegative factors
     # let us minimize the polynomial made of the two lower coefficients.
     a = ((n * linear).sum() / squared).lo

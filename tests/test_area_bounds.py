@@ -35,3 +35,9 @@ class Checks(unittest.TestCase):
         self.assertAlmostEqual(r.area_upper, np.sqrt(2))
         self.assertEqual(r.area_upper, max(x.area_upper for x in r.regions))
         self.assertEqual(m.scaled(0).check_motion().area_upper, 1)
+
+    def test_compression(self):
+        m = InfluenceField(grid(2), [2, 3]).plan_translation([-0.25, 0, 0])
+        r = m.check_motion()
+        self.assertAlmostEqual(r.area_lower, 0.75)
+        self.assertAlmostEqual(r.area_upper, 1)
