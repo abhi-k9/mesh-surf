@@ -83,3 +83,12 @@ class DragIndexTests(unittest.TestCase):
         a = Sweep(p, p)
         self.assertIs(a.lower, p.lower)
         self.assertIs(a.upper, p.upper)
+
+    def test_stationary_tangents(self):
+        from mesh_surf._bounds import Bounds
+        from mesh_surf._sweep import _generators
+
+        a = Bounds(np.zeros(3), np.ones(3))
+        g = _generators(a, a)
+        self.assertTrue(np.shares_memory(a.lo, g.lo))
+        self.assertEqual(g.hi.shape, (2, 3))
