@@ -129,6 +129,14 @@ class CollisionIndex:
     def charts(self):
         return self._charts
 
+    def covers(self, surface):
+        """Whether the snapshot covers the entire current surface."""
+        return (
+            self._surface is surface
+            and not self.stale
+            and (self.charts is None or len(self.charts) == len(surface._topology.faces))
+        )
+
     @staticmethod
     def _local(root, cache):
         if root not in cache:
