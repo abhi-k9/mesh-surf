@@ -36,3 +36,14 @@ class Checks(unittest.TestCase):
         )
         self.assertEqual(equal.reasons(), ("area",))
         self.assertTrue(replace(equal, area_lower=1.0).clear)
+
+    def test_unexamined(self):
+        m = drag(grid(), 7)
+        r = m.check_motion(max_boxes=1)
+        self.assertEqual(r.status, "unresolved")
+        self.assertEqual(r.reasons(), ("unexamined",))
+        for region in r.issues:
+            self.assertEqual(r.reasons(region), ("unexamined",))
+        r = m.check_motion(max_boxes=4, max_depth=1, min_depth=1)
+        self.assertTrue(r.budget_exhausted)
+        self.assertEqual(r.status, "clear")

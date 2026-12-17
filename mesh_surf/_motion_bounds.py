@@ -448,7 +448,9 @@ def check_motion(
             ),
         )
     if len(windows) > budget:
-        issues = tuple(MotionIssue(w.chart, w.bounds, -np.inf, np.inf) for w in windows)
+        issues = tuple(
+            MotionIssue(w.chart, w.bounds, -np.inf, np.inf, examined=False) for w in windows
+        )
         return bind_check(
             move,
             MotionCheck(

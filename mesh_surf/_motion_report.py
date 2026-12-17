@@ -20,6 +20,7 @@ class MotionIssue:
     stretch_lower: float = 0.0
     stretch_upper: float = np.inf
 
+    examined: bool = field(default=True, kw_only=True)
     _ratio: float = field(default=np.inf, repr=False, kw_only=True)
 
     @property
@@ -110,6 +111,10 @@ class MotionCheck:
 
         Omit region for the full check. A single leaf can fail several limits.
         """
+        if (region is None and self.issues and not self.boxes_checked) or (
+            region is not None and not region.examined
+        ):
+            return ("unexamined",)
         r = self if region is None else region
         return tuple(
             name
