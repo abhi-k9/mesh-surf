@@ -74,3 +74,21 @@ class Checks(unittest.TestCase):
             self.assertIsNone(affine(x[None], x[None], np.ones(1), 0))
         with patch("numpy.linalg.eigvalsh", return_value=np.full(3, np.nan)):
             self.assertEqual(affine_path(x, 0, 1.0e-12), (0, np.inf))
+
+    def test_nonuniform(self):
+        rng = np.random.default_rng(79)
+        s = cage()
+        for _ in range(4):
+            L = np.eye(3) + rng.normal(size=(3, 3)) * 0.08
+            m = plan_control_moves(
+                s, {i: L @ x + 0.001 * rng.normal(size=3) for i, x in s.control_points.items()}
+            )
+            r = m.check_motion(
+                allow_poles=True, max_stretch=1.6, tighten=True, max_depth=1, keep_regions=True
+            )
+            for leaf in r.regions:
+                a, b, c, d = leaf.bounds
+                u, v = np.mgrid[a:b:4j, c:d:5j]
+                data = m.deformation(leaf.chart, u, v, allow_poles=True)
+                self.assertLessEqual(data.max_stretch.max(), leaf.stretch_upper + 1e-11)
+                self.assertGreaterEqual(data.min_stretch.min(), leaf.stretch_lower - 1e-11)
