@@ -18,11 +18,11 @@ class TranslationResponse(NamedTuple):
     angle: np.ndarray
 
 
-def _translation(translation):
+def _translation(translation, *, batch=False):
     if np.iscomplexobj(translation):
         raise ValueError("translation must be a finite XYZ displacement")
     d = np.asarray(translation, dtype=float)
-    if d.shape != (3,) or not np.isfinite(d).all():
+    if d.shape[-1:] != (3,) or (not batch and d.ndim != 1) or not np.isfinite(d).all():
         raise ValueError("translation must be a finite XYZ displacement")
     return d
 
@@ -33,7 +33,7 @@ def _response(g, n, d):
         transverse = -np.sum(n * d, axis=-1, keepdims=True) * g
         vector = projection[..., None] * n + transverse
         area = np.hypot.reduce(vector, axis=-1)
-        scale = 1 + np.hypot.reduce(g, axis=-1) * np.hypot.reduce(d)
+        scale = 1 + np.hypot.reduce(g, axis=-1) * np.hypot.reduce(d, axis=-1)
         if np.any(area <= 128 * np.finfo(float).eps * scale):
             raise ValueError("singular or unresolved translated tangent frame")
         angle = np.arctan2(np.hypot.reduce(transverse, axis=-1), projection)
@@ -51,10 +51,20 @@ class TranslationSites:
     def stale(self):
         return self._field.stale
 
+    @property
+    def shape(self):
+        """Broadcast grid shape before any translation batch axes."""
+        return self._normal.shape[:-1]
+
+    def _batch(self, translation):
+        self._field._check()
+        d = _translation(translation, batch=True)
+        return d.reshape(d.shape[:-1] + (1,) * len(self.shape) + (3,))
+
     def response(self, translation):
         """Evaluate a common increment without reevaluating the spline."""
-        self._field._check()
+        d = self._batch(translation)
         try:
-            return _response(self._gradient, self._normal, _translation(translation))
+            return _response(self._gradient, self._normal, d)
         except FloatingPointError as exc:
             raise ValueError("translation response exceeds floating-point range") from exc

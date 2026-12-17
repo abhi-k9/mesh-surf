@@ -29,3 +29,13 @@ class Checks(unittest.TestCase):
         self.assertTrue(sites.stale)
         with self.assertRaises(ValueError):
             sites.response([0, 0, 0])
+
+    def test_batch(self):
+        s = InfluenceField(nested(), [6]).translation_sites(4, [[0.91], [0.92]], [0.91, 0.95, 0.98])
+        d = np.random.default_rng(17).normal(size=(2, 4, 3)) * 1.0e-3
+        r = s.response(d)
+        self.assertEqual(r.normal.shape, (2, 4, 2, 3, 3))
+        for index in np.ndindex(2, 4):
+            np.testing.assert_allclose(r.normal[index], s.response(d[index]).normal)
+        with self.assertRaises(ValueError):
+            s.response(np.ones((3, 2)))
