@@ -172,9 +172,14 @@ To constrain material lengths, pass `min_stretch=0.9` and
 `max_stretch=1.1` for a ten percent tolerance in every tangent
 direction throughout the drag. Either option enables interval length
 checks and populates `stretch_lower` and `stretch_upper` on the report
-and retained leaves. With neither option, nonempty moves return the
-trivial interval from zero to infinity for length. A degenerate initial
-frame may leave a stretch bound unresolved even with `allow_poles=True`.
+and retained leaves. With no length or anisotropy limit, nonempty moves return the
+trivial interval from zero to infinity for length. To limit the ratio of largest to smallest principal stretch, use
+`max_anisotropy=2.0`. This also enables the length checks.
+`anisotropy_upper` uses each leaf's own stretch bounds, then takes the
+largest ratio across leaves. The two extrema in one leaf can occur
+at different positions or drag fractions, making this test conservative.
+A probe reporting `"anisotropy"` measures both stretches at one site
+and fraction. A degenerate initial frame may leave a stretch bound unresolved even with `allow_poles=True`.
 Probe reasons `"compression"` and `"stretch"` identify actual sampled
 violations. A missing witness gives no assurance of passing.
 

@@ -159,3 +159,39 @@ class Checks(unittest.TestCase):
             self.assertGreaterEqual(high[0], 1.08)
             self.assertLess(high[0], 1.081)
             self.assertLess(angle[0], 0.001)
+
+    def test_anisotropy(self):
+        s = grid(3)
+        m = plan_control_moves(
+            s, {i: [(0, 0.5, 2.5)[int(x)], y, z] for i, (x, y, z) in s.control_points.items()}
+        )
+        r = m.check_motion(max_anisotropy=2.01, keep_regions=True)
+        self.assertTrue(r.clear)
+        self.assertAlmostEqual(r.anisotropy_upper, 2)
+        self.assertAlmostEqual(r.stretch_upper / r.stretch_lower, 4)
+        self.assertEqual(r.anisotropy_upper, max(x.anisotropy_upper for x in r.regions))
+
+    def test_anisotropy_witness(self):
+        s = grid(2)
+        m = plan_control_moves(s, {i: p * [2, 0.5, 1] for i, p in s.control_points.items()})
+        r = m.check_motion(max_anisotropy=3.0, max_probes=1)
+        self.assertFalse(r.clear)
+        w = r.witness
+        self.assertEqual(w.reason, "anisotropy")
+        self.assertAlmostEqual(w.value, m.deformation(*w.uv, fraction=w.fraction).anisotropy)
+        trial = m.limit_motion(max_anisotropy=3.0, steps=6)
+        self.assertGreater(trial.fraction, 0.75)
+        self.assertLessEqual(trial.fraction, 0.8)
+        self.assertTrue(trial.check.covers(trial.move))
+
+    def test_anisotropy_budget(self):
+        from mesh_surf import InfluenceField
+
+        m = InfluenceField(grid(), [7]).plan_translation([0, 0, 0.02])
+        r = m.check_motion(max_anisotropy=2.0, max_boxes=1)
+        self.assertFalse(r.clear)
+        self.assertTrue(np.isinf(r.anisotropy_upper))
+        self.assertEqual(m.scaled(0).check_motion(max_anisotropy=1).anisotropy_upper, 1)
+        for x in (0.99, np.inf, 1j, np.nan):
+            with self.assertRaises(ValueError):
+                m.check_motion(max_anisotropy=x)
