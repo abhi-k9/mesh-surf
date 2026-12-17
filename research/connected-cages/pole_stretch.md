@@ -82,3 +82,45 @@ This path applies within a constant compact core or away from detail
 windows. Native chart derivatives retain their original scale and may
 round to zero. At the exact corner a motion query still requires
 `allow_poles=True` to substitute the two leading spoke directions.
+
+## Weighted triangle study
+
+With the package installed, run these commands from the repository root.
+
+```sh
+python research/connected-cages/pole_stretch.py --audit
+python research/connected-cages/pole_stretch.py --benchmark
+```
+
+The example joins one weighted quadrilateral to a triangle. Insert a
+handle at the triangle center repeatedly and move the most recent one
+in z by 10⁻⁵ × 16⁽¹⁻ⁿ⁾ for n insertions. Each support radius shrinks by
+four. The corresponding local surface distance near the pole shrinks
+quadratically. These are successively smaller edits.
+
+For these cases the guard covers 48 profile rectangles and uses a
+permitted stretch interval of [0.95, 1.05]. The interval-only column counts
+unresolved leaves when `max_coefficient_boxes=0`. With polynomial
+checks enabled all four drags clear. The bounds below are rounded.
+
+| Insertions | Interval-only issues | Polynomial attempts | Lower stretch | Upper stretch |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 12 | 12 | 0.95269321 | 1.04351760 |
+| 2 | 20 | 20 | 0.98023023 | 1.01275154 |
+| 5 | 24 | 24 | 0.96907722 | 1.04374920 |
+| 8 | 24 | 24 | 0.96755366 | 1.04580195 |
+
+The audit independently samples 32 interior sites in each leaf at
+nine times. It factors the native starting Jacobian as QR and takes
+singular values of the moving Jacobian times R⁻¹. This gives 55,296
+site and time comparisons across the four cases. Separate tests include
+axis and diagonal approaches, exact poles, and a motion whose intermediate
+surface collapses. Sampling can reveal errors but cannot prove a global
+bound. The enclosures themselves use floating-point arithmetic.
+
+The benchmark times repeated checks of one unchanged preview with the
+same starting nets, first disabling scalar bound reuse and then allowing
+256 entries. It verifies equal reports. All 12 to 24 polynomial attempts
+can be served by the cache on each repeat here. Changing the preview
+discards those entries. Neither timings nor hit rates predict the cost
+of a sequence of different control moves.

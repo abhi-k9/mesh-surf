@@ -205,7 +205,8 @@ change of a unit surface tangent over the punctured region, including
 approaches along the boundary. Both fields must have the exact repeated
 corner block. A nonpositive or unresolved normal projection leaves
 this fallback unavailable. Use `split_profiles=True` around nested
-handles to isolate their polynomial spans.
+handles to isolate their polynomial spans. The [pole stretch study](research/connected-cages/pole_stretch.md)
+derives the bounds and includes a reproducible weighted triangle example.
 
 On a cage with local handles, `split_profiles=True` starts motion checks at active profile knots. The initial spans count toward `max_boxes`. Further subdivision uses `max_depth`. Inspect `profile_boxes_added` for the extra initial work and `profile_windows_skipped` for windows whose replacement covers exceeded the budget. A skipped window still gets checked as a whole. See the [nested edit audit](research/connected-cages/nested.md).
 
