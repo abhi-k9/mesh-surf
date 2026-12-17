@@ -110,3 +110,14 @@ class Checks(unittest.TestCase):
         self.assertTrue(r.clear, r)
         self.assertAlmostEqual(r.stretch_lower, np.sqrt(0.5), places=6)
         self.assertFalse(m.check_motion(min_stretch=0.8, max_stretch=1.001).clear)
+
+    def test_reversal(self):
+        from mesh_surf._affine_path import affine_path
+        from mesh_surf._pole_stretch import _complete, skew
+
+        for value in (-1.0, -1.01, -3.0, -123.0):
+            a, b = affine_path(value * np.eye(3), 0, 1.0e-12)
+            self.assertEqual(a, 0)
+            self.assertGreaterEqual(b, 1.0)
+        L = np.diag([-1.0, -0.5, 0])
+        np.testing.assert_array_equal(_complete(L, skew(np.array([[0.0, 0.0, 1.0]]))), L)

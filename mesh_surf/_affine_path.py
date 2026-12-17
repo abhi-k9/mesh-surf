@@ -5,7 +5,7 @@ import numpy as np
 
 def affine_path(L, error, pad):
     """Return length bounds for x + t (L x + e) with |x|=1 and |e|≤error."""
-    if not np.isfinite(error) or not np.isfinite(L).all():
+    if not np.isfinite(error) or not np.isfinite(L).all() or error < 0:
         return 0.0, np.inf
     try:
         largest = np.linalg.norm(np.eye(3) + L, ord=2)
