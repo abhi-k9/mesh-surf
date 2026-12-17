@@ -120,3 +120,21 @@ class DragIndexTests(unittest.TestCase):
         self.assertEqual(calls.call_count, 1)
         self.assertEqual(a.pairs_checked, b.pairs_checked)
         self.assertEqual(a.clear, b.clear)
+
+    def test_indexed_crossing(self):
+        if __package__:
+            from .test_sweep import plates
+        else:
+            from test_sweep import plates
+        m = plates()
+        c = CollisionIndex(m._owner)
+        opts = {"affected_only": True, "self_index": c}
+        r = m.check_collisions(**opts, max_probes=2)
+        self.assertFalse(r.clear)
+        self.assertTrue(r.witnesses)
+        self.assertAlmostEqual(r.earliest_witness.fraction, 0.5)
+        limited = m.limit_collisions(**opts, steps=6, tolerance=0.02)
+        self.assertTrue(limited.clear)
+        self.assertTrue(0.47 < limited.fraction < 0.49)
+        limited.apply()
+        self.assertTrue(c.stale)
