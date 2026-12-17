@@ -3,8 +3,9 @@
 import argparse
 
 import numpy as np
+from nested import example
 
-from mesh_surf import CollisionIndex, SplinePanel, plan_control_moves
+from mesh_surf import CollisionIndex, MotionIndex, SplinePanel, plan_control_moves
 
 
 def panel(n):
@@ -18,7 +19,26 @@ def trial(s, h, amount):
     return plan_control_moves(s, {h: [0, 0, amount]}, relative=True)
 
 
+def mixed_checks():
+    for level in (2, 5):
+        s, h = example(level)
+        c = CollisionIndex(s)
+        motion = MotionIndex(s)
+        for dz in (-1, 1):
+            move = trial(s, h, dz * 1e-5 * 16 ** (1 - level))
+            opts = {"allow_poles": True, "split_profiles": True}
+            a = move.check_motion(**opts)
+            b = move.check_motion(**opts, motion_index=motion)
+            assert a == b and b.clear and b.covers(move)
+            assert motion.cell_count == 3
+            x = move.clearance(affected_only=True)
+            y = move.clearance(affected_only=True, self_index=c)
+            assert x.lower <= y.upper and y.lower <= x.upper and not y.empty
+        print(level, "nested handles,", motion.cell_count, "source cells")
+
+
 def audit():
+    mixed_checks()
     for n in (8, 16, 32):
         s = panel(n)
         h = (n // 2) * (n + 1)
