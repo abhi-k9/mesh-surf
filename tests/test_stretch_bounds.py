@@ -4,6 +4,13 @@ import unittest
 
 import numpy as np
 
+from mesh_surf import plan_control_moves
+
+if __package__:
+    from .test_drag_index import grid
+else:
+    from test_drag_index import grid
+
 if __package__:
     pass
 else:
@@ -63,3 +70,15 @@ class Checks(unittest.TestCase):
             s = np.linalg.svd((U + t * A) @ dual, compute_uv=False)
             self.assertTrue(np.all(lo <= s[:, 1] + 1e-13))
             self.assertTrue(np.all(s[:, 0] <= hi + 1e-13))
+
+    def test_guard(self):
+        s = grid(2)
+        m = plan_control_moves(s, {i: p * [2, 0.5, 1] for i, p in s.control_points.items()})
+        r = m.check_motion(min_stretch=0.49, max_stretch=2.01, keep_regions=True)
+        self.assertTrue(r.clear)
+        self.assertAlmostEqual(r.stretch_lower, 0.5)
+        self.assertAlmostEqual(r.stretch_upper, 2)
+        self.assertEqual(r.stretch_lower, r.regions[0].stretch_lower)
+        self.assertFalse(m.check_motion(min_stretch=0.51).clear)
+        self.assertFalse(m.check_motion(max_stretch=1.99).clear)
+        self.assertTrue(m.check_motion().clear)
