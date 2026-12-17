@@ -81,3 +81,17 @@ class DragIndexTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 drag(s, 7).check_motion(motion_index=c)
             self.assertTrue(drag(s, 0).check_motion(motion_index=c).clear)
+
+    def test_stricter_recheck(self):
+        s = grid()
+        c = MotionIndex(s)
+        m = drag(s)
+        with patch("mesh_surf._motion_bounds.native_cells", wraps=native_cells) as extract:
+            m.check_motion(motion_index=c)
+            r = m.check_motion(motion_index=c, max_angle=1e-6)
+            self.assertEqual(extract.call_count, 2)
+            self.assertFalse(r.clear)
+            c.clear()
+            m.check_motion(motion_index=c)
+            self.assertEqual(extract.call_count, 4)
+        self.assertEqual(m.check_motion(max_angle=1e-6), r)

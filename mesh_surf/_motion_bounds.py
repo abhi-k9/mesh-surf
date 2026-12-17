@@ -3,6 +3,7 @@
 from dataclasses import dataclass, field
 from itertools import islice
 from sys import maxsize
+from weakref import ref
 
 import numpy as np
 
@@ -302,8 +303,8 @@ def _probe(move, issues, area, angle, limit, allow_poles):
 class MotionIndex:
     """Lazy starting derivative nets for repeated checks on one revision.
 
-    Only the most recent nonempty partition is retained. Trial deltas and
-    pass/fail results remain specific to the supplied move.
+    Only the most recent partition and trial field are retained. Every
+    call recomputes the enclosures and checks the requested limits.
     """
 
     def __init__(self, surface):
@@ -311,6 +312,7 @@ class MotionIndex:
         self._surface = surface
         self._revision = surface._revision
         self._source = {}
+        self._trial = None
 
     @property
     def stale(self):
@@ -319,6 +321,7 @@ class MotionIndex:
     def clear(self):
         """Release the cached partition without changing the surface."""
         self._source.clear()
+        self._trial = None
 
     @property
     def cell_count(self):
@@ -420,15 +423,21 @@ def check_motion(
         for d in move._owner._in_cell.get(key, ())
     )
     overlay = delta if nested else None
-    changes = native_cells(
-        delta,
-        charts,
-        delta._origin,
-        second_order=False,
-        panel_ids=ids,
-        overlay=move._owner if nested else None,
-        support=support,
-    )
+    trial = motion_index._trial if motion_index is not None else None
+    if trial is not None and trial[0]() is move:
+        changes = trial[1]
+    else:
+        changes = native_cells(
+            delta,
+            charts,
+            delta._origin,
+            second_order=False,
+            panel_ids=ids,
+            overlay=move._owner if nested else None,
+            support=support,
+        )
+        if motion_index is not None:
+            motion_index._trial = (ref(move), changes)
     # Cache just one source snapshot. A shorter trial can round a
     # displacement to zero and change the common subdivision.
     layout = (
