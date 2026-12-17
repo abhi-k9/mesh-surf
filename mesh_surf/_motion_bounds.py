@@ -8,105 +8,16 @@ from weakref import ref
 import numpy as np
 
 from ._bounds import Bounds
-from ._cell_bounds import _PAD, native_cells, overlaps
+from ._cell_bounds import _fields, native_cells, overlaps
 from ._fan import CORNERS
 from ._lr import Cell
-from ._mesh_bounds import _contains, pole_subnet
+from ._mesh_bounds import _contains, _subnet, pole_subnet
 from ._motion import _area_path, _fold, bind_check, displacement, peak_growth, peak_turn
+from ._motion_interval import swept
 from ._pole import corner_polynomial, iter_profile_cells, polynomial
 from ._pole_normals import relative_bound
 from ._spatial import count, selection
 from ._support import WindowIndex
-
-
-def _cross(a, b):
-    i, j = [1, 2, 0], [2, 0, 1]
-    return a[:, i] * b[:, j] - a[:, j] * b[:, i]
-
-
-def _scale(a, b):
-    scale = a.max_abs().max(axis=1, keepdims=True)
-    return tuple(Bounds(x.lo / scale, x.hi / scale) for x in (a, b))
-
-
-def _time_controls():
-    ends = np.arange(1, 17) / 16
-    starts = ends - 1 / 16
-    return np.r_[ends, (starts + ends) * 0.5][:, None], np.r_[ends**2, starts * ends][:, None]
-
-
-_TIME_LINEAR, _TIME_SQUARE = _time_controls()
-
-
-def _time_angle(n, linear, quad, squared, a, b):
-    # Sixteen dyadic spans. Restrict the transverse vector and its positive
-    # projected denominator together. The omitted first ordinate has zero turn.
-    x, y = _TIME_LINEAR, _TIME_SQUARE
-    denominator = 1 + x * a + y * b - _PAD * (1 + abs(a) + abs(b))
-    r, s = _cross(n, linear), _cross(n, quad)
-    transverse = r[None] * x[:, :, None] + s[None] * y[:, :, None]
-    upper = np.hypot.reduce(transverse.max_abs(), axis=2) / squared.lo
-    ratios = np.where(denominator > 0, np.arctan2(upper + _PAD, denominator) + _PAD, np.inf)
-    return ratios.max(axis=0)
-
-
-def _time_growth(n, linear, quad, squared):
-    """Norm of the restricted time hull over sixteen equal spans."""
-    x, y = _TIME_LINEAR[..., None], _TIME_SQUARE[..., None]
-    delta = linear[None] * x + quad[None] * y
-    vectors = n[None] + delta
-    norm = np.hypot.reduce(vectors.max_abs(), axis=2)
-    return np.maximum(1, norm.max(axis=0) / np.sqrt(squared.lo))
-
-
-def swept(u, v, du, dv, *, target=0.0, expansion=False, growth_target=np.inf):
-    """Lower projected area ratio and upper normal angle over t in [0,1]."""
-    u, du = _scale(u, du)
-    v, dv = _scale(v, dv)
-    n = _cross(u, v)
-    linear = _cross(u, dv) + _cross(du, v)
-    quad = _cross(du, dv)
-    # A parametric quadratic lies inside its three Bernstein ordinates.
-    # N(t) - N(0) has controls zero, linear/2 and linear + quad.
-    squared = (n**2).sum()
-    lower = np.ones(len(n.lo))
-    growth = np.ones_like(lower)
-    transverse = np.zeros_like(lower)
-    for change in (linear * 0.5, linear + quad):
-        projected = 1 + (n * change).sum() / squared
-        lower = np.minimum(lower, projected.lo)
-        cross = _cross(n, change)
-        lateral = np.hypot.reduce(cross.max_abs(), axis=1) / squared.lo
-        transverse = np.maximum(transverse, lateral)
-        if expansion:
-            # A quadratic vector stays in its time control hull. Split
-            # each ordinate into components along and across N(0).
-            direct = np.hypot.reduce((n + change).max_abs(), axis=1) / np.sqrt(squared.lo)
-            growth = np.maximum(growth, np.minimum(direct, np.hypot(projected.max_abs(), lateral)))
-    # Keep the correlation between t and t^2. Their nonnegative factors
-    # let us minimize the polynomial made of the two lower coefficients.
-    a = ((n * linear).sum() / squared).lo
-    b = ((n * quad).sum() / squared).lo
-    t = np.where(
-        b > 0, np.clip(-0.5 * a / np.where(b > 0, b, 1), 0, 1), np.where(a + b < 0, 1.0, 0.0)
-    )
-    critical = 1 + t * (a + t * b) - _PAD * (1 + abs(a) + abs(b))
-    lower = np.maximum(lower, critical)
-    lower -= _PAD * (1 + abs(lower))
-    valid = (squared.lo > _PAD**2) & np.isfinite(lower) & np.isfinite(transverse)
-    angle = np.arctan2(transverse + _PAD, lower) + _PAD
-    redo = np.flatnonzero(valid & (lower > 0) & (angle > target))
-    if len(redo):
-        tighter = _time_angle(n[redo], linear[redo], quad[redo], squared[redo], a[redo], b[redo])
-        angle[redo] = np.fmin(angle[redo], tighter)
-    result = np.where(valid, lower, -np.inf), np.where(valid & (lower > 0), angle, np.inf)
-    if not expansion:
-        return result
-    redo = np.flatnonzero(valid & (growth > growth_target))
-    if len(redo):
-        tight = _time_growth(n[redo], linear[redo], quad[redo], squared[redo])
-        growth[redo] = np.fmin(growth[redo], tight)
-    return *result, np.where(valid & np.isfinite(growth), growth * (1 + _PAD) + _PAD, np.inf)
 
 
 @dataclass(frozen=True)
@@ -210,6 +121,35 @@ def _tangents(cells, lo, hi):
     return tuple(Bounds(a, b) for a, b in zip(lower, upper))
 
 
+def _panel_tangents(groups, indices, rect):
+    """Evaluate one containing cell per row, preserving the inward side."""
+    lo = np.empty((2, len(indices), 3))
+    hi = np.empty_like(lo)
+    start = 0
+    first, last = indices.min(), indices.max()
+    for roots, nets, source in groups:
+        stop = start + len(roots)
+        if stop <= first:
+            start = stop
+            continue
+        rows = np.flatnonzero((indices >= start) & (indices < stop))
+        if len(rows):
+            ids = indices[rows] - start
+            parent = roots[ids]
+            boxes = rect[rows]
+            if np.any(parent[:, ::2] > boxes[:, ::2]) or np.any(parent[:, 1::2] < boxes[:, 1::2]):
+                raise ValueError("inconsistent panel motion layout")
+            fields = _fields(parent, nets, source, boxes, ids, weighted=True)
+            for k, values in enumerate(fields[1:3]):
+                lo[k, rows], hi[k, rows] = values.lo, values.hi
+        start = stop
+        if start > last:
+            break
+    if first < 0 or last >= start:
+        raise ValueError("missing panel motion cell")
+    return tuple(Bounds(a, b) for a, b in zip(lo, hi, strict=True))
+
+
 def _limit(value, name, upper, inclusive=True):
     if np.ndim(value) or np.iscomplexobj(value):
         raise ValueError(f"{name} must be a real scalar")
@@ -219,17 +159,19 @@ def _limit(value, name, upper, inclusive=True):
     return x
 
 
-def _enclose(fields, chart, boxes, target, growth_target=np.inf):
+def _enclose(fields, chart, boxes, target, growth_target=np.inf, indices=None):
     results = []
     for start in range(0, len(boxes), 256):
         rect = boxes[start : start + 256]
+
+        def tangents(groups, start=start, rect=rect):
+            if indices is None:
+                return _tangents(groups, rect[:, ::2], rect[:, 1::2])
+            return _panel_tangents(groups, indices[start : start + len(rect)], rect)
+
         results.append(
             swept(
-                *[
-                    t
-                    for cells in fields
-                    for t in _tangents(cells[chart], rect[:, ::2], rect[:, 1::2])
-                ],
+                *[t for cells in fields for t in tangents(cells[chart])],
                 target=target,
                 growth_target=growth_target,
                 expansion=True,
@@ -311,20 +253,30 @@ def _cubic_bounds(surface, delta, fields, chart, rect, area, angle, growth, fail
                 angle[i] = min(angle[i], result[1])
 
 
-def _panel_bounds(fields, area, angle, growth, failed):
-    """The initial panel cover has one box per affected cell in storage order."""
-    start = 0
+def _panel_pairs(fields):
+    """Match the source and displacement in native order."""
+    pairs = []
     for original, delta in zip(*(data[-1] for data in fields), strict=True):
-        base = original[1][0, 0]
-        changes = delta[1][0, 0]
-        for j in np.flatnonzero(failed[start : start + len(base)]):
-            bound = relative_bound(base[j], changes[j], None, expansion=True)
-            if bound is not None:
-                i = start + j
-                growth[i] = min(growth[i], bound[2])
-                area[i] = max(area[i], bound[0])
-                angle[i] = min(angle[i], bound[1])
-        start += len(base)
+        if not np.array_equal(original[0], delta[0]):
+            raise ValueError("inconsistent panel motion layout")
+        pairs.extend(zip(original[0], original[1][0, 0], delta[1][0, 0], strict=True))
+    return pairs
+
+
+def _panel_bounds(pairs, indices, rect, area, angle, growth, failed):
+    for i in np.flatnonzero(failed):
+        root, base, delta = pairs[indices[i]]
+        parent = Cell(*root)
+        child = Cell(*rect[i])
+        if not _contains(parent, child):
+            raise ValueError("inconsistent panel motion rectangle")
+        if parent != child:
+            base, delta = (_subnet(x, parent, child) for x in (base, delta))
+        bound = relative_bound(base, delta, None, expansion=True)
+        if bound is not None:
+            growth[i] = min(growth[i], bound[2])
+            area[i] = max(area[i], bound[0])
+            angle[i] = min(angle[i], bound[1])
 
 
 def _probe(move, issues, area, angle, limit, allow_poles, cap=np.inf):
@@ -586,7 +538,9 @@ def check_motion(
                 limited |= bool(skipped)
                 boxes = seeds
             rect = np.asarray(boxes)
-            a, b, g = _enclose(fields, chart, rect, target, 1.0 if tighten else cap)
+            pairs = None
+            indices = np.arange(len(rect)) if chart < 0 else None
+            a, b, g = _enclose(fields, chart, rect, target, 1.0 if tighten else cap, indices)
             for level in range(depth + 1):
                 failed = (a <= area) | (b > angle) | (g > cap)
                 # A loose design limit can otherwise suppress useful
@@ -597,8 +551,10 @@ def check_motion(
                         _cubic_bounds(
                             move._owner, delta, fields, chart, rect, a, b, g, retry, allow_poles
                         )
-                    elif level == 0 and move._owner.degree == (3, 3):
-                        _panel_bounds(fields, a, b, g, retry)
+                    elif max(move._owner.degree) <= 5:
+                        if pairs is None:
+                            pairs = _panel_pairs(fields)
+                        _panel_bounds(pairs, indices, rect, a, b, g, retry)
                     failed = (a <= area) | (b > angle) | (g > cap)
                 lo, hi = rect[:, ::2], rect[:, 1::2]
                 mid = lo * 0.5 + hi * 0.5
@@ -637,8 +593,10 @@ def check_motion(
                 starts = np.where(pattern, mid[take, None], lo[take, None])
                 ends = np.where(pattern, hi[take, None], mid[take, None])
                 rect = np.stack([starts, ends], axis=3).reshape(-1, 4)
+                if indices is not None:
+                    indices = indices[take].repeat(4)
                 checked += len(rect)
-                x, y, z = _enclose(fields, chart, rect, target, 1.0 if tighten else cap)
+                x, y, z = _enclose(fields, chart, rect, target, 1.0 if tighten else cap, indices)
                 g = np.minimum(z, g[take].repeat(4))
                 a = np.maximum(x, a[take].repeat(4))
                 b = np.minimum(y, b[take].repeat(4))

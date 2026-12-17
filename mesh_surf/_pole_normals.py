@@ -56,7 +56,16 @@ def _center(h):
 
 def relative_bound(h, d, corner, *, expansion=False):
     """Bound orientation on the punctured cell, including all approach paths."""
-    if h.shape != (4, 4, 4) or not np.array_equal(h[..., 3], d[..., 3]) or np.min(h[..., 3]) <= 0:
+    if (
+        h.shape != d.shape
+        or h.ndim != 3
+        or h.shape[2] != 4
+        or min(h.shape[:2]) < 2
+        or max(h.shape[:2]) > 6
+        or (corner is not None and h.shape != (4, 4, 4))
+        or not np.array_equal(h[..., 3], d[..., 3])
+        or np.min(h[..., 3]) <= 0
+    ):
         return None
     if corner is not None:
         i, j = corner
