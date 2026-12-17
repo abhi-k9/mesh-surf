@@ -106,7 +106,7 @@ def clearance(
     push(first, second)
     if fixed:
         push(first, _Tree(fixed))
-    if self_index is not None:
+    if self_index is not None and replaced is not None:
         push(first, self_index._tree)
     while heap:
         lb, _, a, b = heappop(heap)
@@ -133,6 +133,7 @@ def clearance(
             a, b = a.piece, b.piece
             if (
                 self_index is not None
+                and replaced is not None
                 and self_index._cells.get((b.source.chart, b.cell)) is b.start
             ):
                 if replaced(b):

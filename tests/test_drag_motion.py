@@ -12,7 +12,7 @@ else:
     from test_drag_index import drag, grid
 
 
-class DragIndexTests(unittest.TestCase):
+class MotionIndexTests(unittest.TestCase):
     def test_reuse_across_plans(self):
         s = grid()
         index = MotionIndex(s)

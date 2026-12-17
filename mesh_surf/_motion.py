@@ -18,25 +18,53 @@ def bind_check(move, report):
     return report
 
 
+class _ViewMap(Mapping):
+    """Transform entries on demand without copying an entire cage."""
+
+    def __init__(self, source, convert):
+        self.source = source
+        self.convert = convert
+        self.cache = {}
+
+    def __iter__(self):
+        return iter(self.source)
+
+    def __len__(self):
+        return len(self.source)
+
+    def __getitem__(self, key):
+        if key not in self.cache:
+            if key not in self.source:
+                # The source can be a defaultdict. Reading a missing
+                # sector in the view must not create it in the cage.
+                raise KeyError(key)
+            self.cache[key] = self.convert(self.source[key])
+        return self.cache[key]
+
+
 def _geometry(surface, values):
     """Evaluation-only view. Keep the topology but isolate all geometry caches."""
     view = copy(surface)
     view._values = values
+    view._control_extrema = None
     if isinstance(surface, SplinePanel):
         view._cells = {}
     else:
         view._nets = {}
-        view._in_cell = surface._in_cell.copy()
-        view._details = surface._details.copy()
-        for site, detail in surface._details.items():
+        clones = {}
+
+        def isolate(detail):
             if detail.lr is None:
-                continue
-            clone = copy(detail)
-            clone.lr = copy(detail.lr)
-            clone.lr._nets = {}
-            view._details[site] = clone
-            for key in detail.windows:
-                view._in_cell[key] = [clone if d is detail else d for d in view._in_cell[key]]
+                return detail
+            if detail not in clones:
+                clone = copy(detail)
+                clone.lr = copy(detail.lr)
+                clone.lr._nets = {}
+                clones[detail] = clone
+            return clones[detail]
+
+        view._details = _ViewMap(surface._details, isolate)
+        view._in_cell = _ViewMap(surface._in_cell, lambda items: tuple(map(isolate, items)))
     return view
 
 

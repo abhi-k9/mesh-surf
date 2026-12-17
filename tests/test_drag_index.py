@@ -341,3 +341,60 @@ class DragIndexTests(unittest.TestCase):
         self.assertTrue(m.clearance(p, affected_only=True).within(0.01))
         with self.assertRaises(ValueError):
             m.clearance(t, affected_only=True, self_index=CollisionIndex(s))
+
+    def test_full_coverage(self):
+        from unittest.mock import patch
+
+        from mesh_surf._intersect import _candidates
+
+        s = grid(4)
+        m = plan_control_moves(s, {i: [0, 0, 1] for i in s.control_points}, relative=True)
+        c = CollisionIndex(s)
+        with patch("mesh_surf._collisions._candidates", wraps=_candidates) as search:
+            self.assertTrue(m.check_collisions(affected_only=True, self_index=c).clear)
+            self.assertEqual(search.call_count, 1)
+        self.assertEqual(m.clearance(affected_only=True, self_index=c).lower, m.clearance().lower)
+
+    def test_lazy_details(self):
+        from mesh_surf._motion import preview
+
+        s = nested()
+        for f in (0, 2, 3, 4):
+            s.insert_segment(f, "u", 0.4)
+        h = next(iter(s.chart_knots(4)))
+        m = drag(s, h)
+        p = preview(m)
+        self.assertEqual(len(p._in_cell.cache), 0)
+        m.point(4, 0.42, 0.42)
+        self.assertEqual({f for f, _ in p._in_cell.cache}, {4})
+        self.assertIsNot(p._chart_basis(4), s._chart_basis(4))
+        self.assertTrue(any(d.lr is p._chart_basis(4) for d in p._in_cell[4, 0]))
+        self.assertFalse(s._chart_basis(4)._nets)
+
+    def test_extrema_ownership(self):
+        from mesh_surf._motion import displacement, preview
+        from mesh_surf._spatial import cage_bounds
+
+        s = nested()
+        cage_bounds(s)
+        m = drag(s)
+        for v in (preview(m), displacement(m)):
+            self.assertIsNone(v._control_extrema)
+            cage_bounds(v)
+            self.assertIs(v._control_extrema[1], v._values)
+        self.assertIs(s._control_extrema[1], s._values)
+
+    def test_lr_multi_preview(self):
+        import numpy as np
+
+        s = nested()
+        handles = [s.insert_segment(f, "v", 0.46).created[5] for f in (2, 4)]
+        m = plan_control_moves(s, {i: [0.02, 0, 0.03] for i in handles}, relative=True)
+        first = [s.point(f, 0.42, 0.48) for f in (2, 4)]
+        end = [m.point(f, 0.42, 0.48) for f in (2, 4)]
+        for f, a, b in zip((2, 4), first, end, strict=True):
+            np.testing.assert_allclose(m.scaled(0.5).point(f, 0.42, 0.48), (a + b) / 2)
+            np.testing.assert_allclose(m.offset(f, 0.42, 0.48), b - a, atol=1e-13)
+            np.testing.assert_equal(s.point(f, 0.42, 0.48), a)
+        m.apply()
+        np.testing.assert_allclose([s.point(f, 0.42, 0.48) for f in (2, 4)], end)

@@ -13,7 +13,7 @@ def boxes(n):
     return [SimpleNamespace(lower=x, upper=x + 0.1) for x in rng.random((n, 3))]
 
 
-class DragIndexTests(unittest.TestCase):
+class TreeTests(unittest.TestCase):
     def test_compact_nodes(self):
         tree = _Tree(boxes(8))
         self.assertFalse(hasattr(tree, "__dict__"))
