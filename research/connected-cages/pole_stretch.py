@@ -148,3 +148,36 @@ def benchmark(repeats=5):
             hits = index.coefficient_hits // repeats
             assert hits == (report.coefficient_boxes if capacity else 0)
             print(f"{level},{capacity},{median(times) * 1000:.3f},{hits}")
+
+
+def audit():
+    samples = 0
+    print("handles,interval_only_issues,coefficient_boxes,stretch_lower,stretch_upper")
+    for level in LEVELS:
+        s, move, r = case(level)
+        samples += sample_leaves(s, move, r)
+        sample_paths(s, move, r)
+        check_strict(s, move)
+        unresolved = sweep_budget(move, r)
+        check_reuse(s, move, r)
+        if level == 1:
+            check_collapse(s)
+        print(
+            f"{level},{unresolved},{r.coefficient_boxes},{r.stretch_lower:.8f},{r.stretch_upper:.8f}"
+        )
+    print(samples, "independent sample comparisons")
+
+
+if __name__ == "__main__":
+    import argparse
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--audit", action="store_true")
+    parser.add_argument("--benchmark", action="store_true")
+    args = parser.parse_args()
+    if args.audit:
+        audit()
+    if args.benchmark:
+        benchmark()
+    if not args.audit and not args.benchmark:
+        parser.print_help()
