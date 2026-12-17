@@ -40,8 +40,14 @@ def normal_net(h):
 
 def normal_path(h, d):
     """Initial Jacobian net and two Bernstein controls of its change."""
-    u, v = tangent_net(h, 0), tangent_net(h, 1)
-    a, b = tangent_net(d, 0), tangent_net(d, 1)
+    return _normal_path(*_tangents(h, d))
+
+
+def _tangents(h, d):
+    return tangent_net(h, 0), tangent_net(h, 1), tangent_net(d, 0), tangent_net(d, 1)
+
+
+def _normal_path(u, v, a, b):
     linear = cross_net(a, v) + cross_net(u, b)
     return cross_net(u, v), 0.5 * linear, linear + cross_net(a, b)
 
