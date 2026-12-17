@@ -102,3 +102,8 @@ class InfluenceField:
     def gradient(self, *args, side="++"):
         """Model-space gradient tangent to the surface, in inverse length units."""
         return self._response(args, side)[0]
+
+    def normal_jacobian(self, *args, side="++"):
+        """Map one shared XYZ increment to first-order unit-normal change."""
+        g, n = self._response(args, side)
+        return -g[..., :, None] * n[..., None, :]

@@ -73,3 +73,14 @@ class DragIndexTests(unittest.TestCase):
         g = field.gradient(*sites)
         for x, b in ((a.du, r.du), (a.dv, r.dv), (a.normal, 0)):
             np.testing.assert_allclose(np.sum(g * x, axis=-1), b, atol=1e-12)
+
+    def test_normal_response(self):
+        from mesh_surf import normal_jacobian
+
+        s = nested()
+        h = [2, 5]
+        t = [0.88, 0.92, 0.96]
+        matrices = InfluenceField(s, h).normal_jacobian(4, t, 0.97)
+        for x, j in zip(t, matrices, strict=True):
+            expected = normal_jacobian(s, 4, x, 0.97)
+            np.testing.assert_allclose(j, sum(expected.get(i, 0) for i in h), atol=1e-11)
