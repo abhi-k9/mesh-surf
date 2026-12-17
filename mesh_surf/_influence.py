@@ -1,0 +1,60 @@
+"""Scalar fields for interactive control selection."""
+
+from collections.abc import Mapping
+
+import numpy as np
+
+from ._motion import _geometry
+from ._spatial import selection
+from .panel import SplinePanel
+
+
+class _Indicator(Mapping):
+    """Lift selection coefficients to the existing rational geometry evaluator."""
+
+    def __init__(self, surface, selected):
+        self.values_by_key = surface._values
+        self.selected = selected
+        self.cache = {}
+
+    def __iter__(self):
+        return iter(self.values_by_key)
+
+    def __len__(self):
+        return len(self.values_by_key)
+
+    def __getitem__(self, key):
+        if key not in self.cache:
+            w = self.values_by_key[key][3]
+            self.cache[key] = np.array([w if key in self.selected else 0.0, 0.0, 0.0, w])
+        return self.cache[key]
+
+
+class InfluenceField:
+    """Sum of the rational basis functions of a set of active control IDs.
+
+    The result is the fraction of a common control translation received
+    at each site. Rebuild the field after editing the source surface.
+    """
+
+    def __init__(self, surface, controls):
+        selection(surface, None)
+        key = surface._key if isinstance(surface, SplinePanel) else surface._control
+        keys = {key(i) for i in controls}
+        self._surface = surface
+        self._revision = surface._revision
+        self._field = _geometry(surface, _Indicator(surface, keys))
+        self._field._origin = np.zeros(3)
+
+    @property
+    def stale(self):
+        return self._surface._revision is not self._revision
+
+    def _check(self):
+        if self.stale:
+            raise ValueError("stale influence field")
+
+    def value(self, *args, side="++"):
+        """Total influence at broadcast sites in one native chart."""
+        self._check()
+        return self._field.point(*args, side=side)[..., 0]
