@@ -92,3 +92,16 @@ class Checks(unittest.TestCase):
         m = InfluenceField(s, [7]).plan_translation([0, 0, 0.01])
         with patch("mesh_surf._motion_bounds.overlaps", side_effect=AssertionError):
             self.assertTrue(m.check_motion(min_depth=1, max_depth=1).clear)
+
+    def test_refined(self):
+        u, v = np.mgrid[0:6, 0:6]
+        s = SplinePanel(np.stack((u, v, 0.1 * u * v), axis=-1), degree=2, weights=1 + 0.01 * u * v)
+        ids = s.edit_segment("u", 0.375, 0.25, 1, continuity=0).created
+        m = InfluenceField(s, ids[::2]).plan_translation([0.001, 0.001, 0.01])
+        r = m.check_motion(keep_regions=True, min_depth=1, max_depth=1, tighten=True)
+        self.assertTrue(r.clear)
+        for box in r.regions:
+            a, b, c, d = box.bounds
+            g = m.area_ratio([a, b], (c + d) / 2, side="++")
+            self.assertLessEqual(g[0], box.area_upper)
+            self.assertLessEqual(m.area_ratio(b, (c + d) / 2, side="-+"), box.area_upper)
