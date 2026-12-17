@@ -56,3 +56,15 @@ class Checks(unittest.TestCase):
         val, t = peak_growth(self.interior(), (0.3, 0.4), "++", False)
         self.assertAlmostEqual(val, 1.05625)
         self.assertAlmostEqual(t, 0.375)
+
+    def test_witness(self):
+        from mesh_surf import RefinementError
+
+        m = self.interior()
+        r = m.check_motion(max_area_ratio=1.04, max_probes=1)
+        w = r.witness
+        self.assertEqual(w.reason, "growth")
+        self.assertAlmostEqual(w.value, m.area_ratio(*w.uv, side=w.side, fraction=w.fraction))
+        with self.assertRaisesRegex(RefinementError, "growth"):
+            m.apply(guard=r)
+        self.assertFalse(m.stale)

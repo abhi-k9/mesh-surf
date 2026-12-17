@@ -12,7 +12,7 @@ from ._cell_bounds import _PAD, native_cells, overlaps
 from ._fan import CORNERS
 from ._lr import Cell
 from ._mesh_bounds import _contains, pole_subnet
-from ._motion import bind_check, displacement, peak_turn
+from ._motion import bind_check, displacement, peak_growth, peak_turn
 from ._pole import corner_polynomial, iter_profile_cells, polynomial
 from ._pole_normals import relative_bound
 from ._spatial import count, selection
@@ -327,7 +327,7 @@ def _panel_bounds(fields, area, angle, growth, failed):
         start += len(base)
 
 
-def _probe(move, issues, area, angle, limit, allow_poles):
+def _probe(move, issues, area, angle, limit, allow_poles, cap=np.inf):
     for issue in issues:
         prefix = () if issue.chart is None else (issue.chart,)
         a, b, c, d = issue.bounds
@@ -361,6 +361,16 @@ def _probe(move, issues, area, angle, limit, allow_poles):
                     float(fold.ratio),
                     (u, v) in poles,
                 )
+            if issue.area_upper > cap:
+                try:
+                    with np.errstate(all="ignore"):
+                        value, t = peak_growth(move, args, side, allow_poles)
+                    if np.isfinite(value) and value > cap:
+                        return MotionWitness(
+                            issue.chart, (u, v), side, t, "growth", value, (u, v) in poles
+                        )
+                except (ValueError, np.linalg.LinAlgError):
+                    pass
             try:
                 with np.errstate(all="ignore"):
                     turn, t = peak_turn(move, args, side, allow_poles)
@@ -628,7 +638,7 @@ def check_motion(
                 g = np.minimum(z, g[take].repeat(4))
                 a = np.maximum(x, a[take].repeat(4))
                 b = np.minimum(y, b[take].repeat(4))
-    witness = _probe(move, issues, area, angle, probes, allow_poles)
+    witness = _probe(move, issues, area, angle, probes, allow_poles, cap)
     return bind_check(
         move,
         MotionCheck(
