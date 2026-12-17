@@ -54,3 +54,7 @@ class DragIndexTests(unittest.TestCase):
         self.assertFalse(c.sphere_candidates([0, 0, 10], 1, max_candidates=0))
         with self.assertRaises(RefinementError):
             c.plane_candidates([0, 0, 1], 0, max_candidates=2)
+
+    def test_leaf_parity(self):
+        c = CollisionIndex(grid())
+        self.assertCountEqual(c.plane_candidates([0, 0, 1], 0), c.bounds())

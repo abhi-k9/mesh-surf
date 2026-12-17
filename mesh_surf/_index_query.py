@@ -3,7 +3,7 @@
 import numpy as np
 
 from ._lr import RefinementError
-from ._spatial import count
+from ._spatial import SurfaceBox, count
 from ._sweep_time import clip
 
 
@@ -41,7 +41,12 @@ def select(index, test, max_candidates):
         if node.size == 1:
             if limit is not None and len(hits) >= limit:
                 raise RefinementError("selection exceeds max_candidates")
-            hits.append(node.piece.box(index._frame))
+            part = node.piece
+            hits.append(
+                SurfaceBox(
+                    part.source.chart, part.cell, tuple(map(float, lo)), tuple(map(float, hi))
+                )
+            )
         else:
             pending.extend((node.right, node.left))
     return tuple(hits)
