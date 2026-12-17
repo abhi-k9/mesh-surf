@@ -87,3 +87,15 @@ def sweep_budget(move, report):
         previous = check
     assert previous == report
     return unresolved
+
+
+def check_strict(s, move):
+    strict = move.check_motion(**{**LIMITS, "allow_poles": False})
+    assert strict.status == "unresolved"
+    for site in s.poles[0].sites:
+        assert strict.issues_at(*site)
+        try:
+            move.deformation(*site)
+        except ValueError:
+            continue
+        raise AssertionError("exact pole accepted without a limiting frame")
