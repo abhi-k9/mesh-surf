@@ -189,6 +189,13 @@ assert distance.lower > 0.1
 limited_drag.apply(guard=limited_drag.move.check_motion())
 ```
 
+For repeated previews on a previously checked surface, build
+`snapshot = CollisionIndex(part)` once. Supply `affected_only=True, self_index=snapshot`
+to `move.check_collisions` or `move.limit_collisions`. Each trial compares moving
+cells with each other and with stationary geometry. It skips fixed pairs.
+Use a complete index for self-contact and rebuild after committing any edit.
+A chart subset is useful as an external fixture via `against`.
+
 A collision check is clear only when it has no measured contacts, unresolved pairs or budget stop. Pass `collision_guard=check` to `move.apply()` to require a current, clear result. Pass a list of checks to combine self-contact and fixture requirements. The independent `guard` argument checks local orientation and normal turn.
 
 To search for a shorter drag that passes both checks, pass `motion_limits` to `move.limit_collisions`. For a pair, `first.limit_pair(second, first_motion_limits=..., second_motion_limits=...)` checks each selected surface independently. `total_boxes` limits motion work across all trials and both surfaces. `total_pairs` limits collision work separately. Inspect `boxes_checked`, `pairs_checked`, `budget_exhausted` and `fraction`. A clear result can have fraction zero. `result.apply()` uses the guards for the returned plans.

@@ -128,8 +128,13 @@ class PointMove:
         against=None,
         include_neighbors=False,
         time_depth=0,
+        self_index=None,
     ):
-        """Screen for nonlocal self-contact or collision with another spline."""
+        """Screen for nonlocal self-contact or collision with another spline.
+
+        For affected_only self checks, self_index can reuse a full
+        CollisionIndex of the unedited surface across many previews.
+        """
         return check_collisions(
             self,
             tolerance,
@@ -140,6 +145,7 @@ class PointMove:
             against,
             include_neighbors=include_neighbors,
             time_depth=time_depth,
+            self_index=self_index,
         )
 
     def clearance(self, against=None, *, max_pairs=2000, max_depth=0, max_gap=1e-8):

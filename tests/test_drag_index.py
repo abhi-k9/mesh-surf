@@ -1,0 +1,140 @@
+"""Revision-safe reuse in local cage and panel previews."""
+
+import unittest
+
+from mesh_surf import CollisionIndex, SplinePanel, plan_control_moves
+
+if __package__:
+    from .test_nested import nested
+else:
+    from test_nested import nested
+
+
+def grid(n=6):
+    return SplinePanel([[[i, j, 0] for j in range(n)] for i in range(n)], degree=1)
+
+
+def drag(s, h=0, dz=0.1):
+    return plan_control_moves(s, {h: [0, 0, dz]}, relative=True)
+
+
+class DragIndexTests(unittest.TestCase):
+    def test_snapshot_coverage(self):
+        s = nested()
+        self.assertFalse(CollisionIndex(s, charts=[4]).covers(s))
+        self.assertTrue(CollisionIndex(s, charts=reversed(range(7))).covers(s))
+        c = CollisionIndex(s)
+        self.assertTrue(c.covers(s))
+        self.assertFalse(c.covers(nested()))
+        drag(s).apply()
+        self.assertFalse(c.covers(s))
+
+    def test_dormant_profile_siblings(self):
+        from mesh_surf._sweep import sweeps
+
+        s = nested(1)
+        h = s.insert_face_point(1)
+        m = drag(s, h)
+        selected = list(sweeps(m, s._origin, local=True))
+        self.assertTrue(any(p.start is p.end for p in selected))
+        self.assertEqual({p.source.chart for p in selected}, {4, 5, 6})
+        self.assertEqual(sum(p.start is not p.end for p in selected), 3)
+
+    def test_local_self(self):
+        for s, ids in [(grid(), (0, 7)), (nested(), (5, 6))]:
+            c = CollisionIndex(s)
+            for h in ids:
+                m = drag(s, h, 1e-7)
+                for flag in (True, False):
+                    opts = {"affected_only": True, "include_neighbors": flag, "tolerance": 1e-12}
+                    a = m.check_collisions(**opts)
+                    b = m.check_collisions(self_index=c, **opts)
+                    self.assertEqual(a.clear, b.clear)
+                    self.assertEqual(a.pairs_checked, b.pairs_checked)
+                    self.assertTrue(b.covers(m))
+
+    def test_wrong_scope(self):
+        s = nested()
+        m = drag(s)
+        c = CollisionIndex(s)
+        for opts in (
+            {"self_index": c},
+            {"self_index": c, "affected_only": True, "against": grid()},
+            {"self_index": CollisionIndex(s, charts=[4]), "affected_only": True},
+            {"self_index": CollisionIndex(nested()), "affected_only": True},
+        ):
+            with self.assertRaises(ValueError):
+                m.check_collisions(**opts)
+        with self.assertRaises(TypeError):
+            m.check_collisions(affected_only=True, self_index=s)
+        s.insert_face_point(1)
+        with self.assertRaisesRegex(ValueError, "stale"):
+            drag(s).check_collisions(affected_only=True, self_index=c)
+
+    def test_empty_drag(self):
+        from unittest.mock import patch
+
+        s = nested()
+        c = CollisionIndex(s)
+        with patch("mesh_surf._collisions.sweeps", side_effect=AssertionError):
+            for index in (None, c):
+                m = drag(s, dz=0)
+                r = m.check_collisions(affected_only=True, self_index=index, max_pairs=0)
+                self.assertTrue(r.clear and r.covers(m))
+                self.assertEqual(r.pairs_checked, 0)
+
+    def test_index_size(self):
+        self.assertEqual(CollisionIndex(grid()).cell_count, 25)
+        s = nested()
+        self.assertEqual(
+            CollisionIndex(s).cell_count,
+            sum(CollisionIndex(s, charts=[f]).cell_count for f in range(7)),
+        )
+
+    def test_panel_start_reuse(self):
+        from unittest.mock import patch
+
+        from mesh_surf._spatial import roots
+
+        s = grid(12)
+        index = CollisionIndex(s)
+        with patch("mesh_surf._sweep.roots", wraps=roots) as extract:
+            for h in (0, 7, 11):
+                drag(s, h).check_collisions(affected_only=True, self_index=index)
+        self.assertEqual(extract.call_count, 3)
+        self.assertTrue(all(c.args[0] is not s for c in extract.call_args_list))
+
+    def test_lr_start_reuse(self):
+        from unittest.mock import patch
+
+        from mesh_surf._spatial import roots
+
+        s = nested(1)
+        h = s.insert_segment(4, "u", 0.4).created[0]
+        c = CollisionIndex(s)
+        m = drag(s, h)
+        opts = {"affected_only": True, "include_neighbors": True}
+        a = m.check_collisions(**opts)
+        with patch("mesh_surf._sweep.roots", wraps=roots) as calls:
+            b = m.check_collisions(**opts, self_index=c)
+        self.assertEqual(calls.call_count, 1)
+        self.assertEqual(a.pairs_checked, b.pairs_checked)
+        self.assertEqual(a.clear, b.clear)
+
+    def test_indexed_crossing(self):
+        if __package__:
+            from .test_sweep import plates
+        else:
+            from test_sweep import plates
+        m = plates()
+        c = CollisionIndex(m._owner)
+        opts = {"affected_only": True, "self_index": c}
+        r = m.check_collisions(**opts, max_probes=2)
+        self.assertFalse(r.clear)
+        self.assertTrue(r.witnesses)
+        self.assertAlmostEqual(r.earliest_witness.fraction, 0.5)
+        limited = m.limit_collisions(**opts, steps=6, tolerance=0.02)
+        self.assertTrue(limited.clear)
+        self.assertTrue(0.47 < limited.fraction < 0.49)
+        limited.apply()
+        self.assertTrue(c.stale)

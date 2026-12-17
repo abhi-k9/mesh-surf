@@ -1,5 +1,6 @@
 """Continuous spatial bounds for straight, fixed-weight cage edits."""
 
+from copy import copy
 from functools import cached_property, wraps
 from types import SimpleNamespace
 
@@ -156,26 +157,34 @@ def _generators(a, b):
     return Bounds(np.stack((a.lo, b.lo)), np.stack((a.hi, b.hi)))
 
 
-def sweeps(move, frame, *, moving_only=False):
+def sweeps(move, frame, *, moving_only=False, local=False, snapshot=None):
     if move.stale:
         raise ValueError("stale point move")
     a, b = move._owner, preview(move)
     if isinstance(a, SplinePanel):
         ids = panel_ids(a, (key for key, _ in move._updates))
+        if snapshot is not None:
+            for end in roots(b, frame=frame, panel_ids=ids):
+                yield Sweep(copy(snapshot[None, end.cell]), end)
+            return
         changed = {a.cells[i] for i in ids}
         it = iter(roots(b, frame=frame, panel_ids=ids))
-        for p in roots(a, frame=frame, panel_ids=ids if moving_only else None):
+        for p in roots(a, frame=frame, panel_ids=ids if moving_only or local else None):
             yield Sweep(p, next(it) if p.cell in changed else p)
         return
 
     support = WindowIndex(a, move.affected_windows())
     selected = sorted({f for f, _ in support.sectors})
+    if snapshot is not None:
+        for end in roots(b, selected, frame=frame, support=support):
+            yield Sweep(copy(snapshot[end.source.chart, end.cell]), end)
+        return
     old = roots(
         a,
-        selected if moving_only else None,
+        selected if moving_only or local else None,
         frame=frame,
         overlay=b,
-        support=support if moving_only else None,
+        support=support if moving_only else support.whole_sectors() if local else None,
     )
     new = roots(b, selected, frame=frame, overlay=a, support=support)
     # Nested profiles can be activated in opposite orders at the two ends.

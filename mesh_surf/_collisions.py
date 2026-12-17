@@ -13,6 +13,7 @@ from ._collision_witness import CollisionWitness, closest
 from ._intersect import _candidates, _Tree
 from ._motion import bind_check, preview
 from ._spatial import SurfaceBox, cage_bounds, common_frame, count, roots, selection
+from ._support import WindowIndex, sector
 from ._sweep import Sweep, checked_range, sweeps
 from ._sweep_time import clip, times, witness_support
 
@@ -123,11 +124,27 @@ class CollisionIndex:
         self._surface = surface
         self._revision = surface._revision
         self._frame = surface._origin
-        self._tree = _Tree([Sweep(p, p) for p in roots(surface, self._charts, frame=self._frame)])
+        self._cells = {
+            (p.source.chart, p.cell): p for p in roots(surface, self._charts, frame=self._frame)
+        }
+        self._tree = _Tree([Sweep(p, p) for p in self._cells.values()])
+
+    @property
+    def cell_count(self):
+        """Number of stored native rectangles before adaptive subdivision."""
+        return len(self._cells)
 
     @property
     def charts(self):
         return self._charts
+
+    def covers(self, surface):
+        """Whether the snapshot covers the entire current surface."""
+        return (
+            self._surface is surface
+            and not self.stale
+            and (self.charts is None or len(self.charts) == len(surface._topology.faces))
+        )
 
     @staticmethod
     def _local(root, cache):
@@ -141,7 +158,37 @@ class CollisionIndex:
         return self._surface._revision is not self._revision
 
 
-def _pairs(move, frame, tol, affected_only, against, partner, index):
+def _indexed_pairs(move, frame, tol, index):
+    """Rebuild touched sectors and query the stationary tree for all others."""
+    support = WindowIndex(move._owner, move.affected_windows())
+    # Dormant nested profiles can change the dyadic partition. Other
+    # edits retain every original root, including central LR cells.
+    stable = not any(
+        d.lr is None and len(d.handles) > 1
+        for key in support.sectors
+        for d in move._owner._in_cell.get(key, ())
+    )
+    parts, fixed = _partition(
+        sweeps(move, frame, local=True, snapshot=index._cells if stable else None)
+    )
+    if not parts:
+        return
+    tree = _Tree(parts)
+    yield from _candidates(tree, tree, tol)
+    if fixed:
+        yield from _candidates(tree, _Tree(fixed), tol)
+    cache = {}
+    for a, b in _candidates(tree, index._tree, tol):
+        f = b.source.chart
+        replaced = support.touches(f, b.cell) if stable else sector(f, b.cell) in support.sectors
+        if not replaced:
+            yield a, index._local(b, cache)
+
+
+def _pairs(move, frame, tol, affected_only, against, partner, index, self_index):
+    if self_index is not None:
+        yield from _indexed_pairs(move, frame, tol, self_index)
+        return
     if against is not None:
         if move.stale or (partner is not None and partner.stale):
             raise ValueError("stale point move")
@@ -227,6 +274,7 @@ def check_collisions(
     partner=None,
     include_neighbors=False,
     time_depth=0,
+    self_index=None,
 ):
     tol = distance_option(tolerance, "tolerance")
     budget = count(max_pairs, "max_pairs")
@@ -241,6 +289,15 @@ def check_collisions(
     time_depth = count(time_depth, "time_depth")
     if time_depth and not include_neighbors:
         raise ValueError("time_depth requires include_neighbors")
+    if self_index is not None:
+        if not isinstance(self_index, CollisionIndex):
+            raise TypeError("expected a CollisionIndex for self_index")
+        if not affected_only or against is not None:
+            raise ValueError("self_index requires an affected_only self query")
+        if self_index.stale:
+            raise ValueError("stale self collision index")
+        if not self_index.covers(move._owner):
+            raise ValueError("self_index must cover the entire current surface")
     limit = count(max_probes, "max_probes")
     probes = 0
     witnesses = []
@@ -272,7 +329,10 @@ def check_collisions(
             ),
         )
 
-    for a, b in _pairs(move, frame, tol, affected_only, against, partner, index):
+    if affected_only and not move._updates:
+        return result(False)
+
+    for a, b in _pairs(move, frame, tol, affected_only, against, partner, index, self_index):
         if (
             against is None
             and not include_neighbors
