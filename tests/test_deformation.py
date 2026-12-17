@@ -122,3 +122,10 @@ class Checks(unittest.TestCase):
         m.apply()
         with self.assertRaises(ValueError):
             m.deformation(4, 0.2, 0.3)
+
+    def test_shear(self):
+        s = grid(2)
+        m = plan_control_moves(s, {i: [p[0] + p[1], p[1], 0] for i, p in s.control_points.items()})
+        a = m.deformation(0.7, 0.3)
+        self.assertAlmostEqual(a.area_ratio, 1)
+        self.assertAlmostEqual(a.max_stretch, (1 + np.sqrt(5)) / 2)
