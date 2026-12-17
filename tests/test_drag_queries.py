@@ -32,3 +32,11 @@ class DragIndexTests(unittest.TestCase):
         c = CollisionIndex(grid())
         self.assertEqual(len(c.sphere_candidates([0.5, 0.5, 0], 0.5)), 3)
         self.assertEqual(len(c.sphere_candidates([1, 1, 0], 0)), 4)
+
+    def test_plane_scaling(self):
+        c = CollisionIndex(grid())
+        for k in (1, -1, 1e-180, 1e180):
+            self.assertEqual(len(c.plane_candidates([k, 0, 0], -1.5 * k)), 5)
+            self.assertEqual(len(c.plane_candidates([k, 0, 0], -1.5 * k, tolerance=0.5)), 15)
+        with self.assertRaises(ValueError):
+            c.plane_candidates([0, 0, 0], 2)

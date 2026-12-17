@@ -48,3 +48,20 @@ def sphere_test(center, radius):
         return np.hypot.reduce(gap) * (1 - 16 * np.finfo(float).eps) <= radius
 
     return touches
+
+
+def plane_test(normal, offset, tolerance):
+    n = vector(normal)
+    scale = max(abs(n))
+    if not scale or np.ndim(offset) or np.iscomplexobj(offset) or not np.isfinite(float(offset)):
+        raise ValueError("expected a nonzero normal and finite offset")
+    n = n / scale
+    d = float(offset) / scale
+    limit = tolerance * np.linalg.norm(n)
+    pos, neg = np.maximum(n, 0), np.minimum(n, 0)
+
+    def touches(lo, hi):
+        margin = limit + 32 * np.finfo(float).eps * (np.maximum(abs(lo), abs(hi)) @ abs(n) + abs(d))
+        return lo @ pos + hi @ neg + d <= margin and hi @ pos + lo @ neg + d >= -margin
+
+    return touches
