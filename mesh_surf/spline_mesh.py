@@ -249,6 +249,7 @@ class SplineMesh:
         if mapped is not None:
             add_transformed(fields, mapped, first, second)
 
+    @np.errstate(under="ignore")
     def _evaluate(self, chart, u, v, side, order, *, local=False, output="jet", allow_poles=True):
         origin = 0.0 if local else self._origin
         chart, u, v, shape, quadrant = self._locate(chart, u, v, side)

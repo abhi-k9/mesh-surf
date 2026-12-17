@@ -93,3 +93,11 @@ class Checks(unittest.TestCase):
             self.assertEqual(evaluate.call_count, 1)
             np.testing.assert_allclose(p.gradients, f.gradient(0, x, 0, allow_poles=allow))
             self.assertAlmostEqual(p.values, f.value(0, x, 0))
+
+    def test_subnormal(self):
+        s = cube("cubic")
+        tiny = np.nextafter(0.0, 1.0)
+        with np.errstate(under="raise"):
+            n = s.normal(0, [tiny, 0], [0, tiny])
+            self.assertEqual(np.geterr()["under"], "raise")
+        np.testing.assert_allclose(n, [s.normal(0, 0, 0)] * 2, atol=1e-13)
