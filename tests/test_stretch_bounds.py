@@ -47,3 +47,19 @@ class Checks(unittest.TestCase):
         a, b = stretches(*map(self.box, [[1, 0, 0], [0, 1, 0], [4, 0, 0], [0, 0.1, 0]]))
         self.assertAlmostEqual(a[0], 1)
         self.assertAlmostEqual(b[0], 5)
+
+    def test_svd(self):
+        from mesh_surf._bounds import Bounds
+        from mesh_surf._strain_bounds import stretches
+
+        rng = np.random.default_rng(92)
+        x = rng.normal(size=(4, 128, 3))
+        u, v, a, b = x
+        lo, hi = stretches(*(Bounds(z, z) for z in x))
+        U = np.stack((u, v), axis=-1)
+        A = np.stack((a, b), axis=-1)
+        dual = np.linalg.pinv(U)
+        for t in np.linspace(0, 1, 51):
+            s = np.linalg.svd((U + t * A) @ dual, compute_uv=False)
+            self.assertTrue(np.all(lo <= s[:, 1] + 1e-13))
+            self.assertTrue(np.all(s[:, 0] <= hi + 1e-13))
