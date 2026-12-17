@@ -139,12 +139,21 @@ def _cubic_box(group, box):
 
 
 @dataclass
+class _CoefficientBudget:
+    used: int = 0
+
+    def take(self):
+        self.used += 1
+
+
+@dataclass
 class _Estimates:
     """Current per-box intersections of independent numerical bounds."""
 
     area: np.ndarray
     angle: np.ndarray
     growth: np.ndarray
+    budget: _CoefficientBudget
     lengths: tuple | None = None
     requests: np.ndarray | None = None
 
@@ -178,6 +187,7 @@ def _cubic_bounds(surface, delta, fields, chart, rect, estimates, failed, allow_
             # support band stays strictly away from the singular site.
             hits &= (rect[:, u] != u) | (rect[:, 2 + v] != v)
         for i in np.flatnonzero(hits):
+            estimates.budget.take()
             box = Cell(*rect[i])
             parts = []
             for q, f in zip((surface, delta), fields, strict=True):
@@ -210,6 +220,7 @@ def _panel_pairs(fields):
 
 def _panel_bounds(pairs, indices, rect, estimates, failed):
     for i in np.flatnonzero(failed):
+        estimates.budget.take()
         root, base, delta = pairs[indices[i]]
         parent = Cell(*root)
         child = Cell(*rect[i])
@@ -541,6 +552,7 @@ def check_motion(
     target = 0.0 if tighten else angle
     growth_target = 1.0 if tighten else cap
     checked = len(windows)
+    coefficients = _CoefficientBudget()
     profile_added = profile_skipped = 0
     limited = False
     with np.errstate(all="ignore"):
@@ -573,7 +585,7 @@ def check_motion(
                     retry = retry | requests
                 if retry.any():
                     estimates = _Estimates(
-                        a, b, g, (small, large, ratio) if length else None, requests
+                        a, b, g, coefficients, (small, large, ratio) if length else None, requests
                     )
                     if chart >= 0:
                         _cubic_bounds(
@@ -671,6 +683,7 @@ def check_motion(
             profile_skipped,
             tighten,
             tuple(regions) if keep_regions else None,
+            coefficient_boxes=coefficients.used,
             probes_checked=probe_budget.used,
             area_upper=growth,
             stretch_lower=shortest,
