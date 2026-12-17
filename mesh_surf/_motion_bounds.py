@@ -26,6 +26,7 @@ from ._motion_interval import swept
 from ._pole import corner_polynomial, iter_profile_cells, polynomial
 from ._pole_normals import relative_bound
 from ._spatial import count, selection
+from ._strain_bounds import stretches
 from ._support import WindowIndex
 
 
@@ -38,6 +39,8 @@ class MotionIssue:
     area_lower: float
     angle_upper: float
     area_upper: float = np.inf
+    stretch_lower: float = 0.0
+    stretch_upper: float = np.inf
 
 
 @dataclass(frozen=True)
@@ -73,7 +76,11 @@ class MotionCheck:
     regions: tuple[MotionIssue, ...] | None = None
     _chart_count: int = field(default=0, repr=False)
     area_upper: float = np.inf
+    stretch_lower: float = 0.0
+    stretch_upper: float = np.inf
     max_area_ratio: float = np.inf
+    min_stretch: float = 0.0
+    max_stretch: float = np.inf
     _domain: Cell | None = field(default=None, repr=False)
     _plan: object = field(init=False, default=None, repr=False, compare=False)
 
@@ -114,6 +121,8 @@ class MotionCheck:
             self.area_lower > self.min_area_ratio
             and self.angle_upper <= self.max_angle
             and self.area_upper <= self.max_area_ratio
+            and self.stretch_lower >= self.min_stretch
+            and self.stretch_upper <= self.max_stretch
         )
 
 
@@ -159,7 +168,7 @@ def _panel_tangents(groups, indices, rect):
     return tuple(Bounds(a, b) for a, b in zip(lo, hi, strict=True))
 
 
-def _enclose(fields, chart, boxes, target, growth_target=np.inf, indices=None):
+def _enclose(fields, chart, boxes, target, growth_target=np.inf, indices=None, length=False):
     results = []
     for start in range(0, len(boxes), 256):
         rect = boxes[start : start + 256]
@@ -169,14 +178,10 @@ def _enclose(fields, chart, boxes, target, growth_target=np.inf, indices=None):
                 return _tangents(groups, rect[:, ::2], rect[:, 1::2])
             return _panel_tangents(groups, indices[start : start + len(rect)], rect)
 
-        results.append(
-            swept(
-                *[t for cells in fields for t in tangents(cells[chart])],
-                target=target,
-                growth_target=growth_target,
-                expansion=True,
-            )
-        )
+        rows = [t for data in fields for t in tangents(data[chart])]
+        area = swept(*rows, target=target, growth_target=growth_target, expansion=True)
+        bounds = stretches(*rows) if length else (np.zeros(len(rect)), np.full(len(rect), np.inf))
+        results.append((*area, *bounds))
     return np.concatenate(results, axis=1)
 
 
@@ -279,7 +284,7 @@ def _panel_bounds(pairs, indices, rect, area, angle, growth, failed):
             angle[i] = min(angle[i], bound[1])
 
 
-def _probe(move, issues, area, angle, limit, allow_poles, cap=np.inf):
+def _probe(move, issues, area, angle, limit, allow_poles, cap=np.inf, floor=0.0, ceiling=np.inf):
     for issue in issues:
         prefix = () if issue.chart is None else (issue.chart,)
         a, b, c, d = issue.bounds
@@ -325,6 +330,25 @@ def _probe(move, issues, area, angle, limit, allow_poles, cap=np.inf):
                         )
                 except (ValueError, np.linalg.LinAlgError):
                     pass
+            if issue.stretch_lower < floor or issue.stretch_upper > ceiling:
+                # Endpoint extension is maximal by convexity. Interior
+                # compression samples are witnesses only.
+                for t in (1.0, 0.5, 0.25, 0.75):
+                    try:
+                        r = move.deformation(*args, fraction=t, side=side, allow_poles=allow_poles)
+                    except (ValueError, np.linalg.LinAlgError):
+                        continue
+                    if r.min_stretch < floor or r.max_stretch > ceiling:
+                        reason, value = (
+                            ("compression", r.min_stretch)
+                            if r.min_stretch < floor
+                            else ("stretch", r.max_stretch)
+                        )
+                        return MotionWitness(
+                            issue.chart, (u, v), side, t, reason, float(value), (u, v) in poles
+                        )
+                    if issue.stretch_lower >= floor:
+                        break
             if issue.angle_upper <= angle:
                 continue
             try:
@@ -393,6 +417,8 @@ def check_motion(
     keep_regions=False,
     min_depth=0,
     max_area_ratio=None,
+    min_stretch=None,
+    max_stretch=None,
     _remaining=None,
 ):
     if not isinstance(keep_regions, (bool, np.bool_)):
@@ -421,6 +447,11 @@ def check_motion(
     if _remaining is not None:
         budget = min(budget, _remaining)
     angle, area, cap = motion_limits(max_angle, min_area_ratio, max_area_ratio)
+    length = min_stretch is not None or max_stretch is not None
+    floor = 0.0 if min_stretch is None else _limit(min_stretch, "min_stretch", 1)
+    ceiling = np.inf if max_stretch is None else _limit(max_stretch, "max_stretch", np.inf, False)
+    if ceiling < 1:
+        raise ValueError("max_stretch must include the initial tangent lengths")
     windows = move.affected_windows()
     if not windows:
         return bind_check(
@@ -437,7 +468,11 @@ def check_motion(
                 _domain=domain,
                 _chart_count=chart_count,
                 max_area_ratio=cap,
+                min_stretch=floor,
+                max_stretch=ceiling,
                 area_upper=1.0,
+                stretch_lower=1.0,
+                stretch_upper=1.0,
                 regions=() if keep_regions else None,
             ),
         )
@@ -459,6 +494,8 @@ def check_motion(
                 _domain=domain,
                 _chart_count=chart_count,
                 max_area_ratio=cap,
+                min_stretch=floor,
+                max_stretch=ceiling,
                 regions=issues if keep_regions else None,
             ),
         )
@@ -517,8 +554,10 @@ def check_motion(
         source[key] = base
     fields = base, changes
     issues = []
+    shortest, longest = 1.0, 1.0
     lower, upper, growth = 1.0, 0.0, 1.0
     target = 0.0 if tighten else angle
+    growth_target = 1.0 if tighten else cap
     checked = len(windows)
     profile_added = profile_skipped = 0
     limited = False
@@ -534,7 +573,9 @@ def check_motion(
             rect = np.asarray(boxes)
             pairs = None
             indices = np.arange(len(rect)) if chart < 0 else None
-            a, b, g = _enclose(fields, chart, rect, target, 1.0 if tighten else cap, indices)
+            a, b, g, small, large = _enclose(
+                fields, chart, rect, target, growth_target, indices, length
+            )
             for level in range(depth + 1):
                 failed = (a <= area) | (b > angle) | (g > cap)
                 # A loose design limit can otherwise suppress useful
@@ -550,6 +591,10 @@ def check_motion(
                             pairs = _panel_pairs(fields)
                         _panel_bounds(pairs, indices, rect, a, b, g, retry)
                     failed = (a <= area) | (b > angle) | (g > cap)
+                if length:
+                    # sigma_min times sigma_max equals unsigned area.
+                    small = np.maximum(small, a / large)
+                    failed |= (small < floor) | (large > ceiling)
                 lo, hi = rect[:, ::2], rect[:, 1::2]
                 mid = lo * 0.5 + hi * 0.5
                 split = (
@@ -566,6 +611,8 @@ def check_motion(
                     split[take[room:]] = False
                     take = take[:room]
                 done = np.logical_not(split)
+                shortest = min(shortest, float(small[done].min(initial=1.0)))
+                longest = max(longest, float(large[done].max(initial=1.0)))
                 growth = max(growth, float(g[done].max(initial=1.0)))
                 lower = min(lower, float(a[done].min(initial=1.0)))
                 upper = max(upper, float(b[done].max(initial=0.0)))
@@ -576,6 +623,8 @@ def check_motion(
                         float(a[j]),
                         float(b[j]),
                         float(g[j]),
+                        float(small[j]),
+                        float(large[j]),
                     )
                     if failed[j]:
                         issues.append(leaf)
@@ -590,11 +639,15 @@ def check_motion(
                 if indices is not None:
                     indices = indices[take].repeat(4)
                 checked += len(rect)
-                x, y, z = _enclose(fields, chart, rect, target, 1.0 if tighten else cap, indices)
+                x, y, z, s, t = _enclose(
+                    fields, chart, rect, target, growth_target, indices, length
+                )
+                small = np.maximum(s, small[take].repeat(4))
+                large = np.minimum(t, large[take].repeat(4))
                 g = np.minimum(z, g[take].repeat(4))
                 a = np.maximum(x, a[take].repeat(4))
                 b = np.minimum(y, b[take].repeat(4))
-    witness = _probe(move, issues, area, angle, probes, allow_poles, cap)
+    witness = _probe(move, issues, area, angle, probes, allow_poles, cap, floor, ceiling)
     return bind_check(
         move,
         MotionCheck(
@@ -613,9 +666,13 @@ def check_motion(
             tighten,
             tuple(regions) if keep_regions else None,
             area_upper=growth,
+            stretch_lower=shortest,
+            stretch_upper=longest,
             _domain=domain,
             _chart_count=chart_count,
             max_area_ratio=cap,
+            min_stretch=floor,
+            max_stretch=ceiling,
         ),
     )
 
