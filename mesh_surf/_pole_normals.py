@@ -133,7 +133,7 @@ def relative_bound(h, d, corner, *, expansion=False, stretch=False):
     if stretch:
         # Nine entries share the same tangent products as the linear
         # normal term. Pad the matrix norm as well as the denominator.
-        result += stretch_bounds(tangents, live, projection, 3 * change_pad)
+        result += stretch_bounds(tangents, live, projection, 3 * change_pad, n, pad)
     return result
 
 

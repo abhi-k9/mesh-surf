@@ -2,6 +2,7 @@
 
 import numpy as np
 
+from ._affine_path import affine_path
 from ._pole_product import _product
 
 
@@ -16,7 +17,7 @@ def transport(u, v, a, b):
 
 def radius(matrices, projection, error):
     """Bound ||T||₂ / |N| by the worst projected coefficient quotient."""
-    if not np.all(projection > 0) or not np.isfinite(matrices).all():
+    if not np.all(projection > 0) or not np.isfinite(matrices).all() or not np.isfinite(error):
         return np.inf
     lengths = np.hypot.reduce(matrices.reshape(-1, 9), axis=1)
     try:
@@ -28,8 +29,55 @@ def radius(matrices, projection, error):
     return float(np.max((lengths + error) / projection))
 
 
-def stretch_bounds(tangents, live, projection, error):
+def stretch_bounds(tangents, live, projection, error, n, pad):
     """Enclose all singular values of I + tD on the starting tangent plane."""
     matrices = transport(*tangents)[live]
     r = radius(matrices, projection, error)
-    return max(0.0, 1 - r), 1 + r
+    low, high = max(0.0, 1 - r), 1 + r
+    if not np.isfinite(r) or r == 0:
+        return low, high
+    base = skew(n)
+    scale = dilation(matrices, base)
+    e = radius(matrices - scale * base, projection, error + pad * abs(scale))
+    if np.isfinite(e):
+        # Reverse triangle inequality while 1+t*scale remains positive.
+        low = max(low, min(1.0, 1 + scale - e) - pad)
+        high = min(high, max(1.0, abs(1 + scale) + e) + pad)
+    L = affine(matrices, base, projection, scale)
+    if L is not None:
+        margin = error + pad * np.linalg.norm(L)
+        delta = radius(matrices - L @ base, projection, margin)
+        a, b = affine_path(L, delta, pad)
+        low, high = max(low, a), min(high, b)
+    return low, high
+
+
+def skew(n):
+    """Return u vᵀ − v uᵀ given n = u × v, coefficient by coefficient."""
+    x, y, z = n.T
+    zero = np.zeros_like(x)
+    return np.stack((zero, z, -y, -z, zero, x, y, -x, zero), axis=1).reshape(-1, 3, 3)
+
+
+def dilation(matrices, base):
+    """Represent a shared scale separately from nonuniform motion."""
+    weights = np.sum(base * base, axis=(1, 2))
+    return float(np.median(np.sum(matrices * base, axis=(1, 2)) / weights))
+
+
+def affine(matrices, base, projection, scale):
+    """Choose L by least squares. The residual is bounded separately."""
+
+    # Fit L B_i ≈ T_i. Reference the scalar model in directions not
+    # identified by a planar cell. Normalize rows by the cone denominator.
+    def rows(m):
+        return (m.swapaxes(-1, -2) / projection[:, None, None]).reshape(-1, 3)
+
+    prior = np.eye(3) * scale
+    residual = matrices - scale * base
+    try:
+        fit = np.linalg.lstsq(rows(base), rows(residual), rcond=1.0e-8)[0].T
+    except np.linalg.LinAlgError:
+        return None
+    result = prior + fit
+    return result if np.isfinite(result).all() else None
