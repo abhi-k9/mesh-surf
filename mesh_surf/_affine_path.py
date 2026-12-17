@@ -3,29 +3,33 @@
 import numpy as np
 
 
-def affine_path(L, error, pad):
+def affine_path(L, error, pad, *, aspect=False):
     """Return length bounds for x + t (L x + e) with |x|=1 and |e|≤error."""
+
+    def result(low, high, k=np.inf):
+        return (low, high, k) if aspect else (low, high)
+
     if not np.isfinite(error) or not np.isfinite(L).all() or error < 0:
-        return 0.0, np.inf
+        return result(0.0, np.inf)
     try:
         largest = np.linalg.norm(np.eye(3) + L, ord=2)
         slow = np.linalg.eigvalsh(0.5 * L + 0.5 * L.T)[0]
     except np.linalg.LinAlgError:
-        return 0.0, np.inf
+        return result(0.0, np.inf)
     if not np.isfinite(largest) or not np.isfinite(slow):
-        return 0.0, np.inf
+        return result(0.0, np.inf)
     slack = pad * (1 + np.linalg.norm(L) + error)
     # Project along the initial vector. Its projected speed is bounded
     # below by the minimum eigenvalue of the symmetric part of L.
     low = max(0.0, min(1.0, 1 + slow - error - slack))
     high = max(1.0, largest + error + slack)
     try:
-        floor, _ = time_bounds(L, error, pad)
+        floor, _, ratio = time_bounds(L, error, pad, aspect=True)
     except np.linalg.LinAlgError:
-        return low, high
+        return result(low, high)
     if np.isfinite(floor).all():
         low = max(low, min(1.0, float(floor.min())))
-    return low, high
+    return result(low, high, ratio)
 
 
 def _metric_controls(L, spans):

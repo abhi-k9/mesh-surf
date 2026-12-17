@@ -23,3 +23,9 @@ class Checks(unittest.TestCase):
             self.assertGreaterEqual(k, (s + 0.001) / (s - 0.001))
             self.assertLess(k, 1.006)
             self.assertTrue(np.all(low <= high))
+
+    def test_collapse(self):
+        from mesh_surf._affine_path import affine_path
+
+        self.assertEqual(affine_path(-2 * np.eye(3), 0, 1e-12, aspect=True)[2], np.inf)
+        self.assertEqual(affine_path(np.full((3, 3), np.nan), 0, 1e-12, aspect=True)[2], np.inf)
