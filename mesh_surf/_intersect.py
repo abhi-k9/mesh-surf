@@ -57,6 +57,8 @@ class IntersectionReport:
 class _Tree:
     """Balanced median tree used only for the initial piece pairs."""
 
+    __slots__ = ("left", "lower", "piece", "right", "size", "upper")
+
     def __init__(self, items):
         self.lower = np.minimum.reduce([p.lower for p in items])
         self.upper = np.maximum.reduce([p.upper for p in items])
