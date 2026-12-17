@@ -115,3 +115,10 @@ class MotionCheck:
             and self.stretch_upper <= self.max_stretch
             and self.anisotropy_upper <= self.max_anisotropy
         )
+
+    @property
+    def status(self):
+        """A witness demonstrates a violation. Inconclusive bounds alone do not."""
+        if self.witness is not None:
+            return "violation"
+        return "clear" if self.clear else "unresolved"
