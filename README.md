@@ -343,7 +343,7 @@ For a connected cage call `mesh.basis_derivatives(chart, u, v, side="++")`. The 
 
 `TrimmedSurface.basis_derivatives` uses the same source coordinates and rejects samples outside the retained regions. At a trim boundary the chosen derivatives follow the source chart, without differentiating the trim curve itself.
 
-Use `normal_jacobian(surface, *site)` to estimate how moving each control will turn the normal. Each matrix acts on an XYZ displacement column. `normal_weight_derivatives(surface, *site)` gives an XYZ vector per unit change in the logarithm of a weight with control positions fixed. Both accept `allow_poles=True` to differentiate the limiting normal at a cubic pole. See [local control sensitivities](research/connected-cages/basis.md).
+Use `normal_jacobian(surface, *site)` to estimate how moving each control will turn the normal. Each matrix acts on an XYZ displacement column. `normal_weight_derivatives(surface, *site)` gives an XYZ vector per unit change in the logarithm of a weight with control positions fixed. Both accept `allow_poles=True` to differentiate the limiting normal at a cubic pole. At very small nonzero corner offsets, the normal sensitivities use the same scaled basis and geometry directions as the motion preview. See [local control sensitivities](research/connected-cages/basis.md).
 
 Use [JetEditor](research/connected-cages/jet_editor.md) to pin positions, tangents and second partials together, or give them independent targets.
 

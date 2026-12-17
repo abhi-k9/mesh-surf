@@ -41,22 +41,35 @@ def _core(details, key, corner, u, v):
     return mask
 
 
-def rescale(net, h, key, corner, details, x, y, du, dv):
-    """Recover both directions at off-pole sites in the underflow range."""
+# Below this radius a squared offset can approach the underflow range.
+SMALL_RADIUS = 1.0e-140
+
+
+def offsets(key, corner, details, x, y):
+    """Select sites where the base polynomial supplies both tangent directions."""
     i, j = corner
     s, t = 2 * abs(x - i), 2 * abs(y - j)
     radius = np.maximum(s, t)
-    ids = np.flatnonzero((radius > 0) & (radius < 1.0e-140))
+    ids = np.flatnonzero((radius > 0) & (radius < SMALL_RADIUS))
+    if len(ids) and details:
+        ids = ids[_core(details, key, corner, x[ids], y[ids])]
+    return ids, s[ids], t[ids]
+
+
+def directions(nets, corner, s, t):
+    """Factor either homogeneous derivatives or basis columns in the same chart."""
+    i, j = corner
+    for axis, (z, a, b) in enumerate(((nets[1, 0], s, t), (nets[0, 1], t, s))):
+        oriented = z[:: 1 - 2 * i, :: 1 - 2 * j].swapaxes(0, axis)
+        yield _partial(oriented, a, b)
+
+
+def rescale(net, h, key, corner, details, x, y, du, dv):
+    """Recover both directions at off-pole sites in the underflow range."""
+    ids, s, t = offsets(key, corner, details, x, y)
     if not len(ids):
         return
-    if details:
-        ids = ids[_core(details, key, corner, x[ids], y[ids])]
-        if not len(ids):
-            return
-    s, t = s[ids], t[ids]
     weight = h[ids, 3:]
     point = h[ids, :3] / weight
-    for axis, (z, out, a, b) in enumerate(((net[1, 0], du, s, t), (net[0, 1], dv, t, s))):
-        oriented = z[:: 1 - 2 * i, :: 1 - 2 * j].swapaxes(0, axis)
-        value = _partial(oriented, a, b)
+    for out, value in zip((du, dv), directions(net, corner, s, t), strict=True):
         out[ids] = (value[:, :3] - point * value[:, 3:]) / weight
