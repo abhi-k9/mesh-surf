@@ -44,7 +44,7 @@ def _time_angle(n, linear, quad, squared, a, b):
     return ratios.max(axis=0)
 
 
-def swept(u, v, du, dv, *, target=0.0):
+def swept(u, v, du, dv, *, target=0.0, expansion=False):
     """Lower projected area ratio and upper normal angle over t in [0,1]."""
     u, du = _scale(u, du)
     v, dv = _scale(v, dv)
@@ -55,11 +55,18 @@ def swept(u, v, du, dv, *, target=0.0):
     # N(t) - N(0) has controls zero, linear/2 and linear + quad.
     squared = (n**2).sum()
     lower = np.ones(len(n.lo))
+    growth = np.ones_like(lower)
     transverse = np.zeros_like(lower)
     for change in (linear * 0.5, linear + quad):
-        lower = np.minimum(lower, 1 + ((n * change).sum() / squared).lo)
+        projected = 1 + (n * change).sum() / squared
+        lower = np.minimum(lower, projected.lo)
         cross = _cross(n, change)
         transverse = np.maximum(transverse, np.hypot.reduce(cross.max_abs(), axis=1) / squared.lo)
+        if expansion:
+            # A quadratic vector stays in its time control hull. Split
+            # each ordinate into components along and across N(0).
+            lateral = np.hypot.reduce(cross.max_abs(), axis=1) / squared.lo
+            growth = np.maximum(growth, np.hypot(projected.max_abs(), lateral))
     # Keep the correlation between t and t^2. Their nonnegative factors
     # let us minimize the polynomial made of the two lower coefficients.
     a = ((n * linear).sum() / squared).lo
@@ -76,7 +83,10 @@ def swept(u, v, du, dv, *, target=0.0):
     if len(redo):
         tighter = _time_angle(n[redo], linear[redo], quad[redo], squared[redo], a[redo], b[redo])
         angle[redo] = np.fmin(angle[redo], tighter)
-    return np.where(valid, lower, -np.inf), np.where(valid & (lower > 0), angle, np.inf)
+    result = np.where(valid, lower, -np.inf), np.where(valid & (lower > 0), angle, np.inf)
+    if not expansion:
+        return result
+    return *result, np.where(valid & np.isfinite(growth), growth * (1 + _PAD) + _PAD, np.inf)
 
 
 @dataclass(frozen=True)
