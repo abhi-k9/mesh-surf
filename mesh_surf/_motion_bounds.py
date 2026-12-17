@@ -248,13 +248,18 @@ class _Estimates:
     area: np.ndarray
     angle: np.ndarray
     growth: np.ndarray
+    lengths: tuple | None = None
 
     def tighten(self, i, h, d, pole):
-        result = relative_bound(h, d, pole, expansion=True)
+        result = relative_bound(h, d, pole, expansion=True, stretch=self.lengths is not None)
         if result is not None:
             self.area[i] = max(self.area[i], result[0])
             self.angle[i] = min(self.angle[i], result[1])
             self.growth[i] = min(self.growth[i], result[2])
+            if self.lengths is not None:
+                small, large = self.lengths
+                small[i] = max(small[i], result[3])
+                large[i] = min(large[i], result[4])
 
 
 def _cubic_bounds(surface, delta, fields, chart, rect, estimates, failed, allow_poles):
@@ -642,7 +647,7 @@ def check_motion(
                 # coefficient bounds on already accepted spans.
                 retry = np.ones_like(failed) if tighten else failed
                 if retry.any():
-                    estimates = _Estimates(a, b, g)
+                    estimates = _Estimates(a, b, g, (small, large) if length else None)
                     if chart >= 0:
                         _cubic_bounds(
                             move._owner, delta, fields, chart, rect, estimates, retry, allow_poles
