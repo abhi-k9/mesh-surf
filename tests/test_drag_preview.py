@@ -40,3 +40,10 @@ class DragIndexTests(unittest.TestCase):
         s = m._owner
         m.apply()
         np.testing.assert_equal(x, s.point([0, 0.5], 0))
+
+    def test_pole_normal(self):
+        import numpy as np
+
+        m = drag(nested(), 6)
+        sites = (4, [0.98, 1], 1)
+        np.testing.assert_allclose(m.normal(*sites), m.frame(*sites).normal)

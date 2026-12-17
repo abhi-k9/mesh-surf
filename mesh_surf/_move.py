@@ -86,6 +86,10 @@ class PointMove:
         """Proposed position at scalar or broadcast native sites."""
         return preview(self).point(*args, side=side)
 
+    def normal(self, *args, side="++"):
+        """Proposed oriented normal, including the limiting normal at a pole."""
+        return preview(self).normal(*args, side=side)
+
     def frame(self, *args, side="++"):
         """Proposed point, partials and unit normal at scalar or broadcast sites."""
         if self.stale:
@@ -117,7 +121,7 @@ class PointMove:
         if self.stale:
             raise ValueError("stale point move")
         a = self._owner.normal(*args, side=side)
-        b = preview(self).normal(*args, side=side)
+        b = self.normal(*args, side=side)
         return np.arctan2(np.hypot.reduce(np.cross(a, b), axis=-1), np.sum(a * b, axis=-1))
 
     def fold_sample(self, *args, side="++", allow_poles=False):
