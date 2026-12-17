@@ -113,6 +113,13 @@ Use `surface.control_windows(id)` to highlight the regions a handle can change b
 
 Call `move.affected_windows()` for the combined footprint of a proposed move. It skips unchanged controls, counts shared interiors once and returns an empty tuple for a no-op.
 
+Use `move.point`, `move.normal` and `move.offset` with the same scalar or
+broadcast coordinates as the surface. For small offsets on models far from
+the world origin, `move.offset` evaluates the displacement field directly.
+A preview reuses its own geometry caches. Each scaled trial gets fresh ones.
+`move.diagnostics` checks individual samples and `move.check_region` checks
+one panel or mesh chart at the endpoint. Use `check_motion` for the path.
+
 Inspect `move.frame(*site, side="++")` to evaluate the proposed position, tangents and oriented normal, including at arrays of parameters. The preview keeps the original cage and its cached geometry intact.
 
 `move.normal_rotation(*site)` compares endpoint normals in radians at the supplied sites. See [checking a control drag](research/connected-cages/motion.md) for interpretation at creases and singularities.

@@ -1,6 +1,7 @@
 """Direct manipulation of rational surfaces with fixed positive weights."""
 
 from dataclasses import dataclass, field
+from functools import cached_property
 
 import numpy as np
 
@@ -16,7 +17,15 @@ from ._collisions import (
 )
 from ._curvature import principal_curvatures, shape_operator
 from ._lr import RefinementError
-from ._motion import displacement, fold_sample, panel_motion_bound, preview, windows
+from ._motion import (
+    build_displacement,
+    build_endpoint,
+    displacement,
+    fold_sample,
+    panel_motion_bound,
+    preview,
+    windows,
+)
 from ._motion_bounds import MotionCheck, check_motion, limit_motion
 from ._spatial import count, roots
 from ._support import WindowIndex
@@ -44,6 +53,15 @@ class PointMove:
     def stale(self):
         return self._owner._revision is not self._revision
 
+    @cached_property
+    def _endpoint(self):
+        # Each scaled trial is a new plan and owns its geometry caches.
+        return build_endpoint(self)
+
+    @cached_property
+    def _offset_field(self):
+        return build_displacement(self)
+
     def scaled(self, fraction):
         """Produce a new preview at a fraction of this straight drag."""
         if self.stale:
@@ -57,34 +75,50 @@ class PointMove:
         delta = (factor * np.asarray(d) for _, d in self.motions)
         return _preview(self._owner, ids, delta, self._rows, factor * self._requested, self.rank)
 
+    def offset(self, *args, side="++"):
+        """XYZ offset at broadcast sites without subtracting world positions."""
+        return displacement(self).point(*args, side=side)
+
     def offset_at(self, *site):
         """Predict the displacement at any scalar site before committing."""
         if self.stale:
             raise ValueError("stale point move")
         row = self._owner.basis(*site)
-        return _offset(row, dict(self.motions))
+        return _offset(row, self._by_control)
+
+    @cached_property
+    def _by_control(self):
+        return dict(self.motions)
+
+    def point(self, *args, side="++"):
+        """Proposed position at scalar or broadcast native sites."""
+        return preview(self).point(*args, side=side)
+
+    def normal(self, *args, side="++"):
+        """Proposed oriented normal, including the limiting normal at a pole."""
+        return preview(self).normal(*args, side=side)
 
     def frame(self, *args, side="++"):
         """Proposed point, partials and unit normal at scalar or broadcast sites."""
-        if self.stale:
-            raise ValueError("stale point move")
         return preview(self).frame(*args, side=side)
 
     def tangent_frame(self, *args, side="++"):
         """Evaluate proposed tangent planes including oriented cubic spokes."""
-        if self.stale:
-            raise ValueError("stale point move")
         return preview(self).tangent_frame(*args, side=side)
 
     def derivatives(self, *args, side="++"):
         """Evaluate the full proposed jet before committing."""
-        if self.stale:
-            raise ValueError("stale point move")
         return preview(self).derivatives(*args, side=side)
 
     def principal_curvatures(self, *args, side="++"):
         """Signed principal curvatures of the proposed surface."""
         return principal_curvatures(self.derivatives(*args, side=side))
+
+    def diagnostics(self, *args, offset=0.0, reference_normal=None, side="++"):
+        """Endpoint differential diagnostics at regular or degenerate samples."""
+        return preview(self).diagnostics(
+            *args, offset=offset, reference_normal=reference_normal, side=side
+        )
 
     def shape_operator(self, *args, side="++"):
         """Proposed shape operator in world coordinates."""
@@ -95,7 +129,7 @@ class PointMove:
         if self.stale:
             raise ValueError("stale point move")
         a = self._owner.normal(*args, side=side)
-        b = preview(self).normal(*args, side=side)
+        b = self.normal(*args, side=side)
         return np.arctan2(np.hypot.reduce(np.cross(a, b), axis=-1), np.sum(a * b, axis=-1))
 
     def fold_sample(self, *args, side="++", allow_poles=False):
@@ -116,12 +150,14 @@ class PointMove:
         """Cover all possible changes using closed rectangles in native coordinates."""
         if self.stale:
             raise ValueError("stale point move")
+        return self._windows
+
+    @cached_property
+    def _windows(self):
         return windows(self._owner, self._updates)
 
     def offset_derivatives(self, *args, side="++"):
         """Displacement and changes in all first and second native partials."""
-        if self.stale:
-            raise ValueError("stale point move")
         return displacement(self).derivatives(*args, side=side)
 
     @checked_range
@@ -234,6 +270,12 @@ class PointMove:
             motion_limits=first_motion_limits,
             partner_motion_limits=second_motion_limits,
             **options,
+        )
+
+    def check_region(self, *args, offset=0.0, reference_normal=None, max_depth=6):
+        """Check a proposed panel or chart at the drag endpoint only."""
+        return preview(self).check_region(
+            *args, offset=offset, reference_normal=reference_normal, max_depth=max_depth
         )
 
     def check_motion(
