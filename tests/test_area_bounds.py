@@ -81,3 +81,15 @@ class Checks(unittest.TestCase):
         a, _, g = relative_bound(flat, d, None, expansion=True)
         self.assertAlmostEqual(a, 0.75)
         self.assertAlmostEqual(g, 1)
+
+    def test_interior(self):
+        from mesh_surf import plan_control_moves
+
+        s = grid(2)
+        m = plan_control_moves(
+            s, {i: x * [0.8, -0.5, 0] for i, x in s.control_points.items()}, relative=True
+        )
+        r = m.check_motion(tighten=True)
+        self.assertLess(r.area_upper, m.check_motion().area_upper)
+        self.assertGreaterEqual(r.area_upper, 1.05625)
+        self.assertLess(r.area_upper, 1.057)

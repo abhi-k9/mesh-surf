@@ -44,7 +44,19 @@ def _time_angle(n, linear, quad, squared, a, b):
     return ratios.max(axis=0)
 
 
-def swept(u, v, du, dv, *, target=0.0, expansion=False):
+def _time_growth(n, linear, quad, squared):
+    """Norm of the restricted time hull over sixteen equal spans."""
+    ends = np.arange(1, 17) / 16
+    starts = ends - 1 / 16
+    x = np.r_[ends, (starts + ends) * 0.5][:, None, None]
+    y = np.r_[ends**2, starts * ends][:, None, None]
+    delta = linear[None] * x + quad[None] * y
+    vectors = n[None] + delta
+    norm = np.hypot.reduce(vectors.max_abs(), axis=2)
+    return np.maximum(1, norm.max(axis=0) / np.sqrt(squared.lo))
+
+
+def swept(u, v, du, dv, *, target=0.0, expansion=False, growth_target=np.inf):
     """Lower projected area ratio and upper normal angle over t in [0,1]."""
     u, du = _scale(u, du)
     v, dv = _scale(v, dv)
@@ -87,6 +99,10 @@ def swept(u, v, du, dv, *, target=0.0, expansion=False):
     result = np.where(valid, lower, -np.inf), np.where(valid & (lower > 0), angle, np.inf)
     if not expansion:
         return result
+    redo = np.flatnonzero(valid & (growth > growth_target))
+    if len(redo):
+        tight = _time_growth(n[redo], linear[redo], quad[redo], squared[redo])
+        growth[redo] = np.fmin(growth[redo], tight)
     return *result, np.where(valid & np.isfinite(growth), growth * (1 + _PAD) + _PAD, np.inf)
 
 
@@ -195,7 +211,7 @@ def _limit(value, name, upper, inclusive=True):
     return x
 
 
-def _enclose(fields, chart, boxes, target):
+def _enclose(fields, chart, boxes, target, growth_target=np.inf):
     results = []
     for start in range(0, len(boxes), 256):
         rect = boxes[start : start + 256]
@@ -207,6 +223,7 @@ def _enclose(fields, chart, boxes, target):
                     for t in _tangents(cells[chart], rect[:, ::2], rect[:, 1::2])
                 ],
                 target=target,
+                growth_target=growth_target,
                 expansion=True,
             )
         )
@@ -539,7 +556,7 @@ def check_motion(
                 limited |= bool(skipped)
                 boxes = seeds
             rect = np.asarray(boxes)
-            a, b, g = _enclose(fields, chart, rect, target)
+            a, b, g = _enclose(fields, chart, rect, target, 1.0 if tighten else np.inf)
             for level in range(depth + 1):
                 failed = (a <= area) | (b > angle)
                 # A loose design limit can otherwise suppress useful
@@ -591,7 +608,7 @@ def check_motion(
                 ends = np.where(pattern, hi[take, None], mid[take, None])
                 rect = np.stack([starts, ends], axis=3).reshape(-1, 4)
                 checked += len(rect)
-                x, y, z = _enclose(fields, chart, rect, target)
+                x, y, z = _enclose(fields, chart, rect, target, 1.0 if tighten else np.inf)
                 g = np.minimum(z, g[take].repeat(4))
                 a = np.maximum(x, a[take].repeat(4))
                 b = np.minimum(y, b[take].repeat(4))
