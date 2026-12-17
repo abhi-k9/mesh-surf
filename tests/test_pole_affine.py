@@ -92,3 +92,15 @@ class Checks(unittest.TestCase):
                 data = m.deformation(leaf.chart, u, v, allow_poles=True)
                 self.assertLessEqual(data.max_stretch.max(), leaf.stretch_upper + 1e-11)
                 self.assertGreaterEqual(data.min_stretch.min(), leaf.stretch_lower - 1e-11)
+
+    def test_units(self):
+        from mesh_surf._pole_normals import relative_bound
+
+        h = cage()._net((4, 2))[0, 0]
+        for model, weight in ((1.0e90, 1.0e-60), (1.0e-95, 1.0e70), (1.0, 1.0)):
+            q = h * np.array([model, model, model, 1]) * weight
+            d = q.copy()
+            d[..., :3] *= [0.3, -0.15, 0.2]
+            a, b = relative_bound(q, d, (1, 1), stretch=True)[-2:]
+            self.assertGreater(a, 0.849)
+            self.assertLess(b, 1.301)
