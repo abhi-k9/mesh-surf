@@ -117,6 +117,7 @@ class MotionCheck:
     split_profiles: bool = False
     profile_boxes_added: int = 0
     profile_windows_skipped: int = 0
+    tighten: bool = False
     _plan: object = field(init=False, default=None, repr=False, compare=False)
 
     def covers(self, move):
@@ -375,7 +376,14 @@ def check_motion(
         return bind_check(
             move,
             MotionCheck(
-                1.0, 0.0, 0, angle, area, allow_poles=allow_poles, split_profiles=split_profiles
+                1.0,
+                0.0,
+                0,
+                angle,
+                area,
+                allow_poles=allow_poles,
+                split_profiles=split_profiles,
+                tighten=tighten,
             ),
         )
     if len(windows) > budget:
@@ -392,6 +400,7 @@ def check_motion(
                 True,
                 allow_poles=allow_poles,
                 split_profiles=split_profiles,
+                tighten=tighten,
             ),
         )
     groups = {}
@@ -517,6 +526,7 @@ def check_motion(
             split_profiles,
             profile_added,
             profile_skipped,
+            tighten,
         ),
     )
 

@@ -60,3 +60,9 @@ class DragIndexTests(unittest.TestCase):
         self.assertTrue(all(x.kwargs["overlay"] is None for x in extract.call_args_list))
         self.assertEqual(a, m.check_motion())
         self.assertEqual(c.cell_count, len(m.affected_windows()))
+
+    def test_tightening_mode(self):
+        m = drag(grid(), 7)
+        for p, budget in [(m, 1), (m, 100), (m.scaled(0), 1)]:
+            self.assertTrue(p.check_motion(tighten=True, max_boxes=budget).tighten)
+            self.assertFalse(p.check_motion(max_boxes=budget).tighten)
