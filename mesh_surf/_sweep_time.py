@@ -74,10 +74,13 @@ def _minimum_gap(gaps):
     return max(0.0, float((best - _EPS) * scale))
 
 
-def path_distance(a, b):
+def path_distance(a, b, *, cutoff=np.inf):
     slabs = _slabs(a, b)
+    lower = _minimum_gap(slabs)
+    if lower >= cutoff:
+        return lower
     projected, pad = _supports(a, b, slabs, 0.5)
-    return max(_minimum_gap(slabs), _minimum_gap(projected) - pad if len(projected) else 0.0)
+    return max(lower, _minimum_gap(projected) - pad if len(projected) else 0.0)
 
 
 def times(a, b, tol, interval=(0.0, 1.0)):

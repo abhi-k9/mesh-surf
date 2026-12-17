@@ -148,11 +148,31 @@ class PointMove:
             self_index=self_index,
         )
 
-    def clearance(self, against=None, *, max_pairs=2000, max_depth=0, max_gap=1e-8):
+    def clearance(
+        self,
+        against=None,
+        *,
+        max_pairs=2000,
+        max_depth=0,
+        max_gap=1e-8,
+        affected_only=False,
+        self_index=None,
+    ):
         """Bracket nonlocal self-clearance or closest approach to another spline."""
         if isinstance(against, PointMove):
-            return clearance(self, against._owner, against, max_pairs, max_depth, max_gap)
-        return clearance(self, against, None, max_pairs, max_depth, max_gap)
+            return clearance(
+                self,
+                against._owner,
+                against,
+                max_pairs,
+                max_depth,
+                max_gap,
+                affected_only,
+                self_index,
+            )
+        return clearance(
+            self, against, None, max_pairs, max_depth, max_gap, affected_only, self_index
+        )
 
     def check_pair(self, other, *, tolerance=1e-8, max_pairs=20000, max_depth=0, max_probes=0):
         """Screen two distinct moving surfaces at synchronized drag fractions."""

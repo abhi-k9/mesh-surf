@@ -7,7 +7,14 @@ from math import inf
 
 from ._adjacency import shared_boundary
 from ._collision_witness import CollisionWitness, closest
-from ._collisions import _split, distance_option, resolve_target
+from ._collisions import (
+    _indexed_parts,
+    _partition,
+    _split,
+    distance_option,
+    resolve_target,
+    validate_scope,
+)
 from ._intersect import _Tree
 from ._spatial import count, roots
 from ._sweep import Sweep, checked_range, sweeps
@@ -26,11 +33,21 @@ class ClearanceBounds:
     max_gap: float
     obstacle_charts: tuple[int, ...] | None
     self_query: bool
+    affected_only: bool = False
 
     @property
     def empty(self):
         """True when no disjoint native cell pairs exist."""
-        return self.self_query and self.lower == inf and not self.truncated
+        return (self.self_query or self.affected_only) and self.lower == inf and not self.truncated
+
+    def above(self, distance):
+        """True only when every selected pair stays strictly beyond distance."""
+        return self.lower > distance_option(distance, "distance")
+
+    def within(self, distance):
+        """True only when a measured site pair reaches the given distance."""
+        limit = distance_option(distance, "distance")
+        return self.witness is not None and self.upper <= limit
 
     @property
     def converged(self):
@@ -42,13 +59,26 @@ class ClearanceBounds:
 
 
 @checked_range
-def clearance(move, other, partner, max_pairs, max_depth, max_gap):
+def clearance(
+    move, other, partner, max_pairs, max_depth, max_gap, affected_only=False, self_index=None
+):
     depth = count(max_depth, "max_depth")
     target = distance_option(max_gap, "max_gap")
     other, index, frame = resolve_target(move, other)
+    if partner is not None and partner.stale:
+        raise ValueError("stale point move")
     self_query = other is None
     budget = count(max_pairs, "max_pairs")
-    first = _Tree(list(sweeps(move, frame)))
+    validate_scope(move, affected_only, other, self_index)
+    charts = index.charts if index is not None else None
+    if affected_only and not move._updates:
+        return ClearanceBounds(inf, inf, None, 0, False, target, charts, self_query, True)
+    if self_index is not None:
+        active, fixed, replaced = _indexed_parts(move, frame, self_index)
+    else:
+        parts = sweeps(move, frame, moving_only=affected_only and not self_query)
+        active, fixed = _partition(parts) if affected_only and self_query else (list(parts), [])
+    first = _Tree(active)
     cache = {}
     if self_query:
         second = first
@@ -74,6 +104,10 @@ def clearance(move, other, partner, max_pairs, max_depth, max_gap):
             heappush(heap, (lb, next(serial), a, b))
 
     push(first, second)
+    if fixed:
+        push(first, _Tree(fixed))
+    if self_index is not None:
+        push(first, self_index._tree)
     while heap:
         lb, _, a, b = heappop(heap)
         if upper - lb <= target:
@@ -97,12 +131,19 @@ def clearance(move, other, partner, max_pairs, max_depth, max_gap):
             continue
         if isinstance(a, _Tree):
             a, b = a.piece, b.piece
-            if index is not None:
+            if (
+                self_index is not None
+                and self_index._cells.get((b.source.chart, b.cell)) is b.start
+            ):
+                if replaced(b):
+                    continue
+                b = self_index._local(b, cache)
+            elif index is not None:
                 b = index._local(b, cache)
             if self_query and shared_boundary(a.start, b.start, topology_only=True) is not None:
                 continue
         checked += 1
-        lb = max(lb, path_distance(a, b))
+        lb = max(lb, path_distance(a, b, cutoff=upper - target))
         if upper - lb <= target:
             lower = min(lower, lb)
             continue
@@ -125,6 +166,7 @@ def clearance(move, other, partner, max_pairs, max_depth, max_gap):
         checked,
         truncated,
         target,
-        index.charts if index is not None else None,
+        charts,
         self_query,
+        affected_only,
     )

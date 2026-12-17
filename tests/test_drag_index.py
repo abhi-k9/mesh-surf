@@ -258,3 +258,86 @@ class DragIndexTests(unittest.TestCase):
         b = m.limit_collisions(against=CollisionIndex(t))
         self.assertEqual(a.fraction, b.fraction)
         self.assertTrue(0.49 < b.fraction < 0.5)
+
+    def test_stale_clearance_partner(self):
+        s, t = grid(), grid()
+        p = drag(t)
+        drag(t).apply()
+        with self.assertRaisesRegex(ValueError, "stale"):
+            drag(s).clearance(p, max_pairs=0)
+
+    def test_selected_fixture_clearance(self):
+        s = grid()
+        t = SplinePanel([[[i + 4, j + 4, 1] for j in range(2)] for i in range(2)], degree=1)
+        m = drag(s)
+        a = m.clearance(t)
+        b = m.clearance(CollisionIndex(t), affected_only=True)
+        self.assertLess(a.upper, b.lower)
+        self.assertTrue(b.affected_only)
+        self.assertTrue(drag(s, dz=0).clearance(t, affected_only=True).empty)
+
+    def test_local_self_clearance(self):
+        s = grid()
+        m = drag(s)
+        r = m.clearance(affected_only=True)
+        self.assertTrue(r.self_query and r.affected_only)
+        self.assertAlmostEqual(r.lower, 1)
+        self.assertAlmostEqual(r.upper, 1)
+        self.assertTrue(drag(grid(2)).clearance(affected_only=True).empty)
+
+    def test_cached_clearance(self):
+        s = grid()
+        m = drag(s)
+        a = m.clearance(affected_only=True)
+        b = m.clearance(affected_only=True, self_index=CollisionIndex(s))
+        self.assertEqual((a.lower, a.upper), (b.lower, b.upper))
+        self.assertTrue(b.converged)
+        with self.assertRaises(ValueError):
+            m.clearance(self_index=CollisionIndex(s))
+
+    def test_clearance_threshold(self):
+        m = drag(grid())
+        r = m.clearance(affected_only=True)
+        self.assertTrue(r.above(0.5))
+        self.assertFalse(r.above(r.lower))
+        self.assertTrue(r.within(r.upper))
+        self.assertFalse(r.within(0.5))
+        for d in (-1, float("nan")):
+            with self.assertRaises(ValueError):
+                r.above(d)
+
+    def test_cheap_distance_cutoff(self):
+        from unittest.mock import patch
+
+        from mesh_surf._sweep import sweeps
+        from mesh_surf._sweep_time import path_distance
+
+        s = grid()
+        cells = list(sweeps(drag(s), s._origin))
+        with patch("mesh_surf._sweep_time._supports", side_effect=AssertionError):
+            self.assertGreater(path_distance(cells[0], cells[-1], cutoff=1), 1)
+
+    def test_nested_clearance_overlay(self):
+        s = nested(1)
+        h = s.insert_face_point(1)
+        c = CollisionIndex(s)
+        m = drag(s, h, 1e-6)
+        a = m.clearance(affected_only=True)
+        b = m.clearance(affected_only=True, self_index=c)
+        self.assertFalse(b.empty)
+        self.assertAlmostEqual(a.lower, b.lower)
+        self.assertAlmostEqual(a.upper, b.upper)
+        empty = m.scaled(0).clearance(affected_only=True, self_index=c)
+        self.assertTrue(empty.empty and empty.converged)
+        self.assertFalse(empty.within(1))
+        self.assertTrue(empty.above(1))
+
+    def test_paired_scope_and_budget(self):
+        s, t = grid(3), grid(3)
+        m, p = drag(s), drag(t, 1)
+        r = m.clearance(p, affected_only=True, max_pairs=0)
+        self.assertTrue(r.truncated)
+        self.assertFalse(r.above(0.1) or r.within(0.1))
+        self.assertTrue(m.clearance(p, affected_only=True).within(0.01))
+        with self.assertRaises(ValueError):
+            m.clearance(t, affected_only=True, self_index=CollisionIndex(s))
