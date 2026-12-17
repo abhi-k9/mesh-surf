@@ -79,3 +79,13 @@ class Checks(unittest.TestCase):
         self.assertTrue((np.linalg.norm(values, ord=2, axis=(1, 2)) <= r * (weights @ q)).all())
         q[4] = 0
         self.assertEqual(radius(M, q, 0), np.inf)
+
+    def test_svd(self):
+        from unittest.mock import patch
+
+        from mesh_surf._pole_stretch import radius
+
+        M = np.eye(3)[None]
+        self.assertAlmostEqual(radius(M, np.ones(1), 0), 1)
+        with patch("numpy.linalg.svd", side_effect=np.linalg.LinAlgError):
+            self.assertAlmostEqual(radius(M, np.ones(1), 0), np.sqrt(3))

@@ -19,6 +19,12 @@ def radius(matrices, projection, error):
     if not np.all(projection > 0) or not np.isfinite(matrices).all():
         return np.inf
     lengths = np.hypot.reduce(matrices.reshape(-1, 9), axis=1)
+    try:
+        spectral = np.linalg.svd(matrices, compute_uv=False)[:, 0]
+        lengths = np.fmin(lengths, spectral * (1 + 128 * np.finfo(float).eps))
+    except np.linalg.LinAlgError:
+        # The Frobenius norm remains an upper bound if SVD did not converge.
+        pass
     return float(np.max((lengths + error) / projection))
 
 
