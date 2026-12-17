@@ -221,6 +221,16 @@ normal change. For the last two queries, use `allow_poles=True` to
 use the oriented limiting spokes at cubic poles. Choose `side` at knots.
 Omit the chart argument on a panel. Rebuild after editing the surface.
 
+For repeated trials on one grid, prepare
+`sites = field.translation_sites(*site)`. The grid is fixed until you
+rebuild it. `sites.response(d)`, `sites.offset(d)` and
+`sites.normal_change(d)` accept one XYZ displacement or an array ending
+in three components. Candidate axes precede site axes. For example, 8
+translations at a 12 × 9 grid give normals of shape `(8, 12, 9, 3)`.
+`normal_change` is the first variation at the starting surface.
+`sites.iter_responses(vectors, batch_size=8)` streams batches of XYZ
+triples. Rebuild after editing. These previews describe sampled sites.
+
 For a finite common translation, `field.translation_response(*site, translation=xyz)`
 gives the proposed normal, angle in radians, area ratio and signed
 projected area ratio at the supplied sites. The scaled area vector is

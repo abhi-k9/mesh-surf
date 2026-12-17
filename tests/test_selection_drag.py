@@ -101,3 +101,12 @@ class Checks(unittest.TestCase):
                 atol=1e-11,
             )
             self.assertEqual(p.response(np.empty((0, 3))).angle.shape, (0,))
+
+    def test_tail(self):
+        p = InfluenceField(nested(), [5]).translation_sites(4, 0.88, 0.93)
+        self.assertEqual(
+            [x.angle.shape for x in p.iter_responses(0.001 * np.eye(3), batch_size=2)], [(2,), (1,)]
+        )
+        for data, size in (([], 0), ([[1, 2]], 1), ([np.eye(3)], 2)):
+            with self.assertRaises(ValueError):
+                list(p.iter_responses(data, batch_size=size))
