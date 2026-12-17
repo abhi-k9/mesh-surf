@@ -220,6 +220,12 @@ def _panel_bounds(pairs, indices, rect, estimates, failed):
         estimates.tighten(i, base, delta, None)
 
 
+@dataclass
+class _ProbeBudget:
+    limit: int
+    used: int = 0
+
+
 def _probe(
     move,
     issues,
@@ -232,6 +238,7 @@ def _probe(
     ceiling=np.inf,
     aspect=np.inf,
 ):
+    budget = limit if isinstance(limit, _ProbeBudget) else _ProbeBudget(limit)
     for issue in issues:
         prefix = () if issue.chart is None else (issue.chart,)
         a, b, c, d = issue.bounds
@@ -247,9 +254,9 @@ def _probe(
             poles = {c for k, c in enumerate(CORNERS) if (issue.chart, k) in move._owner._singular}
             samples.sort(key=lambda p: p[:2] not in poles)
         for u, v, side in samples:
-            if not limit:
+            if budget.used >= budget.limit:
                 return None
-            limit -= 1
+            budget.used += 1
             args = (*prefix, u, v)
             try:
                 with np.errstate(all="ignore"):
@@ -643,7 +650,10 @@ def check_motion(
                 g = np.minimum(z, g[take].repeat(4))
                 a = np.maximum(x, a[take].repeat(4))
                 b = np.minimum(y, b[take].repeat(4))
-    witness = _probe(move, issues, area, angle, probes, allow_poles, cap, floor, ceiling, aspect)
+    probe_budget = _ProbeBudget(probes)
+    witness = _probe(
+        move, issues, area, angle, probe_budget, allow_poles, cap, floor, ceiling, aspect
+    )
     return bind_check(
         move,
         MotionCheck(
@@ -661,6 +671,7 @@ def check_motion(
             profile_skipped,
             tighten,
             tuple(regions) if keep_regions else None,
+            probes_checked=probe_budget.used,
             area_upper=growth,
             stretch_lower=shortest,
             stretch_upper=longest,

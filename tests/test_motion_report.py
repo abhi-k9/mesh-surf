@@ -87,3 +87,13 @@ class Checks(unittest.TestCase):
             leaf = replace(r, witness=w).witness_region
             self.assertEqual(leaf.bounds.u0 == 0.2, side[0] == "+")
             self.assertEqual(leaf.bounds.v0 == 0.2, side[1] == "+")
+
+    def test_probes(self):
+        m = drag(grid(2))
+        self.assertEqual(m.check_motion(max_probes=20).probes_checked, 0)
+        r = m.check_motion(max_angle=0.001, max_probes=20)
+        self.assertEqual(r.probes_checked, 1)
+        self.assertIs(r.witness_region, r.issues[0])
+        q = m.check_motion(max_angle=0.125, max_probes=1)
+        self.assertEqual(q.probes_checked, 1)
+        self.assertIsNone(q.witness)
