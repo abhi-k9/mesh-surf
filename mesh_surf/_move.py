@@ -84,7 +84,11 @@ class PointMove:
         if self.stale:
             raise ValueError("stale point move")
         row = self._owner.basis(*site)
-        return _offset(row, dict(self.motions))
+        return _offset(row, self._by_control)
+
+    @cached_property
+    def _by_control(self):
+        return dict(self.motions)
 
     def point(self, *args, side="++"):
         """Proposed position at scalar or broadcast native sites."""
@@ -96,20 +100,14 @@ class PointMove:
 
     def frame(self, *args, side="++"):
         """Proposed point, partials and unit normal at scalar or broadcast sites."""
-        if self.stale:
-            raise ValueError("stale point move")
         return preview(self).frame(*args, side=side)
 
     def tangent_frame(self, *args, side="++"):
         """Evaluate proposed tangent planes including oriented cubic spokes."""
-        if self.stale:
-            raise ValueError("stale point move")
         return preview(self).tangent_frame(*args, side=side)
 
     def derivatives(self, *args, side="++"):
         """Evaluate the full proposed jet before committing."""
-        if self.stale:
-            raise ValueError("stale point move")
         return preview(self).derivatives(*args, side=side)
 
     def principal_curvatures(self, *args, side="++"):
@@ -160,8 +158,6 @@ class PointMove:
 
     def offset_derivatives(self, *args, side="++"):
         """Displacement and changes in all first and second native partials."""
-        if self.stale:
-            raise ValueError("stale point move")
         return displacement(self).derivatives(*args, side=side)
 
     @checked_range

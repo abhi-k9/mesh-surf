@@ -85,3 +85,13 @@ class DragIndexTests(unittest.TestCase):
         m.apply()
         with self.assertRaises(ValueError):
             m.affected_windows()
+
+    def test_many_scalar_offsets(self):
+        import numpy as np
+
+        from mesh_surf import plan_control_moves
+
+        s = grid(9)
+        m = plan_control_moves(s, {i: [0, 0, 0.1 * i] for i in s.control_points}, relative=True)
+        for t in (0, 0.25, 0.5, 1):
+            np.testing.assert_allclose(m.offset_at(t, t), m.offset(t, t))
