@@ -101,3 +101,17 @@ class Checks(unittest.TestCase):
             n = s.normal(0, [tiny, 0], [0, tiny])
             self.assertEqual(np.geterr()["under"], "raise")
         np.testing.assert_allclose(n, [s.normal(0, 0, 0)] * 2, atol=1e-13)
+
+    def test_nested(self):
+        from mesh_surf import InfluenceField
+
+        s = cube("cubic")
+        for _ in range(3):
+            h = s.insert_vertex_point(0)
+        x = np.array([0, 1e-300, 1e-200])
+        y = np.array([1e-300, 0, 1e-200])
+        for key in (0, h):
+            m = InfluenceField(s, [key]).plan_translation([0.01, -0.005, 0.002])
+            a = m.deformation(0, x, y)
+            b = m.deformation(0, np.where(x > 0, 1e-12, x), np.where(y > 0, 1e-12, y))
+            np.testing.assert_allclose(a.gradient, b.gradient, atol=2e-12)
