@@ -4,6 +4,7 @@ import argparse
 
 import numpy as np
 from drags import panel
+from nested import example
 
 from mesh_surf import InfluenceField
 
@@ -35,8 +36,30 @@ def regions():
     print(samples, "regional comparisons per quantity")
 
 
+def triangle():
+    mesh, handle = example(3)
+    field = InfluenceField(mesh, [1, handle])
+    d = np.random.default_rng(7).normal(size=(8, 3)) * 0.001
+    u, v = np.mgrid[0.77:1:13j, 0.81:1:17j]
+    for chart in (4, 5, 6):
+        args = chart, u, v
+        sites = field.translation_sites(*args, allow_poles=True)
+        r = sites.response(d)
+        stretch = sites.deformation(d)
+        for j, vector in enumerate(d):
+            move = field.plan_translation(vector)
+            trial = move.deformation(*args, allow_poles=True)
+            np.testing.assert_allclose(r.normal[j], move.normal(*args), atol=1e-10, rtol=0)
+            np.testing.assert_allclose(r.area_ratio[j], trial.area_ratio, atol=1e-10, rtol=0)
+            np.testing.assert_allclose(
+                stretch.max_stretch[j], trial.max_stretch, atol=1e-10, rtol=0
+            )
+    print(3 * len(d) * u.size, "weighted triangle samples")
+
+
 def audit():
     regions()
+    triangle()
 
 
 if __name__ == "__main__":
