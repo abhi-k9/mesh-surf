@@ -79,6 +79,16 @@ class TranslationSites:
         d = _translation(translation, batch=True)
         return d.reshape(d.shape[:-1] + (1,) * len(self.shape) + (3,))
 
+    def _rates(self, translation):
+        """At fraction t the relative area coordinates are (1 + t p, t q)."""
+        d = self._batch(translation)
+        with np.errstate(all="ignore"):
+            p = np.sum(d * self._gradient, axis=-1)
+            q = abs(np.sum(d * self._normal, axis=-1)) * np.hypot.reduce(self._gradient, axis=-1)
+        if not (np.isfinite(p).all() and np.isfinite(q).all()):
+            raise ValueError("area components exceed floating-point range")
+        return p, q
+
     def normal_change(self, translation):
         """First-order change in the normal for each XYZ increment."""
         d = self._batch(translation)
