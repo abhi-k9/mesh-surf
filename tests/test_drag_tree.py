@@ -37,3 +37,14 @@ class DragIndexTests(unittest.TestCase):
         ids = list(map(id, p))
         _Tree(p)
         self.assertEqual(ids, list(map(id, p)))
+
+    def test_equal_centers(self):
+        def leaves(t):
+            if t.size == 1:
+                yield id(t.piece)
+            else:
+                yield from leaves(t.left)
+                yield from leaves(t.right)
+
+        p = [SimpleNamespace(lower=np.zeros(3), upper=np.ones(3)) for _ in range(133)]
+        self.assertEqual(list(leaves(_Tree(p))), list(map(id, p)))

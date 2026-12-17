@@ -70,10 +70,16 @@ class _Tree:
                 self.lower = np.minimum(a.lower, b.lower)
                 self.upper = np.maximum(a.upper, b.upper)
             else:
-                self.lower = np.minimum.reduce([p.lower for p in items])
-                self.upper = np.maximum.reduce([p.upper for p in items])
+                lows = np.asarray([p.lower for p in items])
+                highs = np.asarray([p.upper for p in items])
+                self.lower = lows.min(axis=0)
+                self.upper = highs.max(axis=0)
             axis = np.argmax(self.upper - self.lower)
-            items = sorted(items, key=lambda p: 0.5 * p.lower[axis] + 0.5 * p.upper[axis])
+            if self.size >= 64:
+                centers = 0.5 * lows[:, axis] + 0.5 * highs[:, axis]
+                items = [items[i] for i in np.argsort(centers, kind="stable")]
+            else:
+                items = sorted(items, key=lambda p: 0.5 * p.lower[axis] + 0.5 * p.upper[axis])
             mid = len(items) // 2
             self.left, self.right = _Tree(items[:mid]), _Tree(items[mid:])
 
