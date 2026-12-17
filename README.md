@@ -167,6 +167,29 @@ Use `local.plan_normal(direction)` to aim the frame or `local.plan_principal(k1,
 
 ### Inspect control influences
 
+`InfluenceField` sums the rational basis functions of selected controls.
+Each ID counts once. A value of 0.25 means the sample receives one
+quarter of a common translation applied to those controls. This example
+uses the edited mesh and control ID from the first section.
+
+```python
+from mesh_surf import InfluenceField
+import numpy as np
+
+field = InfluenceField(mesh, [control])
+u, v = np.mgrid[0:1:33j, 0:1:33j]
+response = field.value(tri, u, v)
+assert response.min() >= -1e-12 and response.max() <= 1 + 1e-12
+assert field.windows() == mesh.control_windows(control)
+```
+
+`field.derivatives` gives the scalar value and five native partials.
+`field.gradient` returns the physical tangent gradient in inverse model
+units. `field.normal_jacobian` maps a common XYZ shift to the first-order
+normal change. For the last two queries, use `allow_poles=True` to
+use the oriented limiting spokes at cubic poles. Choose `side` at knots.
+Omit the chart argument on a panel. Rebuild after editing the surface.
+
 `panel.basis_derivatives(u, v, side="++")` returns a `BasisDerivatives` tuple per active control ID with `value`, `du`, `dv`, `duu`, `duv` and `dvv`. A control with zero influence on position can still contribute to a tangent or curvature.
 
 For a connected cage call `mesh.basis_derivatives(chart, u, v, side="++")`. The rows include shared controls, nested profiles, creases and locally refined chart handles. At an irregular cubic pole the native tangent rows vanish, even when a limiting normal exists.
