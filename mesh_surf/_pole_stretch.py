@@ -35,7 +35,8 @@ def stretch_bounds(tangents, live, projection, error, n, pad):
     r = radius(matrices, projection, error)
     low, high = max(0.0, 1 - r), 1 + r
     if not np.isfinite(r) or r == 0:
-        return low, high
+        return low, high, 1.0 if r == 0 else np.inf
+    ratio = np.inf
     base = skew(n)
     scale = dilation(matrices, base)
     e = radius(matrices - scale * base, projection, error + pad * abs(scale))
@@ -43,13 +44,18 @@ def stretch_bounds(tangents, live, projection, error, n, pad):
         # Reverse triangle inequality while 1+t*scale remains positive.
         low = max(low, min(1.0, 1 + scale - e) - pad)
         high = min(high, max(1.0, abs(1 + scale) + e) + pad)
+        if 1 + scale > e + pad:
+            # The relative perturbation t e / (1+t scale) increases
+            # monotonically up to the endpoint.
+            ratio = (1 + scale + e + pad) / (1 + scale - e - pad)
     L = affine(matrices, base, projection, scale)
     if L is not None:
         margin = error + pad * np.linalg.norm(L)
         delta = radius(matrices - L @ base, projection, margin)
-        a, b = affine_path(L, delta, pad)
+        a, b, k = affine_path(L, delta, pad, aspect=True)
+        ratio = min(ratio, k)
         low, high = max(low, a), min(high, b)
-    return low, high
+    return low, high, ratio
 
 
 def skew(n):

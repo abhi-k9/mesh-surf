@@ -29,3 +29,18 @@ class Checks(unittest.TestCase):
 
         self.assertEqual(affine_path(-2 * np.eye(3), 0, 1e-12, aspect=True)[2], np.inf)
         self.assertEqual(affine_path(np.full((3, 3), np.nan), 0, 1e-12, aspect=True)[2], np.inf)
+
+    def test_scaled(self):
+        from mesh_surf._pole_normals import relative_bound
+
+        if __package__:
+            from .test_pole import cage
+        else:
+            from test_pole import cage
+        h = cage()._net((4, 2))[0, 0]
+        d = h.copy()
+        d[..., :3] *= 2
+        lo, hi, k = relative_bound(h, d, (1, 1), stretch=True, aspect=True)[-3:]
+        self.assertAlmostEqual(lo, 1, places=6)
+        self.assertAlmostEqual(hi, 3, places=6)
+        self.assertLess(k, 1.00001)
