@@ -39,6 +39,10 @@ def _spectrum(L, spans):
     lo = np.minimum(start[:, 0], end[:, 0])
     # Eigenvalue concavity bounds the metric from below. Convexity
     # of the norm bounds expansion using only the endpoint matrices.
-    lo = np.minimum(lo, values[spans + 1 :, 0])
+    mixed_lower = values[spans + 1 :, 0]
+    # The linear interpolant differs from the true metric by at
+    # most h² ||L||² / 4. This can beat a negative middle ordinate.
+    sag = np.sum(L * L) * (0.25 / spans**2)
+    lo = np.maximum(np.minimum(lo, mixed_lower), lo - sag)
     hi = np.maximum(start[:, 2], end[:, 2])
     return times, lo, hi

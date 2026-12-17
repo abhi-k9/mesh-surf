@@ -27,3 +27,20 @@ class Checks(unittest.TestCase):
         self.assertEqual(lo.min(), 0.5)
         self.assertEqual(hi.max(), 1)
         self.assertEqual(len(t), 9)
+
+    def test_chord(self):
+        from mesh_surf._affine_path import _spectrum
+
+        L = np.diag([0.0, 0.0, -0.8])
+        _, lo, hi = _spectrum(L, 1)
+        self.assertLessEqual(lo[0], 0.04 + 1.0e-14)
+        self.assertEqual(hi[0], 1.0)
+        rng = np.random.default_rng(64)
+        for _ in range(40):
+            L = rng.normal(size=(3, 3))
+            times, lo, hi = _spectrum(L, 4)
+            for x in (0.1, 0.5, 0.73):
+                f = np.eye(3) + (times[:-1] + x / 4)[:, None, None] * L
+                a = np.linalg.svd(f, compute_uv=False)
+                self.assertTrue((lo <= a[:, 2] ** 2 + 1.0e-12).all())
+                self.assertTrue((hi >= a[:, 0] ** 2 - 1.0e-12).all())
