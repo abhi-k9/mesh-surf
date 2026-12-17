@@ -57,3 +57,13 @@ class Checks(unittest.TestCase):
             self.assertEqual(
                 result[0, 0], np.min(sites.limits(ds[0, 0], max_angle=0.15).fraction, initial=1.0)
             )
+
+    def test_hint(self):
+        m = InfluenceField(grid(2), [2, 3]).plan_translation([1, 0, 0])
+        r = m.limit_motion(steps=1, initial_fraction=0.34, max_area_ratio=1.35)
+        self.assertAlmostEqual(r.fraction, 0.34)
+        self.assertTrue(r.check.covers(r.move))
+        self.assertEqual(r.trials, 2)
+        for t in (-0.1, 1.2, np.nan):
+            with self.assertRaises(ValueError):
+                m.limit_motion(initial_fraction=t)

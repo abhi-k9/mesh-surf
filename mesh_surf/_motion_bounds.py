@@ -15,6 +15,7 @@ from ._mesh_bounds import _contains, _subnet, pole_subnet
 from ._motion import (
     _area_path,
     _fold,
+    _limit,
     bind_check,
     displacement,
     motion_limits,
@@ -668,8 +669,9 @@ class MotionBudget:
         return report
 
 
-def limit_motion(move, steps, total_boxes=None, **options):
+def limit_motion(move, steps, total_boxes=None, initial_fraction=None, **options):
     steps = count(steps, "steps")
+    hint = 0.5 if initial_fraction is None else _limit(initial_fraction, "initial_fraction", 1.0)
     budget = MotionBudget(total_boxes)
     full = budget.check(move, options)
     if full.clear:
@@ -683,7 +685,7 @@ def limit_motion(move, steps, total_boxes=None, **options):
         if budget.exhausted:
             limited = True
             break
-        mid = 0.5 * (left + right)
+        mid = hint if trials == 1 and 0 < hint < 1 else 0.5 * (left + right)
         if not left < mid < right:
             break
         trial = move.scaled(mid)
