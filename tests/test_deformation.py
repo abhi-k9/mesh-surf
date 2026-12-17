@@ -52,3 +52,12 @@ class Checks(unittest.TestCase):
         np.testing.assert_allclose(
             m.deformation(0.5, 0.5, fraction=0.5).green_strain, np.diag([0, -0.25, 0])
         )
+
+    def test_direction(self):
+        s = grid(2)
+        m = plan_control_moves(s, {i: p * [2, 0.5, 1] for i, p in s.control_points.items()})
+        r = m.deformation(0.5, 0.5)
+        np.testing.assert_allclose(r.stretch([[1, 0, 1], [0, 1e300, 0]]), [2, 0.5])
+        for d in ([0, 0, 1], [0, 0, 0], [0, 0], [1j, 0, 0]):
+            with self.assertRaises(ValueError):
+                r.stretch(d)

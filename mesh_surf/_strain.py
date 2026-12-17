@@ -30,6 +30,23 @@ class SurfaceDeformation(NamedTuple):
     min_stretch: np.ndarray
     max_stretch: np.ndarray
 
+    def stretch(self, direction):
+        """Project a model-space direction into the starting plane and measure stretch."""
+        if np.iscomplexobj(direction):
+            raise ValueError("expected real directions")
+        d = np.asarray(direction, dtype=float)
+        if d.shape[-1:] != (3,) or not np.isfinite(d).all():
+            raise ValueError("expected finite XYZ directions")
+        n = self.initial_normal
+        size = abs(d).max(axis=-1, keepdims=True)
+        d = d / np.where(size > 0, size, 1)
+        tangent = d - np.sum(d * n, axis=-1, keepdims=True) * n
+        length = np.hypot.reduce(tangent, axis=-1, keepdims=True)
+        if not (length > 128 * np.finfo(float).eps).all():
+            raise ValueError("direction has no resolved tangent component")
+        vector = (self.gradient @ (tangent / length)[..., None])[..., 0]
+        return np.hypot.reduce(vector, axis=-1)
+
     @property
     def green_strain(self):
         """Green-Lagrange strain, extended by zero on the starting normal."""
