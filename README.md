@@ -299,6 +299,8 @@ projected area ratio at the supplied sites. The scaled area vector is
 `n` is the original unit normal and `d` is the XYZ translation.
 The projected ratio varies linearly from 1 to its endpoint value.
 At cubic poles `allow_poles=True` selects the limiting spoke frame.
+For tiny nonzero offsets, [scaled directions](research/connected-cages/pole_stretch.md#sampling-close-to-a-corner)
+can keep a normal and relative deformation defined when a native partial rounds to zero.
 An unresolved endpoint raises `ValueError`. These samples describe the
 ideal displacement before control rounding. For a whole-drag guard,
 check the actual plan with `move.check_motion()`.
