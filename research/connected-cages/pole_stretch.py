@@ -99,3 +99,17 @@ def check_strict(s, move):
         except ValueError:
             continue
         raise AssertionError("exact pole accepted without a limiting frame")
+
+
+def check_reuse(s, move, report):
+    from mesh_surf import MotionIndex
+
+    index = MotionIndex(s)
+    assert move.check_motion(motion_index=index, **LIMITS) == report
+    assert move.check_motion(motion_index=index, **LIMITS) == report
+    assert index.coefficient_hits == report.coefficient_boxes
+    opts = {**LIMITS, "max_stretch": 1.00001, "max_probes": 5}
+    assert move.check_motion(motion_index=index, **opts) == move.check_motion(**opts)
+    half = move.scaled(0.5)
+    assert half.check_motion(motion_index=index, **LIMITS) == half.check_motion(**LIMITS)
+    assert index.coefficient_hits == 0
