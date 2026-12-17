@@ -53,6 +53,18 @@ class TranslationSites:
         return self._field.stale
 
     @property
+    def values(self):
+        """Copy of the scalar selection influence at each site."""
+        self._field._check()
+        return self._value.copy()
+
+    @property
+    def gradients(self):
+        """Copy of the tangent gradient in inverse model units."""
+        self._field._check()
+        return self._gradient.copy()
+
+    @property
     def shape(self):
         """Broadcast grid shape before any translation batch axes."""
         return self._normal.shape[:-1]

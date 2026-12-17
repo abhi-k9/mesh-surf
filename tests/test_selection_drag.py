@@ -47,3 +47,15 @@ class Checks(unittest.TestCase):
         ds = np.eye(3) * 0.01
         expected = [f.plan_translation(d).offset(*site) for d in ds]
         np.testing.assert_allclose(sites.offset(ds), expected, atol=1e-14)
+
+    def test_isolation(self):
+        f = InfluenceField(nested(), [1])
+        x = np.array([0.81, 0.85])
+        p = f.translation_sites(4, x, 0.2)
+        v = p.values.copy()
+        g = p.gradients.copy()
+        x[:] = 0.03
+        p.values[:] = 0
+        p.gradients[:] = 1
+        np.testing.assert_array_equal(p.values, v)
+        np.testing.assert_array_equal(p.gradients, g)
