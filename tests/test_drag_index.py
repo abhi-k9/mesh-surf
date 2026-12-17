@@ -163,3 +163,17 @@ class DragIndexTests(unittest.TestCase):
         with patch("mesh_surf._sweep.roots", wraps=roots) as calls:
             m.check_collisions(affected_only=True, self_index=CollisionIndex(s))
         self.assertEqual(calls.call_count, 2)
+
+    def test_lazy_self_search(self):
+        from unittest.mock import patch
+
+        if __package__:
+            from .test_sweep import plates
+        else:
+            from test_sweep import plates
+        with patch("mesh_surf._collision_limit.CollisionIndex", wraps=CollisionIndex) as calls:
+            self.assertTrue(plates(0.1).limit_collisions(affected_only=True).clear)
+            self.assertEqual(calls.call_count, 0)
+            report = plates().limit_collisions(steps=6, affected_only=True)
+            self.assertTrue(report.clear)
+            self.assertEqual(calls.call_count, 1)
