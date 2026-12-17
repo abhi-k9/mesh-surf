@@ -31,3 +31,9 @@ class DragIndexTests(unittest.TestCase):
             tree = _Tree(p)
             np.testing.assert_equal(tree.lower, np.min([x.lower for x in p], axis=0))
             np.testing.assert_equal(tree.upper, np.max([x.upper for x in p], axis=0))
+
+    def test_native_order(self):
+        p = boxes(63)
+        ids = list(map(id, p))
+        _Tree(p)
+        self.assertEqual(ids, list(map(id, p)))

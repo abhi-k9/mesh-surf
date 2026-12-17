@@ -73,7 +73,7 @@ class _Tree:
                 self.lower = np.minimum.reduce([p.lower for p in items])
                 self.upper = np.maximum.reduce([p.upper for p in items])
             axis = np.argmax(self.upper - self.lower)
-            items.sort(key=lambda p: 0.5 * p.lower[axis] + 0.5 * p.upper[axis])
+            items = sorted(items, key=lambda p: 0.5 * p.lower[axis] + 0.5 * p.upper[axis])
             mid = len(items) // 2
             self.left, self.right = _Tree(items[:mid]), _Tree(items[mid:])
 
