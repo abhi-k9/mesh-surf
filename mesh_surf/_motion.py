@@ -159,15 +159,27 @@ def build_displacement(move):
     return field
 
 
-def peak_turn(move, args, side, allow_poles=False):
-    """Seek interior extrema when the projected area stays positive."""
+def _area_path(move, args, side, allow_poles):
+    """Coefficients of the changing area vector in initial area units."""
     u, v = orientation_vectors(move._owner, args, side, allow_poles)
     a, b = orientation_vectors(displacement(move), args, side, allow_poles)
-    x, y = abs(u).max(), abs(v).max()
+    x, y = (abs(x).max(axis=-1, keepdims=True) for x in (u, v))
     u, v, du, dv = u / x, v / y, a / x, b / y
     n = np.cross(u, v)
     linear = np.cross(u, dv) + np.cross(du, v)
     quad = np.cross(du, dv)
+    length = np.hypot.reduce(n, axis=-1, keepdims=True)
+    if not np.all(length > 64 * np.finfo(float).eps):
+        raise ValueError("singular initial tangent frame")
+    result = tuple(c / length for c in (n, linear, quad))
+    if not all(np.isfinite(c).all() for c in result):
+        raise ValueError("area path exceeds floating-point range")
+    return result
+
+
+def peak_turn(move, args, side, allow_poles=False):
+    """Seek interior extrema when the projected area stays positive."""
+    n, linear, quad = _area_path(move, args, side, allow_poles)
     scale = n @ n
     p, q = n @ linear / scale, n @ quad / scale
     r, s = np.cross(n, linear) / scale, np.cross(n, quad) / scale

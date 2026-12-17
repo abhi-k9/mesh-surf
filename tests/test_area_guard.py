@@ -30,3 +30,11 @@ class Checks(unittest.TestCase):
         for cap in (0, 0.99, np.inf, np.nan, 1j, [1.2]):
             with self.assertRaises(ValueError):
                 m.scaled(0).check_motion(max_area_ratio=cap)
+
+    def test_polynomial(self):
+        from mesh_surf._motion import _area_path
+
+        n, a, b = _area_path(self.interior(), ([0.2, 0.5], 0.3), "++", False)
+        np.testing.assert_allclose(n[:, 2], 1)
+        np.testing.assert_allclose(a[:, 2], 0.3)
+        np.testing.assert_allclose(b[:, 2], -0.4)
