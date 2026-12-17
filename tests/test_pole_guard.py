@@ -97,3 +97,15 @@ class Checks(unittest.TestCase):
         self.assertAlmostEqual(r.witness.fraction, 0.5)
         with self.assertRaises(RefinementError):
             m.apply(guard=r)
+
+    def test_cache(self):
+        from mesh_surf import MotionIndex
+
+        s = cage()
+        index = MotionIndex(s)
+        opts = {"min_stretch": 0.9, "max_stretch": 1.1, "allow_poles": True, "keep_regions": True}
+        for h in (1, 4, 0, 1):
+            m = InfluenceField(s, [h]).plan_translation([0.005, 0.004, 0.001])
+            r = m.check_motion(**opts, motion_index=index)
+            self.assertEqual(r, m.check_motion(**opts))
+            self.assertTrue(r.clear)
