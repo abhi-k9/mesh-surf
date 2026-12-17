@@ -99,3 +99,26 @@ class Checks(unittest.TestCase):
         self.assertEqual(a.max_stretch.shape, (2, 2050))
         np.testing.assert_allclose(a.area_ratio[:, 0], [3, np.sqrt(2)])
         self.assertEqual(p.deformation(np.empty((0, 3))).max_stretch.shape, (0, 2050))
+
+    def test_frames(self):
+        if __package__:
+            from .test_nested import nested
+        else:
+            from test_nested import nested
+        s = nested(3)
+        m = plan_control_moves(s, {2: [0.05, -0.07, 0.02], 6: [0.01, 0.01, -0.01]}, relative=True)
+        for f in (4, 5, 6):
+            args = (f, [0.62, 0.88, 0.93], 0.86)
+            a, b = s.frame(*args), m.frame(*args)
+            r = m.deformation(*args)
+            for source, target in ((a.du, b.du), (a.dv, b.dv), (a.normal, 0)):
+                np.testing.assert_allclose(
+                    np.einsum("...ij,...j->...i", r.gradient, source), target, atol=1.0e-12
+                )
+            self.assertAlmostEqual(
+                m.deformation(f, 1, 1, allow_poles=True).area_ratio,
+                m.area_ratio(f, 1, 1, allow_poles=True),
+            )
+        m.apply()
+        with self.assertRaises(ValueError):
+            m.deformation(4, 0.2, 0.3)
