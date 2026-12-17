@@ -97,3 +97,13 @@ class DragIndexTests(unittest.TestCase):
             matrix = field.normal_jacobian(f, 1, 1, allow_poles=True)
             expected = normal_jacobian(s, f, 1, 1, allow_poles=True)
             np.testing.assert_allclose(matrix, expected[h], atol=1e-12)
+
+    def test_lr_sides(self):
+        s = nested(1)
+        ids = s.insert_segment(4, "u", 0.46, continuity=0).created[::2]
+        field = InfluenceField(s, ids)
+        for side in ("-+", "++"):
+            table = s.basis_derivatives(4, 0.46, 0.52, side=side)
+            expected = sum(np.array(table[h]) for h in ids if h in table)
+            data = field.derivatives(4, 0.46, 0.52, side=side)
+            np.testing.assert_allclose(data, expected, rtol=1e-10, atol=1e-10)
