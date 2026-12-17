@@ -7,7 +7,7 @@ import numpy as np
 
 from ._motion import _geometry, orientation_vectors
 from ._patch import unit_normal
-from ._selection import _response, _translation
+from ._selection import TranslationSites, _response, _translation
 from ._spatial import selection
 from ._support import mesh_windows, panel_windows
 from .panel import SplinePanel
@@ -125,6 +125,10 @@ class InfluenceField:
         """Map one shared XYZ increment to first-order unit-normal change."""
         g, n = self._response(args, side, allow_poles)
         return -g[..., :, None] * n[..., None, :]
+
+    def translation_sites(self, *args, side="++", allow_poles=False):
+        """Prepare fixed sites for repeated common translations."""
+        return TranslationSites(self, *args, side=side, allow_poles=allow_poles)
 
     def translation_response(self, *args, translation, side="++", allow_poles=False):
         """Compute the finite normal and area response at the queried sites.

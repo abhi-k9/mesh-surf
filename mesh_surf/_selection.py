@@ -38,3 +38,23 @@ def _response(g, n, d):
             raise ValueError("singular or unresolved translated tangent frame")
         angle = np.arctan2(np.hypot.reduce(transverse, axis=-1), projection)
         return TranslationResponse(vector / area[..., None], projection, area, angle)
+
+
+class TranslationSites:
+    """Response of one selection at a fixed grid of sites on one chart."""
+
+    def __init__(self, field, *args, side="++", allow_poles=False):
+        self._field = field
+        self._gradient, self._normal = field._response(args, side, allow_poles)
+
+    @property
+    def stale(self):
+        return self._field.stale
+
+    def response(self, translation):
+        """Evaluate a common increment without reevaluating the spline."""
+        self._field._check()
+        try:
+            return _response(self._gradient, self._normal, _translation(translation))
+        except FloatingPointError as exc:
+            raise ValueError("translation response exceeds floating-point range") from exc
