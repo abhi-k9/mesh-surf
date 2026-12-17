@@ -264,6 +264,14 @@ class _Estimates:
                 large[i] = min(large[i], result[4])
 
 
+def _outside(small, large, floor, ceiling, aspect):
+    """Length constraints requiring further work."""
+    result = (small < floor) | (large > ceiling)
+    if np.isfinite(aspect):
+        result |= np.where(small > 0, large / small, np.inf) > aspect
+    return result
+
+
 def _cubic_bounds(surface, delta, fields, chart, rect, estimates, failed, allow_poles):
     for k, (u, v) in enumerate(CORNERS):
         hits = failed & ((rect[:, 0] >= 0.5) == bool(u)) & ((rect[:, 2] >= 0.5) == bool(v))
@@ -649,23 +657,10 @@ def check_motion(
                 # coefficient bounds on already accepted spans.
                 retry = np.ones_like(failed) if tighten else failed
                 requests = None
-                if length and not tighten:
-                    retry = (
-                        retry
-                        | (small < floor)
-                        | (large > ceiling)
-                        | (np.where(small > 0, large / small, np.inf) > aspect)
-                    )
                 if length:
-                    requests = (
-                        retry
-                        if tighten
-                        else (
-                            (small < floor)
-                            | (large > ceiling)
-                            | (np.where(small > 0, large / small, np.inf) > aspect)
-                        )
-                    )
+                    small = np.maximum(small, np.maximum(0.0, a) / large)
+                    requests = retry if tighten else _outside(small, large, floor, ceiling, aspect)
+                    retry = retry | requests
                 if retry.any():
                     estimates = _Estimates(a, b, g, (small, large) if length else None, requests)
                     if chart >= 0:
@@ -679,7 +674,7 @@ def check_motion(
                     failed = (a <= area) | (b > angle) | (g > cap)
                 if length:
                     # sigma_min times sigma_max equals unsigned area.
-                    small = np.maximum(small, a / large)
+                    small = np.maximum(small, np.maximum(0.0, a) / large)
                     # Compare on each leaf. Taking global extrema could pair
                     # the compression of one cell with expansion elsewhere.
                     ratio = np.where(small > 0, large / small, np.inf)

@@ -46,3 +46,9 @@ class Checks(unittest.TestCase):
         m = shift(cage())
         with patch("mesh_surf._pole_stretch.transport", side_effect=AssertionError):
             self.assertTrue(m.check_motion(allow_poles=True, tighten=True).clear)
+
+    def test_aspect_only(self):
+        m = shift(cage())
+        r = m.check_motion(allow_poles=True, max_anisotropy=1.01)
+        self.assertTrue(r.clear)
+        self.assertLessEqual(r.anisotropy_upper, 1.01)
