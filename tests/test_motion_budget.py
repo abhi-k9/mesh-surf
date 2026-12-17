@@ -80,3 +80,13 @@ class Checks(unittest.TestCase):
         self.assertEqual(q.coefficient_boxes, 5)
         self.assertTrue(q.check.covers(q.move))
         self.assertGreater(q.fraction, 0)
+
+    def test_search(self):
+        m = drag(grid(2))
+        for n in (0, 1, 3, 10):
+            r = m.limit_motion(max_angle=0.05, steps=4, tighten=True, total_coefficient_boxes=n)
+            self.assertEqual(r.coefficient_boxes, min(n, 5))
+            self.assertEqual(r.trials, 5)
+            self.assertTrue(r.check.clear)
+        with self.assertRaisesRegex(ValueError, "total_coefficient_boxes"):
+            m.limit_motion(total_coefficient_boxes=-1)

@@ -737,7 +737,12 @@ class LimitedMove:
 class MotionBudget:
     """Per-search work allowance and one geometry snapshot per moving cage."""
 
-    def __init__(self, total):
+    def __init__(self, total, total_coefficient_boxes=None):
+        self.coefficient_limit = (
+            None
+            if total_coefficient_boxes is None
+            else count(total_coefficient_boxes, "total_coefficient_boxes")
+        )
         self.limit = None if total is None else count(total, "total_boxes")
         if self.limit == 0:
             raise ValueError("total_boxes must be positive")
@@ -755,6 +760,12 @@ class MotionBudget:
             return None
         source = self.sources.setdefault(id(move._owner), {})
         room = None if self.limit is None else self.limit - self.checked
+        if self.coefficient_limit is not None:
+            remaining = self.coefficient_limit - self.coefficients
+            cap = limits.get("max_coefficient_boxes")
+            if cap is not None:
+                remaining = min(remaining, count(cap, "max_coefficient_boxes"))
+            limits = {**limits, "max_coefficient_boxes": remaining}
         report = check_motion(move, source, _remaining=room, **limits)
         self.checked += report.boxes_checked
         self.coefficients += report.coefficient_boxes
@@ -768,10 +779,12 @@ class MotionBudget:
         return report
 
 
-def limit_motion(move, steps, total_boxes=None, initial_fraction=None, **options):
+def limit_motion(
+    move, steps, total_boxes=None, initial_fraction=None, total_coefficient_boxes=None, **options
+):
     steps = count(steps, "steps")
     hint = 0.5 if initial_fraction is None else _limit(initial_fraction, "initial_fraction", 1.0)
-    budget = MotionBudget(total_boxes)
+    budget = MotionBudget(total_boxes, total_coefficient_boxes)
     full = budget.check(move, options)
     if full.clear:
         return LimitedMove(
