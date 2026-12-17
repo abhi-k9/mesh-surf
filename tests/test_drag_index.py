@@ -294,3 +294,14 @@ class DragIndexTests(unittest.TestCase):
         self.assertTrue(b.converged)
         with self.assertRaises(ValueError):
             m.clearance(self_index=CollisionIndex(s))
+
+    def test_clearance_threshold(self):
+        m = drag(grid())
+        r = m.clearance(affected_only=True)
+        self.assertTrue(r.above(0.5))
+        self.assertFalse(r.above(r.lower))
+        self.assertTrue(r.within(r.upper))
+        self.assertFalse(r.within(0.5))
+        for d in (-1, float("nan")):
+            with self.assertRaises(ValueError):
+                r.above(d)

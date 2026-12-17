@@ -40,6 +40,15 @@ class ClearanceBounds:
         """True when no disjoint native cell pairs exist."""
         return (self.self_query or self.affected_only) and self.lower == inf and not self.truncated
 
+    def above(self, distance):
+        """True only when every selected pair stays strictly beyond distance."""
+        return self.lower > distance_option(distance, "distance")
+
+    def within(self, distance):
+        """True only when a measured site pair reaches the given distance."""
+        limit = distance_option(distance, "distance")
+        return self.witness is not None and self.upper <= limit
+
     @property
     def converged(self):
         return self.gap <= self.max_gap
