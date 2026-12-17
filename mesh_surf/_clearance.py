@@ -7,7 +7,13 @@ from math import inf
 
 from ._adjacency import shared_boundary
 from ._collision_witness import CollisionWitness, closest
-from ._collisions import _split, distance_option, resolve_target, validate_scope
+from ._collisions import (
+    _partition,
+    _split,
+    distance_option,
+    resolve_target,
+    validate_scope,
+)
 from ._intersect import _Tree
 from ._spatial import count, roots
 from ._sweep import Sweep, checked_range, sweeps
@@ -52,12 +58,12 @@ def clearance(move, other, partner, max_pairs, max_depth, max_gap, affected_only
     self_query = other is None
     budget = count(max_pairs, "max_pairs")
     validate_scope(move, affected_only, other, None)
-    if affected_only and self_query:
-        raise ValueError("affected clearance requires a fixture")
     charts = index.charts if index is not None else None
     if affected_only and not move._updates:
         return ClearanceBounds(inf, inf, None, 0, False, target, charts, self_query, True)
-    first = _Tree(list(sweeps(move, frame, moving_only=affected_only)))
+    parts = sweeps(move, frame, moving_only=affected_only and not self_query)
+    active, fixed = _partition(parts) if affected_only and self_query else (list(parts), [])
+    first = _Tree(active)
     cache = {}
     if self_query:
         second = first
@@ -83,6 +89,8 @@ def clearance(move, other, partner, max_pairs, max_depth, max_gap, affected_only
             heappush(heap, (lb, next(serial), a, b))
 
     push(first, second)
+    if fixed:
+        push(first, _Tree(fixed))
     while heap:
         lb, _, a, b = heappop(heap)
         if upper - lb <= target:

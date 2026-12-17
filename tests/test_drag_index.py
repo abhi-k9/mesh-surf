@@ -275,3 +275,12 @@ class DragIndexTests(unittest.TestCase):
         self.assertLess(a.upper, b.lower)
         self.assertTrue(b.affected_only)
         self.assertTrue(drag(s, dz=0).clearance(t, affected_only=True).empty)
+
+    def test_local_self_clearance(self):
+        s = grid()
+        m = drag(s)
+        r = m.clearance(affected_only=True)
+        self.assertTrue(r.self_query and r.affected_only)
+        self.assertAlmostEqual(r.lower, 1)
+        self.assertAlmostEqual(r.upper, 1)
+        self.assertTrue(drag(grid(2)).clearance(affected_only=True).empty)
