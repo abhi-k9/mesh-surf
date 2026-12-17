@@ -1,7 +1,10 @@
 """Local length and area changes under fixed-weight surface motion."""
 
+from typing import NamedTuple
+
 import numpy as np
 
+from ._motion import displacement, orientation_vectors
 from ._patch import unit_normal
 
 
@@ -17,3 +20,29 @@ def _gradient(u, v, a, b):
     if not np.isfinite(D).all():
         raise ValueError("displacement gradient exceeds floating-point range")
     return D, n
+
+
+class SurfaceDeformation(NamedTuple):
+    """Tangential map in model coordinates and its two principal stretches."""
+
+    gradient: np.ndarray
+    initial_normal: np.ndarray
+    min_stretch: np.ndarray
+    max_stretch: np.ndarray
+
+
+def _deformation(D, n):
+    # The starting unit normal is annihilated. The two leading singular
+    # values are independent of the chart speed and of the UV shear.
+    F = np.eye(3) - n[..., :, None] * n[..., None, :] + D
+    values = np.linalg.svd(F, compute_uv=False)
+    if not np.isfinite(values).all():
+        raise ValueError("stretch exceeds floating-point range")
+    return SurfaceDeformation(F, n, values[..., 1], values[..., 0])
+
+
+def deformation(move, args, side, allow_poles):
+    delta = displacement(move)
+    u, v = orientation_vectors(move._owner, args, side, allow_poles)
+    a, b = orientation_vectors(delta, args, side, allow_poles)
+    return _deformation(*_gradient(u, v, a, b))

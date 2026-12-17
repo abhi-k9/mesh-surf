@@ -4,6 +4,13 @@ import unittest
 
 import numpy as np
 
+from mesh_surf import plan_control_moves
+
+if __package__:
+    from .test_drag_index import grid
+else:
+    from test_drag_index import grid
+
 if __package__:
     pass
 else:
@@ -19,3 +26,12 @@ class Checks(unittest.TestCase):
             D, n = _gradient(u * scale, v / scale, a * scale, b / scale)
             for x, y in ((u, a), (v, b), (n, 0)):
                 np.testing.assert_allclose(D @ x, y, atol=1.0e-13)
+
+    def test_principal(self):
+        s = grid(2)
+        m = plan_control_moves(s, {i: p * [2, 0.5, 1] for i, p in s.control_points.items()})
+        a = m.deformation(0.5, 0.4)
+        np.testing.assert_allclose(a.gradient, np.diag([2, 0.5, 0]))
+        self.assertAlmostEqual(a.min_stretch, 0.5)
+        self.assertAlmostEqual(a.max_stretch, 2.0)
+        self.assertAlmostEqual(m.area_ratio(0.5, 0.4), 1)

@@ -29,6 +29,7 @@ from ._motion import (
 )
 from ._motion_bounds import MotionCheck, check_motion, limit_motion
 from ._spatial import count, roots
+from ._strain import deformation
 from ._support import WindowIndex
 from ._sweep import checked_range, sweeps, time_range
 from .panel import SplinePanel
@@ -132,6 +133,10 @@ class PointMove:
         a = self._owner.normal(*args, side=side)
         b = self.normal(*args, side=side)
         return np.arctan2(np.hypot.reduce(np.cross(a, b), axis=-1), np.sum(a * b, axis=-1))
+
+    def deformation(self, *args, side="++", allow_poles=False):
+        """Physical tangent mapping and principal length ratios at the endpoint."""
+        return deformation(self, args, side, allow_poles)
 
     def area_ratio(self, *args, fraction=1.0, side="++", allow_poles=False):
         """Unsigned area ratio on the rounded plan at a scalar drag fraction."""
