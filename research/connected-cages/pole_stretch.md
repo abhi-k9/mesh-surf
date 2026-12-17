@@ -69,3 +69,16 @@ At the same site and time the product of area ratio and anisotropy
 equals the square of the larger principal stretch. The quotient gives
 the square of the smaller one. The guard intersects these estimates
 with the direct length bounds.
+
+## Sampling close to a corner
+
+In inward sector coordinates x and y, a collapsed bicubic has a first
+partial with factors x and y² in separate terms. For very small nonzero
+offsets, the evaluator divides this partial by x + y² and the other by
+y + x². Ratios computed with √x and y avoid squaring a subnormal input.
+The same positive factors apply to the reference cage and the motion,
+so normal directions and relative tangential deformation are unchanged.
+This path applies within a constant compact core or away from detail
+windows. Native chart derivatives retain their original scale and may
+round to zero. At the exact corner a motion query still requires
+`allow_poles=True` to substitute the two leading spoke directions.

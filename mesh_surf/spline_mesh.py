@@ -19,42 +19,9 @@ from ._fan import CORNERS, extract, quadrangulate
 from ._lr import Line, RefinementError, extensions
 from ._mesh import Revision, Topology, edge, valid_id
 from ._patch import unit_normal
+from ._pole_frames import rescale
 from ._regions import check_chart
 from ._support import mesh_windows
-
-
-def _edge_directions(net, h, key, details, x, y, du, dv):
-    """Factor out the first and second powers along a tiny cubic spoke."""
-    corner = CORNERS[key[1]]
-    for axis, (t, transverse) in enumerate(((x, y), (y, x))):
-        if corner[axis]:
-            # At 1 the nearest representable nonzero gap already suffices.
-            continue
-        other = corner[1 - axis]
-        mask = (t > 0) & (t < 1e-145) & (transverse == other)
-        if not mask.any():
-            continue
-        # Inside a vertex handle's constant core, the homogeneous
-        # position changes but the derivative nets stay the same.
-        for detail in details:
-            window = detail.windows[key]
-            if detail.lr is not None or max(window.distances(*corner)) > 1:
-                # The central LR support and distant profiles miss this spoke.
-                continue
-            if window.anchor != corner or window.sharp_axis is not None:
-                mask[:] = False
-                break
-            mask &= t * abs(window.scales[axis]) < 4.0 ** (-len(detail.handles))
-        if not mask.any():
-            continue
-        s = 2 * t[mask, None]
-        point = h[mask, :3] / h[mask, 3:]
-        for j, out in enumerate((du, dv)):
-            edge = net[1 - j, j].swapaxes(0, axis)[:, -other]
-            # The repeated 2x2 block zeros the first control of the
-            # along-edge derivative and the first two of its transverse.
-            z = (2 if j == axis else 3) * (1 - s) * edge[-2] + s * edge[-1]
-            out[mask] = z[:, :3] - point * z[:, 3:]
 
 
 @dataclass(frozen=True)
@@ -282,10 +249,11 @@ class SplineMesh:
         if mapped is not None:
             add_transformed(fields, mapped, first, second)
 
-    def _evaluate(self, chart, u, v, side, order, *, local=False, output="jet"):
+    @np.errstate(under="ignore")
+    def _evaluate(self, chart, u, v, side, order, *, local=False, output="jet", allow_poles=True):
         origin = 0.0 if local else self._origin
         chart, u, v, shape, quadrant = self._locate(chart, u, v, side)
-        count = {"jet": (1, 3, 6)[order], "frame": 4, "tangent": 4, "orientation": 2, "normal": 1}[
+        count = {"jet": (1, 3, 6)[order], "frame": 4, "tangent": 4, "motion": 3, "normal": 1}[
             output
         ]
         if output == "tangent":
@@ -298,7 +266,7 @@ class SplineMesh:
             key = chart, k
             x, y = u[rows], v[rows]
             center = (x == a) & (y == b) if key in self._singular else np.zeros(len(rows), bool)
-            degree = 2 if output != "jet" and center.any() else order
+            degree = 2 if output != "jet" and allow_poles and center.any() else order
             fields = fields_for(self._net(key), 2 * x - a, 2 * y - b, degree)
             self._add_details(key, fields, x, y, degree, side)
             jet = rational_jet(lambda i, j, fields=fields: fields[i, j], degree, origin)
@@ -312,22 +280,30 @@ class SplineMesh:
                     # vectors for the limiting normal at singular vertices.
                     result[:3, rows] = jet[:3]
                 du, dv = jet[1:3]
-                if center.any():
+                if allow_poles and center.any():
                     # The D-patch has a singular chart. Leading spoke vectors
                     # come from the second derivatives, oriented into the chart.
                     du[center] = (1 - 2 * a) * jet[3][center]
                     dv[center] = (1 - 2 * b) * jet[5][center]
-                if output == "orientation":
-                    # Motion increments may be zero. No unit normal needed.
-                    result[:, rows] = du, dv
-                    continue
                 if output == "tangent":
                     result[:3, rows] = jet[:3]
                     poles[rows] = center
                 if key in self._singular:
-                    _edge_directions(
-                        self._net(key), fields[0, 0], key, self._in_cell.get(key, ()), x, y, du, dv
+                    rescale(
+                        self._net(key),
+                        fields[0, 0],
+                        key,
+                        CORNERS[k],
+                        self._in_cell.get(key, ()),
+                        x,
+                        y,
+                        du,
+                        dv,
                     )
+                if output == "motion":
+                    # Motion increments may be zero. No unit normal needed.
+                    result[:, rows] = jet[0], du, dv
+                    continue
                 result[-1, rows] = unit_normal(du, dv)
             else:
                 result[:, rows] = jet
