@@ -59,10 +59,18 @@ def _spectrum(L, spans, *, spread=False):
     return times, lo, hi
 
 
-def time_bounds(L, error, pad, spans=16):
+def time_bounds(L, error, pad, spans=16, *, aspect=False):
     """Enclose stretches under an unknown error in the fitted derivative."""
-    t, lo, hi = _spectrum(L, spans)
+    t, lo, hi, width = _spectrum(L, spans, spread=True)
     slack = pad * (1 + np.sum(L * L))
     low = np.maximum(0.0, np.sqrt(np.maximum(0.0, lo - slack)) - t[1:] * error)
     high = np.sqrt(np.maximum(0.0, hi + slack)) + t[1:] * error
+    if aspect:
+        with np.errstate(all="ignore"):
+            # k² = 1 + spread / sigma_min². Perturb both singular
+            # values by at most the residual at the end of this span.
+            k = np.sqrt(1 + (width + 2 * slack) / (lo - slack))
+            ratio = k + (k + 1) * t[1:] * error / low
+            ratio = np.where(low > 0, np.fmin(high / low, ratio), np.inf)
+        return low, high, float(np.max(ratio))
     return low, high
