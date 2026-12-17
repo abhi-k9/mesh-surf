@@ -109,3 +109,12 @@ class Checks(unittest.TestCase):
             r = m.check_motion(**opts, motion_index=index)
             self.assertEqual(r, m.check_motion(**opts))
             self.assertTrue(r.clear)
+
+    def test_skipped(self):
+        s = cage()
+        h = s.insert_face_point(1)
+        m = InfluenceField(s, [h]).plan_translation([0, 0, 1e-5])
+        r = m.check_motion(allow_poles=True, split_profiles=True, max_boxes=3, max_stretch=1.05)
+        self.assertTrue(r.budget_exhausted)
+        self.assertFalse(r.clear)
+        self.assertGreater(r.profile_windows_skipped, 0)

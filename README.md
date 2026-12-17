@@ -179,11 +179,19 @@ trivial interval from zero to infinity for length. To limit the ratio of largest
 largest ratio across leaves. The two extrema in one leaf can occur
 at different positions or drag fractions, making this test conservative.
 A probe reporting `"anisotropy"` measures both stretches at one site
-and fraction. A degenerate initial frame may leave a stretch bound unresolved even with `allow_poles=True`.
+and fraction. A degenerate initial frame may still leave a stretch bound unresolved.
 Probe reasons `"compression"` and `"stretch"` identify actual sampled
 violations. A missing witness gives no assurance of passing.
 
 For a cubic mesh, `move.check_motion(allow_poles=True)` permits the built-in zero partials at a pole while checking orientation and rotation throughout the incident sectors. The projected area ratio applies away from the pole. `move.fold_sample(*site, allow_poles=True)` at the pole measures the ratio of the leading spoke frames. Different approach paths can have different area ratios. Check the whole drag before committing.
+
+With `allow_poles=True`, stretch checks can also use a matrix of
+Bernstein coefficients on each polynomial span. Its norm bounds the
+change of a unit surface tangent over the punctured region, including
+approaches along the boundary. Both fields must have the exact repeated
+corner block. A nonpositive or unresolved normal projection leaves
+this fallback unavailable. Use `split_profiles=True` around nested
+handles to isolate their polynomial spans.
 
 On a cage with local handles, `split_profiles=True` starts motion checks at active profile knots. The initial spans count toward `max_boxes`. Further subdivision uses `max_depth`. Inspect `profile_boxes_added` for the extra initial work and `profile_windows_skipped` for windows whose replacement covers exceeded the budget. A skipped window still gets checked as a whole. See the [nested edit audit](research/connected-cages/nested.md).
 
