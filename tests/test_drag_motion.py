@@ -122,3 +122,16 @@ class DragIndexTests(unittest.TestCase):
             opts = {"allow_poles": True, "split_profiles": True}
             self.assertEqual(m.check_motion(motion_index=c, **opts), m.check_motion(**opts))
             self.assertEqual(len(c._source), 1)
+
+    def test_weak_trial(self):
+        import gc
+        from weakref import ref
+
+        s = grid()
+        c = MotionIndex(s)
+        m = drag(s)
+        r = ref(m)
+        m.check_motion(motion_index=c)
+        del m
+        gc.collect()
+        self.assertIsNone(r())
