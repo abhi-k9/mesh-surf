@@ -48,3 +48,14 @@ class DragIndexTests(unittest.TestCase):
 
         p = [SimpleNamespace(lower=np.zeros(3), upper=np.ones(3)) for _ in range(133)]
         self.assertEqual(list(leaves(_Tree(p))), list(map(id, p)))
+
+    def test_overlap_threshold(self):
+        from mesh_surf._intersect import _overlap
+
+        for axis in range(3):
+            x = np.zeros(3)
+            x[axis] = 1.125
+            a = SimpleNamespace(lower=np.zeros(3), upper=np.ones(3))
+            b = SimpleNamespace(lower=x, upper=x + 1)
+            self.assertTrue(_overlap(a, b, 0.125))
+            self.assertFalse(_overlap(b, a, np.nextafter(0.125, 0)))

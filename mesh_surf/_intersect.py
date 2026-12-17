@@ -85,7 +85,10 @@ class _Tree:
 
 
 def _overlap(a, b, tol):
-    return not (np.any(a.lower - b.upper > tol) or np.any(b.lower - a.upper > tol))
+    for axis in range(3):
+        if a.lower[axis] - b.upper[axis] > tol or b.lower[axis] - a.upper[axis] > tol:
+            return False
+    return True
 
 
 def _candidates(a, b, tol):
