@@ -242,6 +242,8 @@ normal change. For the last two queries, use `allow_poles=True` to
 use the oriented limiting spokes at cubic poles. Choose `side` at knots.
 Omit the chart argument on a panel. Rebuild after editing the surface.
 
+See the [worked selection example, derivation and timings](research/connected-cages/translations.md).
+
 For repeated trials on one grid, prepare
 `sites = field.translation_sites(*site)`. The grid is fixed until you
 rebuild it. `sites.response(d)`, `sites.offset(d)` and
